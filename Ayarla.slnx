@@ -1,2 +1,6 @@
 <Solution>
+  <Project Path="Ayarla.Application/Ayarla.Application.csproj" />
+  <Project Path="Ayarla.Domain/Ayarla.Domain.csproj" />
+  <Project Path="Ayarla.Infrastructure/Ayarla.Infrastructure.csproj" />
+  <Project Path="Ayarla.WebAPI/Ayarla.WebAPI.csproj" />
 </Solution>

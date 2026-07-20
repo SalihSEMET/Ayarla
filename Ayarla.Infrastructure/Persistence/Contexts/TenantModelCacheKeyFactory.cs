@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
-namespace Ayarla.Infrastructure.Persistence.Context;
+namespace Ayarla.Infrastructure.Persistence.Contexts;
 public class TenantModelCacheKeyFactory : IModelCacheKeyFactory
 {
     public object Create(DbContext context, bool designTime)

@@ -3,26 +3,29 @@ using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
 using Microsoft.EntityFrameworkCore;
 
-namespace Ayarla.Infrastructure.Persistence.Context;
+namespace Ayarla.Infrastructure.Persistence.Contexts;
 
 public class AppDbContext : DbContext
 {
     private readonly ITenantService _tenantService;
-    public string? TenantSchema {get;}
+    public string? TenantSchema { get; }
     
-    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantService tenantService)
+    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantService tenantService) : base(options)
     {
         _tenantService = tenantService;
         TenantSchema = _tenantService.GetTenantSchema();
     }
-    //Shared Tables
-    public DbSet<Customer> Customers{get; set;} = null!;
-    public DbSet<Business> Businesses{get; set;} = null!;
-    //Tenant Tables
+
+    // Shared Tables
+    public DbSet<Customer> Customers { get; set; } = null!;
+    public DbSet<Business> Businesses { get; set; } = null!;
+
+    // Tenant Tables
     public DbSet<Employee> Employees { get; set; } = null!;
     public DbSet<EmployeeService> EmployeeServices { get; set; } = null!;
     public DbSet<Appointment> Appointments { get; set; } = null!;
-    public DbSet<EmployeeService> EmployeeShiftLogs { get; set; } = null!;
+    
+    public DbSet<EmployeeShiftLog> EmployeeShiftLogs { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -32,27 +35,34 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Customer>().ToTable("Customers", "dbo");
         modelBuilder.Entity<Business>().ToTable("Businesses", "dbo");
-        //
+
         modelBuilder.Entity<Employee>().ToTable("Employees", schema);
         modelBuilder.Entity<EmployeeService>().ToTable("EmployeeServices", schema);
-        modelBuilder.Entity<Appointment>().ToTable("Appoinments", schema);
-        modelBuilder.Entity<EmployeeShiftLog>().ToTable("EmployeeShiftLog", schema);
+        modelBuilder.Entity<Appointment>().ToTable("Appointments", schema); 
+        modelBuilder.Entity<EmployeeShiftLog>().ToTable("EmployeeShiftLogs", schema); 
 
-        //Global Rules
-        foreach(var entityType in modelBuilder.Model.GetEntityTypes())
+        // Global Rules
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
             modelBuilder.Entity(entityType.ClrType)
-            .Property("Id")
-            .HasDefaultValueSql("NEWSEQUENTIALID()");
+                .Property("Id")
+                .HasDefaultValueSql("NEWSEQUENTIALID()");
         }
+        
+        var cascadeFKs = modelBuilder.Model.GetEntityTypes()
+            .SelectMany(t => t.GetForeignKeys())
+            .Where(fk => !fk.IsOwnership && fk.DeleteBehavior == DeleteBehavior.Cascade);
+
+        foreach (var fk in cascadeFKs)
+        {
+            fk.DeleteBehavior = DeleteBehavior.Restrict;
+        }
+
         modelBuilder.Entity<Customer>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<Business>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<Employee>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<EmployeeService>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<Appointment>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<EmployeeShiftLog>().HasQueryFilter(x => x.IsActive);
-
     }
-
-
 }

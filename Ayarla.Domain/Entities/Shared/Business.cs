@@ -1,6 +1,7 @@
 using Ayarla.Domain.Common;
 using Ayarla.Domain.Enums;
 
+namespace Ayarla.Domain.Entities.Shared;
 public class Business : BaseEntity
 {
     public string Name { get; set; } = string.Empty;

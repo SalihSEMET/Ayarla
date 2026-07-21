@@ -1,5 +1,8 @@
 using Ayarla.Application.Interfaces;
+using Ayarla.Application.Interfaces.Repositories;
+using Ayarla.Infrastructure.Persistence;
 using Ayarla.Infrastructure.Persistence.Contexts;
+using Ayarla.Infrastructure.Persistence.Repositories;
 using Ayarla.WebAPI.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -14,8 +17,11 @@ builder.Services.AddDbContext<AppDbContext>((sp,options) =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
     options.ReplaceService<IModelCacheKeyFactory, TenantModelCacheKeyFactory>();
 });
+builder.Services.AddScoped(typeof(IGenericRepositories<>), typeof(GenericRepositories<>));
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+
 
 var app = builder.Build();
 

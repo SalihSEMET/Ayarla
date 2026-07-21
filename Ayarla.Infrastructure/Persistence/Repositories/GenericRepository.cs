@@ -1,5 +1,4 @@
 using System.Linq.Expressions;
-using System.Reflection.Metadata.Ecma335;
 using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Domain.Common;
 using Ayarla.Infrastructure.Persistence.Contexts;
@@ -7,11 +6,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ayarla.Infrastructure.Persistence.Repositories;
 
-public class GenericRepositories<T> : IGenericRepositories<T> where T : BaseEntity
+public class GenericRepository<T> : IGenericRepository<T> where T : BaseEntity
 {
     protected readonly AppDbContext _context;
     protected readonly DbSet<T> _dbSet;
-    public GenericRepositories(AppDbContext context)
+    public GenericRepository(AppDbContext context)
     {
         _context = context;
         _dbSet = _context.Set<T>();

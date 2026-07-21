@@ -3,7 +3,7 @@ using Ayarla.Domain.Common;
 
 namespace Ayarla.Application.Interfaces.Repositories;
 
-public interface IGenericRepositories<T> where T : BaseEntity
+public interface IGenericRepository<T> where T : BaseEntity
 {
     Task<T?> GetByIdAsync(Guid id);
     Task<IEnumerable<T>> GetAllAsync();

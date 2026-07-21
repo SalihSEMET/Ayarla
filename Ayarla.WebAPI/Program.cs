@@ -1,27 +1,51 @@
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Repositories;
+using Ayarla.Infrastructure.Authentication;
 using Ayarla.Infrastructure.Persistence;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Ayarla.Infrastructure.Persistence.Repositories;
 using Ayarla.WebAPI.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantService, CurrentTenantService>();
-builder.Services.AddDbContext<AppDbContext>((sp,options) =>
+builder.Services.AddScoped<IJwtProvider, JwtProvider>();
+builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+
+builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
     options.ReplaceService<IModelCacheKeyFactory, TenantModelCacheKeyFactory>();
 });
-builder.Services.AddScoped(typeof(IGenericRepositories<>), typeof(GenericRepositories<>));
-builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["JwtSettings:Issuer"],
+            ValidAudience = builder.Configuration["JwtSettings:Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(builder.Configuration["JwtSettings:SecretKey"]!))
+        };
+    });
+
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
-
 
 var app = builder.Build();
 
@@ -31,10 +55,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseAuthorization();
+
+app.UseAuthentication(); 
+app.UseAuthorization(); 
+
 app.MapControllers();
-
-
-// Configure the HTTP request pipeline.
 
 app.Run();

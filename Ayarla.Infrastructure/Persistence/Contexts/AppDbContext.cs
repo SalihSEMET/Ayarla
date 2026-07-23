@@ -17,6 +17,7 @@ public class AppDbContext : DbContext
     }
 
     // Shared Tables
+    public DbSet<AppUser> Users {get; set;} = null!;
     public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<Business> Businesses { get; set; } = null!;
 
@@ -27,6 +28,7 @@ public class AppDbContext : DbContext
     
     public DbSet<EmployeeShiftLog> EmployeeShiftLogs { get; set; } = null!;
 
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -35,12 +37,13 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Customer>().ToTable("Customers", "dbo");
         modelBuilder.Entity<Business>().ToTable("Businesses", "dbo");
+        modelBuilder.Entity<AppUser>().ToTable("Users","dbo");
+        modelBuilder.Entity<AppUser>().HasIndex(x => x.Email).IsUnique();
 
         modelBuilder.Entity<Employee>().ToTable("Employees", schema);
         modelBuilder.Entity<EmployeeService>().ToTable("EmployeeServices", schema);
         modelBuilder.Entity<Appointment>().ToTable("Appointments", schema); 
         modelBuilder.Entity<EmployeeShiftLog>().ToTable("EmployeeShiftLogs", schema); 
-
         // Global Rules
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
@@ -64,5 +67,6 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<EmployeeService>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<Appointment>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<EmployeeShiftLog>().HasQueryFilter(x => x.IsActive);
+        modelBuilder.Entity<AppUser>().HasQueryFilter(x => x.IsActive);
     }
 }

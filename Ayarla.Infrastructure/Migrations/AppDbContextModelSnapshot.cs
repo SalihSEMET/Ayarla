@@ -202,7 +202,7 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasIndex("EmployeeServiceId");
 
-                    b.ToTable("Appointments", "dbo");
+                    b.ToTable("Appointments");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Employee", b =>
@@ -274,7 +274,7 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasIndex("EmployeeId");
 
-                    b.ToTable("EmployeeServices", "dbo");
+                    b.ToTable("EmployeeServices");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeShiftLog", b =>

@@ -35,19 +35,24 @@ public class AppDbContext : DbContext
 
         string schema = !string.IsNullOrWhiteSpace(TenantSchema) ? TenantSchema : "dbo";
 
+        modelBuilder.HasDefaultSchema(schema);
+
         modelBuilder.Entity<Customer>().ToTable("Customers", "dbo");
         modelBuilder.Entity<Business>().ToTable("Businesses", "dbo");
         modelBuilder.Entity<AppUser>().ToTable("Users","dbo");
         modelBuilder.Entity<AppUser>().HasIndex(x => x.Email).IsUnique();
 
-        modelBuilder.Entity<Employee>().ToTable("Employees", schema);
+        modelBuilder.Entity<Employee>().ToTable("Employees");
+        modelBuilder.Entity<EmployeeService>().ToTable("EmployeeServices");
+        modelBuilder.Entity<Appointment>().ToTable("Appointments");
+        modelBuilder.Entity<EmployeeShiftLog>().ToTable("EmployeeShiftLogs");
         modelBuilder.Entity<EmployeeService>()
             .Property(e => e.Price)
-            .HasColumnType("decimal(18,2)");
+            .HasColumnType("decimal(18,2)"); 
+
         modelBuilder.Entity<Appointment>()
             .Property(e => e.TotalPrice)
             .HasColumnType("decimal(18,2)");
-        modelBuilder.Entity<EmployeeShiftLog>().ToTable("EmployeeShiftLogs", schema); 
         // Global Rules
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {

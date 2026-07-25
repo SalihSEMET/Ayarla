@@ -5,6 +5,8 @@ using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
+using Ayarla.Infrastructure.Persistence.Contexts;
+using Microsoft.EntityFrameworkCore;
 
 namespace Ayarla.Infrastructure.Services;
 
@@ -14,19 +16,34 @@ public class BusinessService : IBusinessService
     private readonly IGenericRepository<Business> _businessRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IJwtProvider _jwtProvider;
+    private readonly DbContextOptions<AppDbContext> _dbContextOptions;
     public BusinessService(
         IGenericRepository<AppUser> userRepository,
         IGenericRepository<Business> businessRepository,
         IUnitOfWork unitOfWork,
-        IJwtProvider jwtProvider
+        IJwtProvider jwtProvider,
+        DbContextOptions<AppDbContext> dbContextOptions
     )
     {
         _userRepository = userRepository;
         _businessRepository = businessRepository;
         _unitOfWork = unitOfWork;
         _jwtProvider = jwtProvider;
+        _dbContextOptions = dbContextOptions;
     }
 
+    private class ProvisioningTenantService : ITenantService
+    {
+        private readonly string _schema;
+        private readonly Guid _tenantId;
+        public ProvisioningTenantService(string schema, Guid tenantId)
+        {
+            _schema = schema;
+            _tenantId = tenantId;
+        }
+        public string? GetTenantSchema() => _schema;
+        public Guid? GetTenantId() => _tenantId;
+    }
     public async Task<AuthResponseDto> RegisterBusinessAsync(RegisterBusinessDto request)
     {
         var existingUser = await _userRepository.FindAsync(x => x.Email == request.OwnerEmail);
@@ -62,6 +79,29 @@ public class BusinessService : IBusinessService
         await _businessRepository.AddAsync(newBusiness);
         await _unitOfWork.SaveChangesAsync();
 
+        try
+        {
+            var provisioningTenantService = new ProvisioningTenantService(tenantSchemaName , newTenantId);
+
+            using var provisioningContext = new AppDbContext(_dbContextOptions, provisioningTenantService);
+
+            await provisioningContext.Database.ExecuteSqlRawAsync($"CREATE SCHEMA [{tenantSchemaName}];");
+
+            var createScript = provisioningContext.Database.GenerateCreateScript();
+
+            var commands = createScript.Split(new[] { "\r\nGO", "\nGO" }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var cmd in commands)
+            {
+                if (cmd.Contains($"[{tenantSchemaName}]"))
+                {
+                    await provisioningContext.Database.ExecuteSqlRawAsync(cmd);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            throw new Exception($"The business was registered, but there was a problem with the database setup : {ex.Message}");
+        }
         var token = _jwtProvider.GenerateToken(
             newOwner.Id,
             newOwner.Email,

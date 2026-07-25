@@ -9,6 +9,12 @@ public class RegisterBusinessDto
     //
     public string BusinessName { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
+    //
     public double Latitude { get; set; }
     public double Longitude { get; set; }
+    public string City { get; set; } = string.Empty;
+    public string District { get; set; } = string.Empty;
+    public string Neighborhood { get; set; } = string.Empty;
+    public string Street { get; set; } = string.Empty;
+    public string AddressDetail { get; set; } = string.Empty;
 }

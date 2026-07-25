@@ -17,6 +17,7 @@ namespace Ayarla.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
+                .HasDefaultSchema("dbo")
                 .HasAnnotation("ProductVersion", "10.0.10")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
@@ -75,6 +76,10 @@ namespace Ayarla.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("NEWSEQUENTIALID()");
 
+                    b.Property<string>("AddressDetail")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<double>("AvarageRating")
                         .HasColumnType("float");
 
@@ -82,8 +87,16 @@ namespace Ayarla.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("District")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -101,8 +114,16 @@ namespace Ayarla.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("Neighborhood")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Street")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("SubscriptionPlan")
                         .HasColumnType("int");
@@ -202,7 +223,7 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasIndex("EmployeeServiceId");
 
-                    b.ToTable("Appointments");
+                    b.ToTable("Appointments", "dbo");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Employee", b =>
@@ -274,7 +295,7 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasIndex("EmployeeId");
 
-                    b.ToTable("EmployeeServices");
+                    b.ToTable("EmployeeServices", "dbo");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeShiftLog", b =>

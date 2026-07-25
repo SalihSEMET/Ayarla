@@ -74,7 +74,12 @@ public class BusinessService : IBusinessService
             Name = request.BusinessName,
             Category = request.Category,
             Latitude = request.Latitude,
-            Longitude = request.Longitude
+            Longitude = request.Longitude,
+            City = request.City,
+            District = request.District,
+            Neighborhood = request.Neighborhood,
+            Street = request.Street,
+            AddressDetail = request.AddressDetail
         };
         await _businessRepository.AddAsync(newBusiness);
         await _unitOfWork.SaveChangesAsync();

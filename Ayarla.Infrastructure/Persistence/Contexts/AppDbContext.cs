@@ -41,8 +41,12 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AppUser>().HasIndex(x => x.Email).IsUnique();
 
         modelBuilder.Entity<Employee>().ToTable("Employees", schema);
-        modelBuilder.Entity<EmployeeService>().ToTable("EmployeeServices", schema);
-        modelBuilder.Entity<Appointment>().ToTable("Appointments", schema); 
+        modelBuilder.Entity<EmployeeService>()
+            .Property(e => e.Price)
+            .HasColumnType("decimal(18,2)");
+        modelBuilder.Entity<Appointment>()
+            .Property(e => e.TotalPrice)
+            .HasColumnType("decimal(18,2)");
         modelBuilder.Entity<EmployeeShiftLog>().ToTable("EmployeeShiftLogs", schema); 
         // Global Rules
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())

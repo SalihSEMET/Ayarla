@@ -46,31 +46,46 @@ public class BusinessService : IBusinessService
     }
     public async Task<AuthResponseDto> RegisterBusinessAsync(RegisterBusinessDto request)
     {
-        var existingUser = await _userRepository.FindAsync(x => x.Email == request.OwnerEmail);
-        if (existingUser.Any())
-        {
-            throw new Exception("This email address is already in use!");
-        }
-        
         var newTenantId = Guid.NewGuid();
-        var tenantSchemaName = $"tenant_{newTenantId.ToString().Replace("-","").Substring(0,10)}";
+        var tenantSchemaName = $"tenant_{newTenantId.ToString().Replace("-", "").Substring(0, 10)}";
 
-        var newOwner = new AppUser
+        var existingUsers = await _userRepository.FindAsync(x => x.Email == request.OwnerEmail);
+        var user = existingUsers.FirstOrDefault();
+
+        if (user != null)
         {
-            FirstName = request.OwnerFirstName,
-            LastName = request.OwnerLastName,
-            Email = request.OwnerEmail,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.OwnerPassword),
-            Role = UserRole.BusinessOwner,
-            TenantId = newTenantId
-        };
-        await _userRepository.AddAsync(newOwner);
-        await _unitOfWork.SaveChangesAsync();
+            bool isPasswordValid = BCrypt.Net.BCrypt.Verify(request.OwnerPassword, user.PasswordHash);
+            if (!isPasswordValid)
+                throw new Exception("This email address is registered in the system, but the password you entered is incorrect.");
+
+            if (user.Role == UserRole.BusinessOwner || user.TenantId != null)
+                throw new Exception("This user already owns a business.");
+
+            user.Role = UserRole.BusinessOwner;
+            user.TenantId = newTenantId;
+            
+            _userRepository.Update(user); 
+        }
+        else
+        {
+            user = new AppUser
+            {
+                FirstName = request.OwnerFirstName,
+                LastName = request.OwnerLastName,
+                Email = request.OwnerEmail,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.OwnerPassword),
+                Role = UserRole.BusinessOwner, 
+                TenantId = newTenantId 
+            };
+            await _userRepository.AddAsync(user); 
+        }
+
+        await _unitOfWork.SaveChangesAsync(); 
 
         var newBusiness = new Business
         {
             TenantId = newTenantId,
-            OwnerId = newOwner.Id,
+            OwnerId = user.Id, 
             Name = request.BusinessName,
             Category = request.Category,
             Latitude = request.Latitude,
@@ -81,13 +96,13 @@ public class BusinessService : IBusinessService
             Street = request.Street,
             AddressDetail = request.AddressDetail
         };
+
         await _businessRepository.AddAsync(newBusiness);
         await _unitOfWork.SaveChangesAsync();
 
         try
         {
-            var provisioningTenantService = new ProvisioningTenantService(tenantSchemaName , newTenantId);
-
+            var provisioningTenantService = new ProvisioningTenantService(tenantSchemaName, newTenantId);
             using var provisioningContext = new AppDbContext(_dbContextOptions, provisioningTenantService);
 
             await provisioningContext.Database.ExecuteSqlRawAsync($"CREATE SCHEMA [{tenantSchemaName}];");
@@ -105,21 +120,20 @@ public class BusinessService : IBusinessService
         }
         catch (Exception ex)
         {
-            throw new Exception($"The business was registered, but there was a problem with the database setup : {ex.Message}");
+            throw new Exception($"The business was registered, but there was a problem with the database setup: {ex.Message}");
         }
         var token = _jwtProvider.GenerateToken(
-            newOwner.Id,
-            newOwner.Email,
-            newOwner.Role.ToString(),
-            tenantSchemaName,
-            newTenantId
-        );
+            user.Id, 
+            user.Email, 
+            user.Role.ToString(), 
+            tenantSchemaName, 
+            newTenantId);
+
         return new AuthResponseDto
         {
             Token = token,
-            Email = newOwner.Email,
-            Role = newOwner.Role.ToString()
+            Email = user.Email,
+            Role = user.Role.ToString()
         };
-
     }
 }

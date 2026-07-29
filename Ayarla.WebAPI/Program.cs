@@ -26,6 +26,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IBusinessService, BusinessService>();
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
 builder.Services.AddScoped<IEmployeeServiceManager, EmployeeServiceManager>();
+builder.Services.AddScoped<IEmployeeShiftManager, EmployeeShiftManager>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {

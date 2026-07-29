@@ -49,17 +49,24 @@ public class AuthService : IAuthService
 
     public async Task<AuthResponseDto> LoginAsync(LoginDto request)
     {
-        var users = await _userRepository.FindAsync(x => x.Email == request.Email);
+        var users = await _userRepository.FindAsync(u => u.Email == request.Email);
         var user = users.FirstOrDefault();
-        if(user == null)
+
+        if (user == null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+            throw new Exception("Email or password is incorrect.");
+
+        string? tenantSchemaName = null;
+        if (user.TenantId.HasValue)
         {
-            throw new Exception("User Not Found");
+            tenantSchemaName = $"tenant_{user.TenantId.Value.ToString().Replace("-", "").Substring(0, 10)}";
         }
-        
-        bool isPasswordValid = BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash);
-        if(!isPasswordValid)
-        throw new Exception("Incorrect Password");
-        var token = _jwtProvider.GenerateToken(user.Id,user.Email,user.Role.ToString(),null,user.TenantId);
+        var token = _jwtProvider.GenerateToken(
+            user.Id, 
+            user.Email, 
+            user.Role.ToString(), 
+            tenantSchemaName, 
+            user.TenantId);
+
         return new AuthResponseDto
         {
             Token = token,

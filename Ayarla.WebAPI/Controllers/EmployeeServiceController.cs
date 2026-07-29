@@ -20,7 +20,7 @@ public class EmployeeServiceController : ControllerBase
     {
         try
         {
-            var id = _serviceManager.AddServiceAsync(request);
+            var id = await _serviceManager.AddServiceAsync(request);
             return Ok(new {message = "Service Added Successfully", serviceId = id});
         }
         catch(Exception ex)
@@ -33,7 +33,7 @@ public class EmployeeServiceController : ControllerBase
     {
         try
         {
-            var services = _serviceManager.GetServicesByEmployeeIdAsync(employeeId);
+            var services = await _serviceManager.GetServicesByEmployeeIdAsync(employeeId);
             return Ok(services);
         }
         catch(Exception ex)
@@ -41,12 +41,12 @@ public class EmployeeServiceController : ControllerBase
             return BadRequest(new{message = ex.Message});
         }
     }
-    [HttpPut]
+    [HttpPut("{id}")]
     public async Task<IActionResult> UpdateService(Guid id,[FromBody] CreateEmployeeServiceDto request)
     {
         try
         {
-            var service = _serviceManager.UpdateServiceAsync(id,request);
+            await _serviceManager.UpdateServiceAsync(id,request);
             return Ok("Service updated successfully.");
         }
         catch(Exception ex)

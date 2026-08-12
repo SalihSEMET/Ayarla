@@ -14,4 +14,5 @@ public class Appointment : BaseEntity
     public DateTime EndTime { get; set; }
     public AppointmentStatus Status { get; set; } = AppointmentStatus.Pending;
     public decimal TotalPrice { get; set; }
+    public string? CustomerNote { get; set; }
 }

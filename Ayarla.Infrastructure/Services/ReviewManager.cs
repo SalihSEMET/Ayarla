@@ -88,4 +88,33 @@ public class ReviewManager : IReviewManager
 
         return true;
     }
+    public async Task<List<ReviewDto>> GetTenantReviewsAsync(Guid tenantId)
+    {
+        string schemaName = $"tenant_{tenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var reviews = new List<ReviewDto>();
+        var connection = _dbContext.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open) await connection.OpenAsync();
+
+        using (var cmd = connection.CreateCommand())
+    {
+        cmd.CommandText = $@"
+            SELECT r.Id, u.FirstName + ' ' + u.LastName, r.Rating, r.Comment, r.CreatedAt
+            FROM [{schemaName}].[Reviews] r
+            INNER JOIN [dbo].[Users] u ON r.CustomerId = u.Id
+            WHERE r.IsActive = 1
+            ORDER BY r.CreatedAt DESC";
+
+        using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            reviews.Add(new ReviewDto {
+                Id = reader.GetGuid(0),
+                CustomerName = reader.GetString(1),
+                Rating = reader.GetInt32(2),
+                Comment = reader.IsDBNull(3) ? null : reader.GetString(3),
+                CreatedAt = reader.GetDateTime(4)
+                });
+            }
+        }    return reviews;
+    }
 }

@@ -36,4 +36,10 @@ public class ReviewController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
+    [HttpGet("{tenantId}")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetReviews(Guid tenantId)
+    {
+        return Ok(await _reviewManager.GetTenantReviewsAsync(tenantId));
+    }
 }

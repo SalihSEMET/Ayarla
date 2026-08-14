@@ -105,7 +105,9 @@ public class BusinessService : IBusinessService
             var provisioningTenantService = new ProvisioningTenantService(tenantSchemaName, newTenantId);
             using var provisioningContext = new AppDbContext(_dbContextOptions, provisioningTenantService);
 
-            await provisioningContext.Database.ExecuteSqlRawAsync($"CREATE SCHEMA [{tenantSchemaName}];");
+            await provisioningContext.Database.ExecuteSqlRawAsync(
+                $"CREATE SCHEMA [{tenantSchemaName}];"
+                );
 
             var createScript = provisioningContext.Database.GenerateCreateScript();
 

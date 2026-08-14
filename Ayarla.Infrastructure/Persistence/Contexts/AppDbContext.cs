@@ -28,6 +28,8 @@ public class AppDbContext : DbContext
     
     public DbSet<EmployeeShiftLog> EmployeeShiftLogs { get; set; } = null!;
 
+    public DbSet<Review> Reviews{get; set;}
+
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -31,6 +31,7 @@ builder.Services.AddScoped<IDiscoveryManager, DiscoveryManager>();
 builder.Services.AddScoped<IAppointmentManager, AppointmentManager>();
 builder.Services.AddScoped<IDashboardManager, DashboardManager>();
 builder.Services.AddScoped<IAnalyticsManager, AnalyticsManager>();
+builder.Services.AddScoped<IReviewManager, ReviewManager>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {

@@ -1,0 +1,39 @@
+using Ayarla.Application.DTOs.Review;
+using Ayarla.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
+
+namespace Ayarla.WebAPI.Controllers;
+
+[Authorize] 
+[ApiController]
+[Route("api/[controller]")]
+public class ReviewController : ControllerBase
+{
+    private readonly IReviewManager _reviewManager;
+
+    public ReviewController(IReviewManager reviewManager)
+    {
+        _reviewManager = reviewManager;
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CreateReview([FromBody] CreateReviewDto request)
+    {
+        try
+        {
+            var customerIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(customerIdClaim)) return Unauthorized("User ID not found.");
+            
+            var customerId = Guid.Parse(customerIdClaim);
+
+            await _reviewManager.CreateReviewAsync(customerId, request);
+            return Ok(new { message = "Your review has been successfully recorded, thank you!" });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+}

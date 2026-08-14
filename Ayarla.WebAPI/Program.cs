@@ -29,6 +29,7 @@ builder.Services.AddScoped<IEmployeeServiceManager, EmployeeServiceManager>();
 builder.Services.AddScoped<IEmployeeShiftManager, EmployeeShiftManager>();
 builder.Services.AddScoped<IDiscoveryManager, DiscoveryManager>();
 builder.Services.AddScoped<IAppointmentManager, AppointmentManager>();
+builder.Services.AddScoped<IDashboardManager, DashboardManager>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {

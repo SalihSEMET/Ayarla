@@ -2,6 +2,7 @@ using Ayarla.Application.DTOs.Dashboard;
 using Ayarla.WebAPI.Authorization;
 using Ayarla.WebAPI.Controllers;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Ayarla.Architecture.Tests;
 
@@ -41,12 +42,22 @@ public class AuthorizationMetadataTests
     [Fact]
     public void Public_entry_points_are_explicitly_anonymous()
     {
-        AssertAnonymous(typeof(AuthController));
+        AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Register))!);
+        AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Login))!);
+        AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Refresh))!);
+        AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Revoke))!);
         AssertAnonymous(typeof(BusinessController));
         AssertAnonymous(typeof(DiscoveryController));
         AssertAnonymous(
             typeof(AppointmentController).GetMethod(nameof(AppointmentController.GetAvailableSlots))!);
         AssertAnonymous(typeof(ReviewController).GetMethod(nameof(ReviewController.GetReviews))!);
+    }
+
+    [Fact]
+    public void Public_identity_entry_points_are_rate_limited()
+    {
+        AssertRateLimited(typeof(AuthController));
+        AssertRateLimited(typeof(BusinessController));
     }
 
     [Fact]
@@ -65,5 +76,10 @@ public class AuthorizationMetadataTests
     private static void AssertAnonymous(System.Reflection.MemberInfo member)
     {
         Assert.NotEmpty(member.GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
+    }
+
+    private static void AssertRateLimited(System.Reflection.MemberInfo member)
+    {
+        Assert.NotEmpty(member.GetCustomAttributes(typeof(EnableRateLimitingAttribute), inherit: true));
     }
 }

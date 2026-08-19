@@ -2,51 +2,60 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Ayarla.Application.Interfaces;
-using Microsoft.Extensions.Configuration;
+using Ayarla.Application.Models.Auth;
+using Ayarla.Domain.Enums;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Ayarla.Infrastructure.Authentication;
 
 public class JwtProvider : IJwtProvider
 {
-    private readonly IConfiguration _configuration;
+    private readonly JwtOptions _options;
+    private readonly TimeProvider _timeProvider;
 
-    public JwtProvider(IConfiguration configuration)
+    public JwtProvider(JwtOptions options, TimeProvider timeProvider)
     {
-        _configuration = configuration;
+        _options = options;
+        _timeProvider = timeProvider;
     }
 
-    public string GenerateToken(Guid userId, string email, string role, string? tenantSchema, Guid? tenantId)
+    public AccessTokenResult GenerateAccessToken(
+        Guid userId,
+        string email,
+        IReadOnlyCollection<UserRole> roles,
+        Guid? tenantId)
     {
-
         var claims = new List<Claim>
         {
-            new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()),
-            new Claim(JwtRegisteredClaimNames.Email, email),
-            new Claim(ClaimTypes.Role, role)
+            new(JwtRegisteredClaimNames.Sub, userId.ToString()),
+            new(JwtRegisteredClaimNames.Email, email),
+            new(JwtRegisteredClaimNames.Jti, Guid.CreateVersion7().ToString())
         };
 
-
-        if (!string.IsNullOrWhiteSpace(tenantSchema))
-            claims.Add(new Claim("tenant_schema", tenantSchema));
+        claims.AddRange(roles
+            .Distinct()
+            .Select(role => new Claim(ClaimTypes.Role, role.ToString())));
 
         if (tenantId.HasValue)
+        {
             claims.Add(new Claim("tenant_id", tenantId.Value.ToString()));
+        }
 
-
-
-        var secretKey = _configuration["JwtSettings:SecretKey"]!;
-        var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
+        var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SecretKey));
         var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
-
+        var issuedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var expiresAtUtc = issuedAtUtc.AddMinutes(_options.AccessTokenExpiryMinutes);
 
         var token = new JwtSecurityToken(
-            issuer: _configuration["JwtSettings:Issuer"],
-            audience: _configuration["JwtSettings:Audience"],
+            issuer: _options.Issuer,
+            audience: _options.Audience,
             claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(Convert.ToDouble(_configuration["JwtSettings:ExpiryMinutes"])),
+            notBefore: issuedAtUtc,
+            expires: expiresAtUtc,
             signingCredentials: credentials);
 
-        return new JwtSecurityTokenHandler().WriteToken(token);
+        return new AccessTokenResult(
+            new JwtSecurityTokenHandler().WriteToken(token),
+            expiresAtUtc);
     }
 }

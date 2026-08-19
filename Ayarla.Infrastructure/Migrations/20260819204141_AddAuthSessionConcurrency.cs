@@ -5,26 +5,28 @@
 namespace Ayarla.Infrastructure.Migrations
 {
     /// <inheritdoc />
-    public partial class AddCustomerNoteToAppointment : Migration
+    public partial class AddAuthSessionConcurrency : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<string>(
-                name: "CustomerNote",
+            migrationBuilder.AddColumn<byte[]>(
+                name: "RowVersion",
                 schema: "dbo",
-                table: "Appointments",
-                type: "nvarchar(max)",
-                nullable: true);
+                table: "AuthSessions",
+                type: "rowversion",
+                rowVersion: true,
+                nullable: false,
+                defaultValue: new byte[0]);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(
-                name: "CustomerNote",
+                name: "RowVersion",
                 schema: "dbo",
-                table: "Appointments");
+                table: "AuthSessions");
         }
     }
 }

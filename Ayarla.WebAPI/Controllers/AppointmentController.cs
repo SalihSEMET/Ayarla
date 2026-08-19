@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using Ayarla.Application.DTOs.Appointment;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.WebAPI.Authorization;
@@ -36,7 +37,7 @@ public class AppointmentController : ControllerBase
     {
         try
         {
-            var customerIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var customerIdClaim = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
             if(string.IsNullOrEmpty(customerIdClaim)) return Unauthorized("User ID Not Found");
             var customerId = Guid.Parse(customerIdClaim);
             var appointmentId = await _appointmentManager.CreateAppointmentAsync(customerId , request);

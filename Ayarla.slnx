@@ -3,4 +3,6 @@
   <Project Path="Ayarla.Domain/Ayarla.Domain.csproj" />
   <Project Path="Ayarla.Infrastructure/Ayarla.Infrastructure.csproj" />
   <Project Path="Ayarla.WebAPI/Ayarla.WebAPI.csproj" />
+  <Project Path="tests/Ayarla.Architecture.Tests/Ayarla.Architecture.Tests.csproj" />
+  <Project Path="tests/Ayarla.Infrastructure.Tests/Ayarla.Infrastructure.Tests.csproj" />
 </Solution>

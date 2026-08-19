@@ -6,6 +6,7 @@ using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Persistence.Contexts;
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayarla.Infrastructure.Services;
@@ -58,8 +59,8 @@ public class BusinessService : IBusinessService
             if (!isPasswordValid)
                 throw new Exception("This email address is registered in the system, but the password you entered is incorrect.");
 
-            if (user.Role == UserRole.BusinessOwner || user.TenantId != null)
-                throw new Exception("This user already owns a business.");
+            if (user.Role != UserRole.Customer || user.TenantId is not null)
+                throw new Exception("This account cannot be converted into a business owner.");
 
             user.Role = UserRole.BusinessOwner;
             user.TenantId = newTenantId;
@@ -105,9 +106,18 @@ public class BusinessService : IBusinessService
             var provisioningTenantService = new ProvisioningTenantService(tenantSchemaName, newTenantId);
             using var provisioningContext = new AppDbContext(_dbContextOptions, provisioningTenantService);
 
-            await provisioningContext.Database.ExecuteSqlRawAsync(
-                $"CREATE SCHEMA [{tenantSchemaName}];"
-                );
+            var connection = provisioningContext.Database.GetDbConnection();
+            if (connection.State != ConnectionState.Open)
+            {
+                await connection.OpenAsync();
+            }
+
+            await using (var createSchemaCommand = connection.CreateCommand())
+            {
+                // The identifier is derived exclusively from a server-generated Guid.
+                createSchemaCommand.CommandText = $"CREATE SCHEMA [{tenantSchemaName}];";
+                await createSchemaCommand.ExecuteNonQueryAsync();
+            }
 
             var createScript = provisioningContext.Database.GenerateCreateScript();
 

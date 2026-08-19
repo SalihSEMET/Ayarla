@@ -16,9 +16,9 @@ public class AnalyticsManager : IAnalyticsManager
         _dbContext = dbContext;
     }
 
-    public async Task<DashboardStatsDto> GetGeneralStatsAsync(Guid tenantId, DateTime startDate, DateTime endDate)
+    public async Task<DashboardStatsDto> GetGeneralStatsAsync(DateTime startDate, DateTime endDate)
     {
-        string schemaName = $"tenant_{tenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var schemaName = GetRequiredTenantSchema();
         var stats = new DashboardStatsDto();
 
         var connection = _dbContext.Database.GetDbConnection();
@@ -50,9 +50,9 @@ public class AnalyticsManager : IAnalyticsManager
         return stats;
     }
 
-    public async Task<List<EmployeePerformanceDto>> GetEmployeePerformancesAsync(Guid tenantId, DateTime startDate, DateTime endDate)
+    public async Task<List<EmployeePerformanceDto>> GetEmployeePerformancesAsync(DateTime startDate, DateTime endDate)
     {
-        string schemaName = $"tenant_{tenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var schemaName = GetRequiredTenantSchema();
         var list = new List<EmployeePerformanceDto>();
 
         var connection = _dbContext.Database.GetDbConnection();
@@ -86,5 +86,15 @@ public class AnalyticsManager : IAnalyticsManager
             }
         }
         return list;
+    }
+
+    private string GetRequiredTenantSchema()
+    {
+        if (string.IsNullOrWhiteSpace(_dbContext.TenantSchema))
+        {
+            throw new UnauthorizedAccessException("A tenant context is required for this operation.");
+        }
+
+        return _dbContext.TenantSchema;
     }
 }

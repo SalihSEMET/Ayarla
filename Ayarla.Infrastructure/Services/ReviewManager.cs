@@ -46,7 +46,8 @@ public class ReviewManager : IReviewManager
             cmd.CommandText = $"SELECT COUNT(Id) FROM [{schemaName}].[Reviews] WHERE AppointmentId = @appId";
             var pAppId = cmd.CreateParameter(); pAppId.ParameterName = "@appId"; pAppId.Value = request.AppointmentId; cmd.Parameters.Add(pAppId);
 
-            int count = (int)await cmd.ExecuteScalarAsync();
+            var countResult = await cmd.ExecuteScalarAsync();
+            var count = countResult is null or DBNull ? 0 : Convert.ToInt32(countResult);
             if (count > 0) throw new Exception("You have already submitted a review for this appointment.");
         }
 

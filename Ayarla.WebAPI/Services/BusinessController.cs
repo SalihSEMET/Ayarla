@@ -1,9 +1,11 @@
 using Ayarla.Application.DTOs.Business;
 using Ayarla.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Ayarla.WebAPI.Controllers;
 
+[AllowAnonymous]
 [ApiController]
 [Route("api/[controller]")]
 public class BusinessController : ControllerBase

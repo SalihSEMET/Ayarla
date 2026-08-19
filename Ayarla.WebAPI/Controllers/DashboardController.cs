@@ -1,11 +1,12 @@
 using Ayarla.Application.DTOs.Dashboard;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.WebAPI.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Ayarla.WebAPI.Controllers;
 
-[Authorize]
+[Authorize(Policy = AuthorizationPolicies.BusinessOwner)]
 [ApiController]
 [Route("api/[controller]")]
 public class DashboardController : ControllerBase
@@ -17,12 +18,12 @@ public class DashboardController : ControllerBase
         _dashboardManager = dashboardManager;
     }
 
-    [HttpGet("appointments/{tenantId}")]
-    public async Task<IActionResult> GetAppointments(Guid tenantId)
+    [HttpGet("appointments")]
+    public async Task<IActionResult> GetAppointments()
     {
         try
         {
-            var appointments = await _dashboardManager.GetAppointmentsAsync(tenantId);
+            var appointments = await _dashboardManager.GetAppointmentsAsync();
             return Ok(appointments);
         }
         catch (Exception ex)
@@ -36,7 +37,7 @@ public class DashboardController : ControllerBase
     {
         try
         {
-            var success = await _dashboardManager.UpdateAppointmentStatusAsync(request.TenantId, appointmentId, request.NewStatus);
+            var success = await _dashboardManager.UpdateAppointmentStatusAsync(appointmentId, request.NewStatus);
             if (success)
             {
                 return Ok(new { message = "Appointment status successfully updated." });

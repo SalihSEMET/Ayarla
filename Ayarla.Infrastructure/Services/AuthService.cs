@@ -3,7 +3,7 @@ using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
-using Microsoft.EntityFrameworkCore.Storage;
+using Ayarla.Domain.Enums;
 
 namespace Ayarla.Infrastructure.Services;
 
@@ -31,8 +31,8 @@ public class AuthService : IAuthService
             LastName = request.LastName,
             Email = request.Email,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
-            Role = request.Role,
-            TenantId = request.TenantId
+            Role = UserRole.Customer,
+            TenantId = null
         };
         await _userRepository.AddAsync(newUser);
         await _unitOfWork.SaveChangesAsync();

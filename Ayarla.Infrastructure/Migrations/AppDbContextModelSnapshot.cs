@@ -321,6 +321,9 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("TotalPrice")
                         .HasColumnType("decimal(18,2)");
 
@@ -329,11 +332,15 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId");
+                    b.HasIndex("CustomerId");
 
-                    b.HasIndex("EmployeeServiceId");
+                    b.HasIndex("TenantId", "EmployeeServiceId");
 
-                    b.ToTable("Appointments", "dbo");
+                    b.HasIndex("TenantId", "CustomerId", "StartTime");
+
+                    b.HasIndex("TenantId", "EmployeeId", "StartTime");
+
+                    b.ToTable("Appointments", "ops");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Employee", b =>
@@ -348,7 +355,8 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
 
                     b.Property<string>("FirstName")
                         .IsRequired()
@@ -361,6 +369,9 @@ namespace Ayarla.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -370,7 +381,10 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Employees", "dbo");
+                    b.HasIndex("TenantId", "Email")
+                        .IsUnique();
+
+                    b.ToTable("Employees", "ops");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeService", b =>
@@ -402,14 +416,17 @@ namespace Ayarla.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId");
+                    b.HasIndex("TenantId", "EmployeeId");
 
-                    b.ToTable("EmployeeServices", "dbo");
+                    b.ToTable("EmployeeServices", "ops");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeShiftLog", b =>
@@ -440,14 +457,17 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<TimeSpan>("StartTime")
                         .HasColumnType("time");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId");
+                    b.HasIndex("TenantId", "EmployeeId", "ShiftDate");
 
-                    b.ToTable("EmployeeShiftLogs", "dbo");
+                    b.ToTable("EmployeeShiftLogs", "ops");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Review", b =>
@@ -478,14 +498,22 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<int>("Rating")
                         .HasColumnType("int");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AppointmentId");
+                    b.HasIndex("CustomerId");
 
-                    b.ToTable("Reviews", "dbo");
+                    b.HasIndex("TenantId", "AppointmentId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "EmployeeId");
+
+                    b.ToTable("Reviews", "ops");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.AuthSession", b =>
@@ -545,58 +573,135 @@ namespace Ayarla.Infrastructure.Migrations
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Appointment", b =>
                 {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "Customer")
+                        .WithMany("CustomerAppointments")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany("Appointments")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Ayarla.Domain.Entities.Tenant.Employee", "Employee")
-                        .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .WithMany("Appointments")
+                        .HasForeignKey("TenantId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Ayarla.Domain.Entities.Tenant.EmployeeService", "EmployeeService")
-                        .WithMany()
-                        .HasForeignKey("EmployeeServiceId")
+                        .WithMany("Appointments")
+                        .HasForeignKey("TenantId", "EmployeeServiceId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Customer");
 
                     b.Navigation("Employee");
 
                     b.Navigation("EmployeeService");
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Employee", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany("Employees")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeService", b =>
                 {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany("EmployeeServices")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Ayarla.Domain.Entities.Tenant.Employee", "Employee")
                         .WithMany("Services")
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("TenantId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Employee");
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeShiftLog", b =>
                 {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany("EmployeeShiftLogs")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Ayarla.Domain.Entities.Tenant.Employee", "Employee")
-                        .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .WithMany("ShiftLogs")
+                        .HasForeignKey("TenantId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Employee");
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Review", b =>
                 {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "Customer")
+                        .WithMany("CustomerReviews")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany("Reviews")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Ayarla.Domain.Entities.Tenant.Appointment", "Appointment")
-                        .WithMany()
-                        .HasForeignKey("AppointmentId")
+                        .WithMany("Reviews")
+                        .HasForeignKey("TenantId", "AppointmentId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Tenant.Employee", "Employee")
+                        .WithMany("Reviews")
+                        .HasForeignKey("TenantId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Appointment");
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.AppUser", b =>
                 {
+                    b.Navigation("CustomerAppointments");
+
+                    b.Navigation("CustomerReviews");
+
                     b.Navigation("OwnedBusinesses");
 
                     b.Navigation("RoleAssignments");
@@ -606,14 +711,40 @@ namespace Ayarla.Infrastructure.Migrations
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.Tenant", b =>
                 {
+                    b.Navigation("Appointments");
+
                     b.Navigation("Businesses");
+
+                    b.Navigation("EmployeeServices");
+
+                    b.Navigation("EmployeeShiftLogs");
+
+                    b.Navigation("Employees");
+
+                    b.Navigation("Reviews");
 
                     b.Navigation("RoleAssignments");
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Appointment", b =>
+                {
+                    b.Navigation("Reviews");
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Employee", b =>
                 {
+                    b.Navigation("Appointments");
+
+                    b.Navigation("Reviews");
+
                     b.Navigation("Services");
+
+                    b.Navigation("ShiftLogs");
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeService", b =>
+                {
+                    b.Navigation("Appointments");
                 });
 #pragma warning restore 612, 618
         }

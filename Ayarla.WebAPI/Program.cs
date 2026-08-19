@@ -9,7 +9,6 @@ using Ayarla.Infrastructure.Persistence.Repositories;
 using Ayarla.WebAPI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Ayarla.Application.Interfaces.Services;
@@ -71,7 +70,6 @@ builder.Services.AddScoped<IReviewManager, ReviewManager>();
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
     options.UseSqlServer(connectionString);
-    options.ReplaceService<IModelCacheKeyFactory, TenantModelCacheKeyFactory>();
 });
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

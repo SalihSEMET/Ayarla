@@ -6,32 +6,16 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Ayarla.Infrastructure.Migrations
 {
     /// <inheritdoc />
-    public partial class InitialIdentityFoundation : Migration
+    public partial class InitialPlatformAndOperations : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "dbo");
+                name: "ops");
 
-            migrationBuilder.CreateTable(
-                name: "Employees",
-                schema: "dbo",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false, defaultValueSql: "NEWSEQUENTIALID()"),
-                    FirstName = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    LastName = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    Title = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    Email = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    IsActive = table.Column<bool>(type: "bit", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Employees", x => x.Id);
-                });
+            migrationBuilder.EnsureSchema(
+                name: "dbo");
 
             migrationBuilder.CreateTable(
                 name: "Tenants",
@@ -72,55 +56,29 @@ namespace Ayarla.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "EmployeeServices",
-                schema: "dbo",
+                name: "Employees",
+                schema: "ops",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false, defaultValueSql: "NEWSEQUENTIALID()"),
-                    EmployeeId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    ServiceName = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    DurationInMinutes = table.Column<int>(type: "int", nullable: false),
-                    Price = table.Column<decimal>(type: "decimal(18,2)", nullable: false),
-                    IsApprovedByManager = table.Column<bool>(type: "bit", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    FirstName = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    LastName = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Title = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Email = table.Column<string>(type: "nvarchar(320)", maxLength: 320, nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     IsActive = table.Column<bool>(type: "bit", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_EmployeeServices", x => x.Id);
+                    table.PrimaryKey("PK_Employees", x => x.Id);
+                    table.UniqueConstraint("AK_Employees_TenantId_Id", x => new { x.TenantId, x.Id });
                     table.ForeignKey(
-                        name: "FK_EmployeeServices_Employees_EmployeeId",
-                        column: x => x.EmployeeId,
+                        name: "FK_Employees_Tenants_TenantId",
+                        column: x => x.TenantId,
                         principalSchema: "dbo",
-                        principalTable: "Employees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "EmployeeShiftLogs",
-                schema: "dbo",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false, defaultValueSql: "NEWSEQUENTIALID()"),
-                    EmployeeId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    ShiftDate = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    StartTime = table.Column<TimeSpan>(type: "time", nullable: false),
-                    EndTime = table.Column<TimeSpan>(type: "time", nullable: false),
-                    Notes = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    IsActive = table.Column<bool>(type: "bit", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_EmployeeShiftLogs", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_EmployeeShiftLogs_Employees_EmployeeId",
-                        column: x => x.EmployeeId,
-                        principalSchema: "dbo",
-                        principalTable: "Employees",
+                        principalTable: "Tenants",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
@@ -139,6 +97,7 @@ namespace Ayarla.Infrastructure.Migrations
                     RevokedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     ReplacedByTokenHash = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: true),
                     RevocationReason = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
+                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     IsActive = table.Column<bool>(type: "bit", nullable: false)
@@ -239,11 +198,83 @@ namespace Ayarla.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "Appointments",
-                schema: "dbo",
+                name: "EmployeeServices",
+                schema: "ops",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false, defaultValueSql: "NEWSEQUENTIALID()"),
+                    TenantId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    EmployeeId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    ServiceName = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    DurationInMinutes = table.Column<int>(type: "int", nullable: false),
+                    Price = table.Column<decimal>(type: "decimal(18,2)", nullable: false),
+                    IsApprovedByManager = table.Column<bool>(type: "bit", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    IsActive = table.Column<bool>(type: "bit", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_EmployeeServices", x => x.Id);
+                    table.UniqueConstraint("AK_EmployeeServices_TenantId_Id", x => new { x.TenantId, x.Id });
+                    table.ForeignKey(
+                        name: "FK_EmployeeServices_Employees_TenantId_EmployeeId",
+                        columns: x => new { x.TenantId, x.EmployeeId },
+                        principalSchema: "ops",
+                        principalTable: "Employees",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_EmployeeServices_Tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalSchema: "dbo",
+                        principalTable: "Tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "EmployeeShiftLogs",
+                schema: "ops",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false, defaultValueSql: "NEWSEQUENTIALID()"),
+                    TenantId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    EmployeeId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    ShiftDate = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    StartTime = table.Column<TimeSpan>(type: "time", nullable: false),
+                    EndTime = table.Column<TimeSpan>(type: "time", nullable: false),
+                    Notes = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    IsActive = table.Column<bool>(type: "bit", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_EmployeeShiftLogs", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_EmployeeShiftLogs_Employees_TenantId_EmployeeId",
+                        columns: x => new { x.TenantId, x.EmployeeId },
+                        principalSchema: "ops",
+                        principalTable: "Employees",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_EmployeeShiftLogs_Tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalSchema: "dbo",
+                        principalTable: "Tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Appointments",
+                schema: "ops",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false, defaultValueSql: "NEWSEQUENTIALID()"),
+                    TenantId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     CustomerId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     EmployeeId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     EmployeeServiceId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -259,28 +290,44 @@ namespace Ayarla.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Appointments", x => x.Id);
+                    table.UniqueConstraint("AK_Appointments_TenantId_Id", x => new { x.TenantId, x.Id });
                     table.ForeignKey(
-                        name: "FK_Appointments_EmployeeServices_EmployeeServiceId",
-                        column: x => x.EmployeeServiceId,
-                        principalSchema: "dbo",
+                        name: "FK_Appointments_EmployeeServices_TenantId_EmployeeServiceId",
+                        columns: x => new { x.TenantId, x.EmployeeServiceId },
+                        principalSchema: "ops",
                         principalTable: "EmployeeServices",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Appointments_Employees_TenantId_EmployeeId",
+                        columns: x => new { x.TenantId, x.EmployeeId },
+                        principalSchema: "ops",
+                        principalTable: "Employees",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Appointments_Tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalSchema: "dbo",
+                        principalTable: "Tenants",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
-                        name: "FK_Appointments_Employees_EmployeeId",
-                        column: x => x.EmployeeId,
+                        name: "FK_Appointments_Users_CustomerId",
+                        column: x => x.CustomerId,
                         principalSchema: "dbo",
-                        principalTable: "Employees",
+                        principalTable: "Users",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Reviews",
-                schema: "dbo",
+                schema: "ops",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false, defaultValueSql: "NEWSEQUENTIALID()"),
+                    TenantId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     AppointmentId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     CustomerId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     EmployeeId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -294,25 +341,58 @@ namespace Ayarla.Infrastructure.Migrations
                 {
                     table.PrimaryKey("PK_Reviews", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_Reviews_Appointments_AppointmentId",
-                        column: x => x.AppointmentId,
-                        principalSchema: "dbo",
+                        name: "FK_Reviews_Appointments_TenantId_AppointmentId",
+                        columns: x => new { x.TenantId, x.AppointmentId },
+                        principalSchema: "ops",
                         principalTable: "Appointments",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Reviews_Employees_TenantId_EmployeeId",
+                        columns: x => new { x.TenantId, x.EmployeeId },
+                        principalSchema: "ops",
+                        principalTable: "Employees",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Reviews_Tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalSchema: "dbo",
+                        principalTable: "Tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Reviews_Users_CustomerId",
+                        column: x => x.CustomerId,
+                        principalSchema: "dbo",
+                        principalTable: "Users",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_Appointments_EmployeeId",
-                schema: "dbo",
+                name: "IX_Appointments_CustomerId",
+                schema: "ops",
                 table: "Appointments",
-                column: "EmployeeId");
+                column: "CustomerId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Appointments_EmployeeServiceId",
-                schema: "dbo",
+                name: "IX_Appointments_TenantId_CustomerId_StartTime",
+                schema: "ops",
                 table: "Appointments",
-                column: "EmployeeServiceId");
+                columns: new[] { "TenantId", "CustomerId", "StartTime" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Appointments_TenantId_EmployeeId_StartTime",
+                schema: "ops",
+                table: "Appointments",
+                columns: new[] { "TenantId", "EmployeeId", "StartTime" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Appointments_TenantId_EmployeeServiceId",
+                schema: "ops",
+                table: "Appointments",
+                columns: new[] { "TenantId", "EmployeeServiceId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_AuthSessions_FamilyId",
@@ -352,22 +432,42 @@ namespace Ayarla.Infrastructure.Migrations
                 column: "TenantId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_EmployeeServices_EmployeeId",
-                schema: "dbo",
+                name: "IX_Employees_TenantId_Email",
+                schema: "ops",
+                table: "Employees",
+                columns: new[] { "TenantId", "Email" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_EmployeeServices_TenantId_EmployeeId",
+                schema: "ops",
                 table: "EmployeeServices",
-                column: "EmployeeId");
+                columns: new[] { "TenantId", "EmployeeId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_EmployeeShiftLogs_EmployeeId",
-                schema: "dbo",
+                name: "IX_EmployeeShiftLogs_TenantId_EmployeeId_ShiftDate",
+                schema: "ops",
                 table: "EmployeeShiftLogs",
-                column: "EmployeeId");
+                columns: new[] { "TenantId", "EmployeeId", "ShiftDate" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_Reviews_AppointmentId",
-                schema: "dbo",
+                name: "IX_Reviews_CustomerId",
+                schema: "ops",
                 table: "Reviews",
-                column: "AppointmentId");
+                column: "CustomerId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Reviews_TenantId_AppointmentId",
+                schema: "ops",
+                table: "Reviews",
+                columns: new[] { "TenantId", "AppointmentId" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Reviews_TenantId_EmployeeId",
+                schema: "ops",
+                table: "Reviews",
+                columns: new[] { "TenantId", "EmployeeId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Tenants_Slug",
@@ -419,11 +519,11 @@ namespace Ayarla.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "EmployeeShiftLogs",
-                schema: "dbo");
+                schema: "ops");
 
             migrationBuilder.DropTable(
                 name: "Reviews",
-                schema: "dbo");
+                schema: "ops");
 
             migrationBuilder.DropTable(
                 name: "UserRoleAssignments",
@@ -431,22 +531,22 @@ namespace Ayarla.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "Appointments",
-                schema: "dbo");
+                schema: "ops");
 
             migrationBuilder.DropTable(
-                name: "Tenants",
-                schema: "dbo");
+                name: "EmployeeServices",
+                schema: "ops");
 
             migrationBuilder.DropTable(
                 name: "Users",
                 schema: "dbo");
 
             migrationBuilder.DropTable(
-                name: "EmployeeServices",
-                schema: "dbo");
+                name: "Employees",
+                schema: "ops");
 
             migrationBuilder.DropTable(
-                name: "Employees",
+                name: "Tenants",
                 schema: "dbo");
         }
     }

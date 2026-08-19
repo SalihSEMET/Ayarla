@@ -1,91 +1,93 @@
-using System.Data.Common;
 using Ayarla.Application.DTOs.EmployeeService;
-using Ayarla.Application.Interfaces;
-using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
-using Ayarla.Domain.Entities.Tenant;
+using Ayarla.Infrastructure.Persistence.Contexts;
+using Microsoft.EntityFrameworkCore;
+using ServiceEntity = Ayarla.Domain.Entities.Tenant.EmployeeService;
 
 namespace Ayarla.Infrastructure.Services;
 
-public class EmployeeServiceManager : IEmployeeServiceManager
+public sealed class EmployeeServiceManager : IEmployeeServiceManager
 {
-    private readonly IGenericRepository<Ayarla.Domain.Entities.Tenant.EmployeeService> _serviceRepository;
-    private readonly IGenericRepository<Employee> _employeeRepository;
-    private readonly IUnitOfWork _unitOfWork;
+    private readonly AppDbContext _context;
 
-    public EmployeeServiceManager(IGenericRepository<Ayarla.Domain.Entities.Tenant.EmployeeService> serviceRepository, IGenericRepository<Employee> employeeRepository, IUnitOfWork unitOfWork)
+    public EmployeeServiceManager(AppDbContext context)
     {
-        _serviceRepository = serviceRepository;
-        _employeeRepository = employeeRepository;
-        _unitOfWork = unitOfWork;
+        _context = context;
     }
-    
+
     public async Task<Guid> AddServiceAsync(CreateEmployeeServiceDto request)
     {
-        var employee = await _employeeRepository.GetByIdAsync(request.EmployeeId);
-        if(employee == null)
-        throw new Exception("No employees found to add the service.");
-
-        var newService = new Ayarla.Domain.Entities.Tenant.EmployeeService
+        var tenantId = GetRequiredTenantId();
+        var employeeExists = await _context.Employees.AnyAsync(employee => employee.Id == request.EmployeeId);
+        if (!employeeExists)
         {
+            throw new KeyNotFoundException("Employee not found.");
+        }
+
+        var service = new ServiceEntity
+        {
+            TenantId = tenantId,
             EmployeeId = request.EmployeeId,
-            ServiceName = request.ServiceName,
+            ServiceName = request.ServiceName.Trim(),
             DurationInMinutes = request.DuractionInMinutes,
             Price = request.Price,
             IsApprovedByManager = true
         };
-        await _serviceRepository.AddAsync(newService);
-        await _unitOfWork.SaveChangesAsync();
-        
-        return newService.Id;
+
+        _context.EmployeeServices.Add(service);
+        await _context.SaveChangesAsync();
+        return service.Id;
     }
 
+    public async Task<List<EmployeeServiceDto>> GetServicesByEmployeeIdAsync(Guid employeeId) =>
+        await _context.EmployeeServices
+            .AsNoTracking()
+            .Where(service => service.EmployeeId == employeeId)
+            .OrderBy(service => service.ServiceName)
+            .Select(service => ToDto(service))
+            .ToListAsync();
 
-    public async Task<List<EmployeeServiceDto>> GetServicesByEmployeeIdAsync(Guid employeeId)
+    public async Task UpdateServiceAsync(Guid id, CreateEmployeeServiceDto request)
     {
-        var services = await _serviceRepository.FindAsync(s => s.EmployeeId == employeeId);
-        var serviceList = services.ToList();
-        var dtoList = new List<EmployeeServiceDto>();
-        
-        foreach (var s in serviceList)
+        var service = await GetServiceAsync(id);
+        var employeeExists = await _context.Employees.AnyAsync(employee => employee.Id == request.EmployeeId);
+        if (!employeeExists)
         {
-            dtoList.Add(new EmployeeServiceDto
-            {
-                Id = s.Id,
-                EmployeeId = s.EmployeeId,
-                ServiceName = s.ServiceName,
-                DurationInMinutes = s.DurationInMinutes,
-                Price = s.Price,
-                IsApprovedByManager = s.IsApprovedByManager,
-                IsActive = s.IsActive
-            });
+            throw new KeyNotFoundException("Employee not found.");
         }
 
-        return dtoList;
-    }
-
-    public async Task UpdateServiceAsync(Guid id , CreateEmployeeServiceDto request)
-    {
-        var service = await _serviceRepository.GetByIdAsync(id);
-        if(service == null)
-            throw new Exception("No services found to update.");
-        service.ServiceName = request.ServiceName;
+        service.EmployeeId = request.EmployeeId;
+        service.ServiceName = request.ServiceName.Trim();
         service.DurationInMinutes = request.DuractionInMinutes;
         service.Price = request.Price;
-
-        _serviceRepository.Update(service);
-        await _unitOfWork.SaveChangesAsync();
+        service.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
     }
 
     public async Task DeleteServiceAsync(Guid id)
     {
-        var service = await _serviceRepository.GetByIdAsync(id);
-        if(service == null)
-            throw new Exception("No service found to delete.");
+        var service = await GetServiceAsync(id);
         service.IsActive = false;
-
-        _serviceRepository.Update(service);
-        await _unitOfWork.SaveChangesAsync();
+        service.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
     }
 
+    private async Task<ServiceEntity> GetServiceAsync(Guid id) =>
+        await _context.EmployeeServices.SingleOrDefaultAsync(service => service.Id == id)
+        ?? throw new KeyNotFoundException("Service not found.");
+
+    private Guid GetRequiredTenantId() =>
+        _context.TenantId ?? throw new UnauthorizedAccessException(
+            "A tenant context is required for this operation.");
+
+    private static EmployeeServiceDto ToDto(ServiceEntity service) => new()
+    {
+        Id = service.Id,
+        EmployeeId = service.EmployeeId,
+        ServiceName = service.ServiceName,
+        DurationInMinutes = service.DurationInMinutes,
+        Price = service.Price,
+        IsApprovedByManager = service.IsApprovedByManager,
+        IsActive = service.IsActive
+    };
 }

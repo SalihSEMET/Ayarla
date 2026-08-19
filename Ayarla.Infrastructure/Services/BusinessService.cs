@@ -1,4 +1,3 @@
-using System.Data;
 using System.Text;
 using Ayarla.Application.DTOs.Auth;
 using Ayarla.Application.DTOs.Business;
@@ -7,8 +6,6 @@ using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
-using Ayarla.Infrastructure.Persistence.Contexts;
-using Microsoft.EntityFrameworkCore;
 
 namespace Ayarla.Infrastructure.Services;
 
@@ -19,22 +16,19 @@ public class BusinessService : IBusinessService
     private readonly IGenericRepository<Business> _businessRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuthService _authService;
-    private readonly DbContextOptions<AppDbContext> _dbContextOptions;
 
     public BusinessService(
         IIdentityRepository identityRepository,
         IGenericRepository<Tenant> tenantRepository,
         IGenericRepository<Business> businessRepository,
         IUnitOfWork unitOfWork,
-        IAuthService authService,
-        DbContextOptions<AppDbContext> dbContextOptions)
+        IAuthService authService)
     {
         _identityRepository = identityRepository;
         _tenantRepository = tenantRepository;
         _businessRepository = businessRepository;
         _unitOfWork = unitOfWork;
         _authService = authService;
-        _dbContextOptions = dbContextOptions;
     }
 
     public async Task<AuthResponseDto> RegisterBusinessAsync(RegisterBusinessDto request)
@@ -68,7 +62,6 @@ public class BusinessService : IBusinessService
         var tenant = Tenant.Create(
             request.BusinessName,
             CreateTenantSlug(request.BusinessName));
-        var tenantSchemaName = TenantSchemaName.FromTenantId(tenant.Id);
 
         if (user is null)
         {
@@ -106,47 +99,7 @@ public class BusinessService : IBusinessService
         await _identityRepository.AddRoleAssignmentAsync(ownerRole);
         await _unitOfWork.SaveChangesAsync();
 
-        await ProvisionTenantSchemaAsync(tenant.Id, tenantSchemaName);
-
         return await _authService.CreateSessionAsync(user.Id, tenant.Id);
-    }
-
-    private async Task ProvisionTenantSchemaAsync(Guid tenantId, string tenantSchemaName)
-    {
-        try
-        {
-            var tenantService = new ProvisioningTenantService(tenantId);
-            await using var context = new AppDbContext(_dbContextOptions, tenantService);
-            var connection = context.Database.GetDbConnection();
-            if (connection.State != ConnectionState.Open)
-            {
-                await connection.OpenAsync();
-            }
-
-            await using (var createSchemaCommand = connection.CreateCommand())
-            {
-                createSchemaCommand.CommandText = $"CREATE SCHEMA [{tenantSchemaName}];";
-                await createSchemaCommand.ExecuteNonQueryAsync();
-            }
-
-            var createScript = context.Database.GenerateCreateScript();
-            var commands = createScript.Split(
-                ["\r\nGO", "\nGO"],
-                StringSplitOptions.RemoveEmptyEntries);
-
-            foreach (var command in commands.Where(command => command.Contains(
-                         $"[{tenantSchemaName}]",
-                         StringComparison.Ordinal)))
-            {
-                await context.Database.ExecuteSqlRawAsync(command);
-            }
-        }
-        catch (Exception exception)
-        {
-            throw new InvalidOperationException(
-                $"The business was registered, but tenant storage provisioning failed: {exception.Message}",
-                exception);
-        }
     }
 
     private static string CreateTenantSlug(string businessName)
@@ -175,17 +128,5 @@ public class BusinessService : IBusinessService
         }
 
         return $"{baseSlug}-{Guid.CreateVersion7():N}";
-    }
-
-    private sealed class ProvisioningTenantService : ITenantService
-    {
-        private readonly Guid _tenantId;
-
-        public ProvisioningTenantService(Guid tenantId)
-        {
-            _tenantId = tenantId;
-        }
-
-        public Guid? GetTenantId() => _tenantId;
     }
 }

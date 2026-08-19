@@ -1,61 +1,73 @@
 using Ayarla.Application.DTOs.Discovery;
-using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
-using Ayarla.Domain.Entities;
-using Ayarla.Domain.Entities.Shared;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayarla.Infrastructure.Services;
 
-public class DiscoveryManager : IDiscoveryManager
+public sealed class DiscoveryManager : IDiscoveryManager
 {
-    private readonly IGenericRepository<Business> _businessRepository;
-    private readonly AppDbContext _dbContext;
+    private readonly AppDbContext _context;
 
-    public DiscoveryManager(IGenericRepository<Business> businessRepository, AppDbContext dbContext)
+    public DiscoveryManager(AppDbContext context)
     {
-        _businessRepository = businessRepository;
-        _dbContext = dbContext;
+        _context = context;
     }
+
     public async Task<List<PublicBusinessDto>> GetAllBusinessesAsync(string? city = null)
     {
-        var query = await _businessRepository.GetAllAsync();
-        if (!string.IsNullOrEmpty(city))
+        var query = _context.Businesses.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(city))
         {
-            query = query.Where(b => b.City.ToLower() == city.ToLower());
+            var normalizedCity = city.Trim().ToUpper();
+            query = query.Where(business => business.City.ToUpper() == normalizedCity);
         }
-        var businessList = query.ToList();
-        var dtoList = new List<PublicBusinessDto>();
 
-        foreach (var b in businessList)
-        {
-            dtoList.Add(new PublicBusinessDto
+        return await query
+            .OrderBy(business => business.Name)
+            .Select(business => new PublicBusinessDto
             {
-                TenantId = b.TenantId,
-                BusinessName = b.Name,
-                Category = b.Category,
-                City = b.City,
-                District = b.District,
-                Neighborhood = b.Neighborhood
-            });
-        }
-        return dtoList;
+                TenantId = business.TenantId,
+                BusinessName = business.Name,
+                Category = business.Category,
+                City = business.City,
+                District = business.District,
+                Neighborhood = business.Neighborhood
+            })
+            .ToListAsync();
     }
-    public async Task<List<PublicEmployeeDto>> GetEmployeesByTenantAsync(Guid tenantId)
-    {
-        var schemaName = TenantSchemaName.FromTenantId(tenantId);
-        string sql = $"SELECT Id, FirstName, LastName, Title FROM [{schemaName}].[Employees] WHERE IsActive = 1";
 
-        var employees = await _dbContext.Database.SqlQueryRaw<PublicEmployeeDto>(sql).ToListAsync();
-        return employees;
-    }
-    public async Task<List<PublicServiceDto>> GetServicesByTenantAsync(Guid tenantId)
-    {
-        var schemaName = TenantSchemaName.FromTenantId(tenantId);
-        string sql = $"SELECT Id, ServiceName, DurationInMinutes, Price FROM [{schemaName}].[EmployeeServices] WHERE IsActive = 1";
+    public Task<List<PublicEmployeeDto>> GetEmployeesByTenantAsync(Guid tenantId) =>
+        _context.Employees
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(employee => employee.TenantId == tenantId && employee.IsActive)
+            .OrderBy(employee => employee.FirstName)
+            .ThenBy(employee => employee.LastName)
+            .Select(employee => new PublicEmployeeDto
+            {
+                Id = employee.Id,
+                FirstName = employee.FirstName,
+                LastName = employee.LastName,
+                Title = employee.Title
+            })
+            .ToListAsync();
 
-        var services = await _dbContext.Database.SqlQueryRaw<PublicServiceDto>(sql).ToListAsync();
-        return services;
-    }
+    public Task<List<PublicServiceDto>> GetServicesByTenantAsync(Guid tenantId) =>
+        _context.EmployeeServices
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(service =>
+                service.TenantId == tenantId &&
+                service.IsActive &&
+                service.IsApprovedByManager)
+            .OrderBy(service => service.ServiceName)
+            .Select(service => new PublicServiceDto
+            {
+                Id = service.Id,
+                ServiceName = service.ServiceName,
+                DurationInMinutes = service.DurationInMinutes,
+                Price = service.Price
+            })
+            .ToListAsync();
 }

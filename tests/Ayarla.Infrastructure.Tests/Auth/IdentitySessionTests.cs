@@ -127,8 +127,7 @@ public class IdentitySessionTests
             new InMemoryRepository<Tenant>(),
             new InMemoryRepository<Business>(),
             new StubUnitOfWork(),
-            CreateAuthService(identityRepository),
-            new DbContextOptionsBuilder<AppDbContext>().Options);
+            CreateAuthService(identityRepository));
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.RegisterBusinessAsync(new RegisterBusinessDto

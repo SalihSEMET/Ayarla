@@ -21,4 +21,20 @@ Proje, yüksek trafikli pazar yeri aramalarını ve işletmelerin izole veri gü
 * **Dinamik Şema Yönlendirmesi:** `dbo` (Shared) şeması üzerinden milisaniyeler içinde global pazar yeri araması yapılırken, randevu ve operasyon anında `tenant_{Id}` şemalarına dinamik Context Switch.
 * **TOTP Tabanlı Dinamik QR Mesai Sistemi:** Personel giriş/çıkış loglarını manipülasyondan koruyan, 30 saniyede bir şifrelenmiş zaman damgasıyla yenilenen SignalR destekli QR okuma sistemi.
 * **Gelişmiş Çakışma Yönetimi:** Yüksek eşzamanlılıklı (High Concurrency) randevu taleplerinde çakışmaları önleyen kilit (lock) algoritmaları.
-* **Çalışan Otonomisi:** Personelin kendi slotlarını, molalarını ve hizmet sürelerini belirleyip yönetici onayına sunabildiği esnek takvim yapısı.# Ayarla
+* **Çalışan Otonomisi:** Personelin kendi slotlarını, molalarını ve hizmet sürelerini belirleyip yönetici onayına sunabildiği esnek takvim yapısı.
+
+## Local Development Configuration
+
+Secrets are intentionally excluded from tracked configuration files. Configure local values with [.NET User Secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets):
+
+```bash
+dotnet user-secrets set --project Ayarla.WebAPI "ConnectionStrings:DefaultConnection" "<your-local-sql-server-connection-string>"
+dotnet user-secrets set --project Ayarla.WebAPI "JwtSettings:SecretKey" "<a-random-secret-of-at-least-32-bytes>"
+```
+
+For deployed environments, use the platform's secret manager or environment variables:
+
+- `ConnectionStrings__DefaultConnection`
+- `JwtSettings__SecretKey`
+
+Credentials that have ever been committed to source control must be treated as compromised and rotated before reuse.

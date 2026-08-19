@@ -4,6 +4,16 @@ namespace Ayarla.Application.Interfaces.Services;
 
 public interface IAuthService
 {
-    Task<AuthResponseDto> RegisterAsync(RegisterDto request);
-    Task<AuthResponseDto> LoginAsync(LoginDto request);
+    Task<AuthResponseDto> RegisterAsync(RegisterDto request, CancellationToken cancellationToken = default);
+    Task<AuthResponseDto> LoginAsync(LoginDto request, CancellationToken cancellationToken = default);
+    Task<AuthResponseDto> RefreshAsync(string refreshToken, CancellationToken cancellationToken = default);
+    Task RevokeAsync(string refreshToken, CancellationToken cancellationToken = default);
+    Task<AuthResponseDto> SelectTenantAsync(
+        Guid userId,
+        Guid tenantId,
+        CancellationToken cancellationToken = default);
+    Task<AuthResponseDto> CreateSessionAsync(
+        Guid userId,
+        Guid? tenantId,
+        CancellationToken cancellationToken = default);
 }

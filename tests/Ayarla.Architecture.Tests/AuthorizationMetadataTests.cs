@@ -41,7 +41,10 @@ public class AuthorizationMetadataTests
     [Fact]
     public void Public_entry_points_are_explicitly_anonymous()
     {
-        AssertAnonymous(typeof(AuthController));
+        AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Register))!);
+        AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Login))!);
+        AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Refresh))!);
+        AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Revoke))!);
         AssertAnonymous(typeof(BusinessController));
         AssertAnonymous(typeof(DiscoveryController));
         AssertAnonymous(

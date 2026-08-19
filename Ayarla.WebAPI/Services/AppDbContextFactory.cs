@@ -54,6 +54,5 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
 
 public class DesignTimeTenantService : ITenantService
 {
-    public string? GetTenantSchema() => null;
     public Guid? GetTenantId() => null;
 }

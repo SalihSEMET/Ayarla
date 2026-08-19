@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using Ayarla.Application.DTOs.Review;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.WebAPI.Authorization;
@@ -24,7 +25,7 @@ public class ReviewController : ControllerBase
     {
         try
         {
-            var customerIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var customerIdClaim = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
             if (string.IsNullOrEmpty(customerIdClaim)) return Unauthorized("User ID not found.");
             
             var customerId = Guid.Parse(customerIdClaim);

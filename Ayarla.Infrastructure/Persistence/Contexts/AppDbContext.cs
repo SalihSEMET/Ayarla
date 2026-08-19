@@ -8,12 +8,14 @@ namespace Ayarla.Infrastructure.Persistence.Contexts;
 public class AppDbContext : DbContext
 {
     private readonly ITenantService _tenantService;
+    public Guid? TenantId { get; }
     public string? TenantSchema { get; }
     
     public AppDbContext(DbContextOptions<AppDbContext> options, ITenantService tenantService) : base(options)
     {
         _tenantService = tenantService;
-        TenantSchema = _tenantService.GetTenantSchema();
+        TenantId = _tenantService.GetTenantId();
+        TenantSchema = TenantId.HasValue ? TenantSchemaName.FromTenantId(TenantId.Value) : null;
     }
 
     // Shared Tables

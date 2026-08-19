@@ -4,75 +4,305 @@ using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
+using Ayarla.Infrastructure.Authentication;
 
 namespace Ayarla.Infrastructure.Services;
 
 public class AuthService : IAuthService
 {
-    private readonly IGenericRepository<AppUser> _userRepository;
+    private readonly IIdentityRepository _identityRepository;
     private readonly IJwtProvider _jwtProvider;
-    private readonly IUnitOfWork _unitOfWork;
+    private readonly IRefreshTokenProvider _refreshTokenProvider;
+    private readonly JwtOptions _jwtOptions;
+    private readonly TimeProvider _timeProvider;
 
-    public AuthService(IGenericRepository<AppUser> userRepository , IJwtProvider jwtProvider , IUnitOfWork unitOfWork)
+    public AuthService(
+        IIdentityRepository identityRepository,
+        IJwtProvider jwtProvider,
+        IRefreshTokenProvider refreshTokenProvider,
+        JwtOptions jwtOptions,
+        TimeProvider timeProvider)
     {
-        _userRepository = userRepository;
+        _identityRepository = identityRepository;
         _jwtProvider = jwtProvider;
-        _unitOfWork = unitOfWork;
+        _refreshTokenProvider = refreshTokenProvider;
+        _jwtOptions = jwtOptions;
+        _timeProvider = timeProvider;
     }
 
-    public async Task<AuthResponseDto> RegisterAsync(RegisterDto request)
+    public async Task<AuthResponseDto> RegisterAsync(
+        RegisterDto request,
+        CancellationToken cancellationToken = default)
     {
-        var existingUsers = await _userRepository.FindAsync(x => x.Email == request.Email);
-        if(existingUsers.Any())
-        throw new Exception("This email address is already in use.");
-        var newUser = new AppUser
+        var normalizedEmail = NormalizeEmail(request.Email);
+        var existingUser = await _identityRepository.FindUserByNormalizedEmailAsync(
+            normalizedEmail,
+            cancellationToken);
+
+        if (existingUser is not null)
         {
-            FirstName = request.FirstName,
-            LastName = request.LastName,
-            Email = request.Email,
+            throw new InvalidOperationException("This email address is already in use.");
+        }
+
+        var user = new AppUser
+        {
+            FirstName = request.FirstName.Trim(),
+            LastName = request.LastName.Trim(),
+            Email = request.Email.Trim(),
+            NormalizedEmail = normalizedEmail,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
             Role = UserRole.Customer,
             TenantId = null
         };
-        await _userRepository.AddAsync(newUser);
-        await _unitOfWork.SaveChangesAsync();
+        var customerRole = UserRoleAssignment.Create(user.Id, UserRole.Customer);
 
-        var token = _jwtProvider.GenerateToken(newUser.Id,newUser.Email,newUser.Role.ToString(),null,newUser.TenantId);
+        await _identityRepository.AddUserAsync(user, cancellationToken);
+        await _identityRepository.AddRoleAssignmentAsync(customerRole, cancellationToken);
 
-        return new AuthResponseDto
-        {
-            Token = token,
-            Email = newUser.Email,
-            Role = newUser.Role.ToString()
-        };
+        return await CreateSessionInternalAsync(
+            user,
+            [customerRole],
+            tenantId: null,
+            familyId: null,
+            cancellationToken);
     }
 
-    public async Task<AuthResponseDto> LoginAsync(LoginDto request)
+    public async Task<AuthResponseDto> LoginAsync(
+        LoginDto request,
+        CancellationToken cancellationToken = default)
     {
-        var users = await _userRepository.FindAsync(u => u.Email == request.Email);
-        var user = users.FirstOrDefault();
+        var user = await _identityRepository.FindUserByNormalizedEmailAsync(
+            NormalizeEmail(request.Email),
+            cancellationToken);
 
-        if (user == null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
-            throw new Exception("Email or password is incorrect.");
-
-        string? tenantSchemaName = null;
-        if (user.TenantId.HasValue)
+        if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
-            tenantSchemaName = $"tenant_{user.TenantId.Value.ToString().Replace("-", "").Substring(0, 10)}";
+            throw new UnauthorizedAccessException("Email or password is incorrect.");
         }
-        var token = _jwtProvider.GenerateToken(
-            user.Id, 
-            user.Email, 
-            user.Role.ToString(), 
-            tenantSchemaName, 
-            user.TenantId);
+
+        var assignments = await _identityRepository.GetRoleAssignmentsAsync(user.Id, cancellationToken);
+        var selectedTenantId = ResolveTenantSelection(request.TenantId, assignments);
+
+        return await CreateSessionInternalAsync(
+            user,
+            assignments,
+            selectedTenantId,
+            familyId: null,
+            cancellationToken);
+    }
+
+    public async Task<AuthResponseDto> RefreshAsync(
+        string refreshToken,
+        CancellationToken cancellationToken = default)
+    {
+        var tokenHash = _refreshTokenProvider.HashToken(refreshToken);
+        var session = await _identityRepository.FindSessionByTokenHashAsync(tokenHash, cancellationToken)
+            ?? throw new UnauthorizedAccessException("Refresh token is invalid.");
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+
+        if (session.RevokedAtUtc is not null)
+        {
+            await _identityRepository.RevokeSessionFamilyAsync(
+                session.FamilyId,
+                nowUtc,
+                "Refresh token reuse detected",
+                cancellationToken);
+            await _identityRepository.SaveChangesAsync(cancellationToken);
+            throw new UnauthorizedAccessException("Refresh token reuse detected.");
+        }
+
+        if (!session.IsUsable(nowUtc))
+        {
+            session.Revoke(nowUtc, "Expired");
+            await _identityRepository.SaveChangesAsync(cancellationToken);
+            throw new UnauthorizedAccessException("Refresh token has expired.");
+        }
+
+        var user = await _identityRepository.GetUserByIdAsync(session.UserId, cancellationToken)
+            ?? throw new UnauthorizedAccessException("The user for this session no longer exists.");
+        var assignments = await _identityRepository.GetRoleAssignmentsAsync(user.Id, cancellationToken);
+        ValidateTenantAccess(session.TenantId, assignments);
+
+        var replacementToken = _refreshTokenProvider.GenerateToken();
+        session.Rotate(nowUtc, replacementToken.Hash);
+
+        var replacementSession = AuthSession.Create(
+            user.Id,
+            session.TenantId,
+            replacementToken.Hash,
+            nowUtc.AddDays(_jwtOptions.RefreshTokenExpiryDays),
+            session.FamilyId);
+        await _identityRepository.AddSessionAsync(replacementSession, cancellationToken);
+
+        var accessToken = GenerateAccessToken(user, assignments, session.TenantId);
+        await _identityRepository.SaveChangesAsync(cancellationToken);
+
+        return BuildResponse(
+            user,
+            assignments,
+            session.TenantId,
+            accessToken,
+            replacementToken.Token,
+            replacementSession.ExpiresAtUtc);
+    }
+
+    public async Task RevokeAsync(
+        string refreshToken,
+        CancellationToken cancellationToken = default)
+    {
+        var tokenHash = _refreshTokenProvider.HashToken(refreshToken);
+        var session = await _identityRepository.FindSessionByTokenHashAsync(tokenHash, cancellationToken);
+        if (session is null)
+        {
+            return;
+        }
+
+        session.Revoke(_timeProvider.GetUtcNow().UtcDateTime, "Signed out");
+        await _identityRepository.SaveChangesAsync(cancellationToken);
+    }
+
+    public Task<AuthResponseDto> SelectTenantAsync(
+        Guid userId,
+        Guid tenantId,
+        CancellationToken cancellationToken = default) =>
+        CreateSessionAsync(userId, tenantId, cancellationToken);
+
+    public async Task<AuthResponseDto> CreateSessionAsync(
+        Guid userId,
+        Guid? tenantId,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _identityRepository.GetUserByIdAsync(userId, cancellationToken)
+            ?? throw new UnauthorizedAccessException("User not found.");
+        var assignments = await _identityRepository.GetRoleAssignmentsAsync(userId, cancellationToken);
+        ValidateTenantAccess(tenantId, assignments);
+
+        return await CreateSessionInternalAsync(
+            user,
+            assignments,
+            tenantId,
+            familyId: null,
+            cancellationToken);
+    }
+
+    private async Task<AuthResponseDto> CreateSessionInternalAsync(
+        AppUser user,
+        IReadOnlyCollection<UserRoleAssignment> assignments,
+        Guid? tenantId,
+        Guid? familyId,
+        CancellationToken cancellationToken)
+    {
+        ValidateTenantAccess(tenantId, assignments);
+
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var refreshToken = _refreshTokenProvider.GenerateToken();
+        var session = AuthSession.Create(
+            user.Id,
+            tenantId,
+            refreshToken.Hash,
+            nowUtc.AddDays(_jwtOptions.RefreshTokenExpiryDays),
+            familyId);
+        var accessToken = GenerateAccessToken(user, assignments, tenantId);
+
+        await _identityRepository.AddSessionAsync(session, cancellationToken);
+        await _identityRepository.SaveChangesAsync(cancellationToken);
+
+        return BuildResponse(
+            user,
+            assignments,
+            tenantId,
+            accessToken,
+            refreshToken.Token,
+            session.ExpiresAtUtc);
+    }
+
+    private Ayarla.Application.Models.Auth.AccessTokenResult GenerateAccessToken(
+        AppUser user,
+        IReadOnlyCollection<UserRoleAssignment> assignments,
+        Guid? tenantId)
+    {
+        var roles = assignments
+            .Where(assignment => assignment.TenantId is null || assignment.TenantId == tenantId)
+            .Select(assignment => assignment.Role)
+            .Distinct()
+            .ToArray();
+
+        return _jwtProvider.GenerateAccessToken(user.Id, user.Email, roles, tenantId);
+    }
+
+    private static AuthResponseDto BuildResponse(
+        AppUser user,
+        IReadOnlyCollection<UserRoleAssignment> assignments,
+        Guid? tenantId,
+        Ayarla.Application.Models.Auth.AccessTokenResult accessToken,
+        string refreshToken,
+        DateTime refreshTokenExpiresAtUtc)
+    {
+        var effectiveRoles = assignments
+            .Where(assignment => assignment.TenantId is null || assignment.TenantId == tenantId)
+            .Select(assignment => assignment.Role.ToString())
+            .Distinct()
+            .OrderBy(role => role, StringComparer.Ordinal)
+            .ToArray();
+
+        var tenants = assignments
+            .Where(assignment => assignment.TenantId.HasValue)
+            .GroupBy(assignment => assignment.TenantId!.Value)
+            .Select(group => new TenantAccessDto
+            {
+                TenantId = group.Key,
+                TenantName = group.Select(assignment => assignment.Tenant?.Name)
+                    .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name)) ?? string.Empty,
+                Roles = group.Select(assignment => assignment.Role.ToString())
+                    .Distinct()
+                    .OrderBy(role => role, StringComparer.Ordinal)
+                    .ToArray()
+            })
+            .OrderBy(tenant => tenant.TenantName, StringComparer.Ordinal)
+            .ToArray();
 
         return new AuthResponseDto
         {
-            Token = token,
+            AccessToken = accessToken.Token,
+            RefreshToken = refreshToken,
+            AccessTokenExpiresAtUtc = accessToken.ExpiresAtUtc,
+            RefreshTokenExpiresAtUtc = refreshTokenExpiresAtUtc,
+            UserId = user.Id,
             Email = user.Email,
-            Role = user.Role.ToString()
+            TenantId = tenantId,
+            Roles = effectiveRoles,
+            Tenants = tenants
         };
     }
 
+    private static Guid? ResolveTenantSelection(
+        Guid? requestedTenantId,
+        IReadOnlyCollection<UserRoleAssignment> assignments)
+    {
+        var availableTenantIds = assignments
+            .Where(assignment => assignment.TenantId.HasValue)
+            .Select(assignment => assignment.TenantId!.Value)
+            .Distinct()
+            .ToArray();
+
+        if (requestedTenantId.HasValue)
+        {
+            ValidateTenantAccess(requestedTenantId, assignments);
+            return requestedTenantId;
+        }
+
+        return availableTenantIds.Length == 1 ? availableTenantIds[0] : null;
+    }
+
+    private static void ValidateTenantAccess(
+        Guid? tenantId,
+        IReadOnlyCollection<UserRoleAssignment> assignments)
+    {
+        if (tenantId.HasValue && assignments.All(assignment => assignment.TenantId != tenantId))
+        {
+            throw new UnauthorizedAccessException("The user does not have access to the selected tenant.");
+        }
+    }
+
+    private static string NormalizeEmail(string email) => email.Trim().ToUpperInvariant();
 }

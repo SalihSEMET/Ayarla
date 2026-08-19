@@ -1,6 +1,13 @@
+using Ayarla.Application.Models.Auth;
+using Ayarla.Domain.Enums;
+
 namespace Ayarla.Application.Interfaces;
 
 public interface IJwtProvider
 {
-    string GenerateToken(Guid userId, string email, string role, string? tenantSchema, Guid? tenantId);
+    AccessTokenResult GenerateAccessToken(
+        Guid userId,
+        string email,
+        IReadOnlyCollection<UserRole> roles,
+        Guid? tenantId);
 }

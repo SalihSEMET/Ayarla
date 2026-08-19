@@ -12,11 +12,6 @@ public class CurrentTenantService : ITenantService
         _httpContextAccessor = httpContextAccessor;
     }
 
-    public string? GetTenantSchema()
-    {
-        return _httpContextAccessor.HttpContext?.User?.FindFirstValue("tenant_schema");
-    }
-
     public Guid? GetTenantId()
     {
         var tenantIdStr = _httpContextAccessor.HttpContext?.User?.FindFirstValue("tenant_id");

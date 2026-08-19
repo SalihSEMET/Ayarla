@@ -1,3 +1,5 @@
+using System.Data;
+using System.Text;
 using Ayarla.Application.DTOs.Auth;
 using Ayarla.Application.DTOs.Business;
 using Ayarla.Application.Interfaces;
@@ -6,107 +8,125 @@ using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Persistence.Contexts;
-using System.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayarla.Infrastructure.Services;
 
 public class BusinessService : IBusinessService
 {
-    private readonly IGenericRepository<AppUser> _userRepository;
+    private readonly IIdentityRepository _identityRepository;
+    private readonly IGenericRepository<Tenant> _tenantRepository;
     private readonly IGenericRepository<Business> _businessRepository;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IJwtProvider _jwtProvider;
+    private readonly IAuthService _authService;
     private readonly DbContextOptions<AppDbContext> _dbContextOptions;
+
     public BusinessService(
-        IGenericRepository<AppUser> userRepository,
+        IIdentityRepository identityRepository,
+        IGenericRepository<Tenant> tenantRepository,
         IGenericRepository<Business> businessRepository,
         IUnitOfWork unitOfWork,
-        IJwtProvider jwtProvider,
-        DbContextOptions<AppDbContext> dbContextOptions
-    )
+        IAuthService authService,
+        DbContextOptions<AppDbContext> dbContextOptions)
     {
-        _userRepository = userRepository;
+        _identityRepository = identityRepository;
+        _tenantRepository = tenantRepository;
         _businessRepository = businessRepository;
         _unitOfWork = unitOfWork;
-        _jwtProvider = jwtProvider;
+        _authService = authService;
         _dbContextOptions = dbContextOptions;
     }
 
-    private class ProvisioningTenantService : ITenantService
-    {
-        private readonly string _schema;
-        private readonly Guid _tenantId;
-        public ProvisioningTenantService(string schema, Guid tenantId)
-        {
-            _schema = schema;
-            _tenantId = tenantId;
-        }
-        public string? GetTenantSchema() => _schema;
-        public Guid? GetTenantId() => _tenantId;
-    }
     public async Task<AuthResponseDto> RegisterBusinessAsync(RegisterBusinessDto request)
     {
-        var newTenantId = Guid.NewGuid();
-        var tenantSchemaName = $"tenant_{newTenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var normalizedEmail = request.OwnerEmail.Trim().ToUpperInvariant();
+        var user = await _identityRepository.FindUserByNormalizedEmailAsync(normalizedEmail);
+        IReadOnlyList<UserRoleAssignment> existingAssignments = Array.Empty<UserRoleAssignment>();
 
-        var existingUsers = await _userRepository.FindAsync(x => x.Email == request.OwnerEmail);
-        var user = existingUsers.FirstOrDefault();
-
-        if (user != null)
+        if (user is not null)
         {
-            bool isPasswordValid = BCrypt.Net.BCrypt.Verify(request.OwnerPassword, user.PasswordHash);
-            if (!isPasswordValid)
-                throw new Exception("This email address is registered in the system, but the password you entered is incorrect.");
+            if (!BCrypt.Net.BCrypt.Verify(request.OwnerPassword, user.PasswordHash))
+            {
+                throw new UnauthorizedAccessException(
+                    "This email address is registered, but the password is incorrect.");
+            }
 
-            if (user.Role != UserRole.Customer || user.TenantId is not null)
-                throw new Exception("This account cannot be converted into a business owner.");
+            existingAssignments = await _identityRepository.GetRoleAssignmentsAsync(user.Id);
+            if (existingAssignments.All(assignment =>
+                    assignment.Role != UserRole.Customer || assignment.TenantId is not null))
+            {
+                throw new InvalidOperationException(
+                    "Only a customer account can create a business through self-service registration.");
+            }
 
-            user.Role = UserRole.BusinessOwner;
-            user.TenantId = newTenantId;
-            
-            _userRepository.Update(user); 
+            if (existingAssignments.Any(assignment => assignment.Role == UserRole.BusinessOwner))
+            {
+                throw new InvalidOperationException("This user already owns a tenant.");
+            }
         }
-        else
+
+        var tenant = Tenant.Create(
+            request.BusinessName,
+            CreateTenantSlug(request.BusinessName));
+        var tenantSchemaName = TenantSchemaName.FromTenantId(tenant.Id);
+
+        if (user is null)
         {
             user = new AppUser
             {
-                FirstName = request.OwnerFirstName,
-                LastName = request.OwnerLastName,
-                Email = request.OwnerEmail,
+                FirstName = request.OwnerFirstName.Trim(),
+                LastName = request.OwnerLastName.Trim(),
+                Email = request.OwnerEmail.Trim(),
+                NormalizedEmail = normalizedEmail,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.OwnerPassword),
-                Role = UserRole.BusinessOwner, 
-                TenantId = newTenantId 
+                Role = UserRole.BusinessOwner,
+                TenantId = tenant.Id
             };
-            await _userRepository.AddAsync(user); 
+            var customerRole = UserRoleAssignment.Create(user.Id, UserRole.Customer);
+            await _identityRepository.AddUserAsync(user);
+            await _identityRepository.AddRoleAssignmentAsync(customerRole);
+        }
+        else
+        {
+            // Transitional fields are removed with the shared operational schema in Phase 2.
+            user.Role = UserRole.BusinessOwner;
+            user.TenantId = tenant.Id;
         }
 
-        await _unitOfWork.SaveChangesAsync(); 
-
-        var newBusiness = new Business
+        var ownerRole = UserRoleAssignment.Create(user.Id, UserRole.BusinessOwner, tenant.Id);
+        var business = new Business
         {
-            TenantId = newTenantId,
-            OwnerId = user.Id, 
-            Name = request.BusinessName,
-            Category = request.Category,
+            TenantId = tenant.Id,
+            Tenant = tenant,
+            OwnerId = user.Id,
+            Name = request.BusinessName.Trim(),
+            Category = request.Category.Trim(),
             Latitude = request.Latitude,
             Longitude = request.Longitude,
-            City = request.City,
-            District = request.District,
-            Neighborhood = request.Neighborhood,
-            Street = request.Street,
-            AddressDetail = request.AddressDetail
+            City = request.City.Trim(),
+            District = request.District.Trim(),
+            Neighborhood = request.Neighborhood.Trim(),
+            Street = request.Street.Trim(),
+            AddressDetail = request.AddressDetail.Trim()
         };
 
-        await _businessRepository.AddAsync(newBusiness);
+        await _tenantRepository.AddAsync(tenant);
+        await _businessRepository.AddAsync(business);
+        await _identityRepository.AddRoleAssignmentAsync(ownerRole);
         await _unitOfWork.SaveChangesAsync();
 
+        await ProvisionTenantSchemaAsync(tenant.Id, tenantSchemaName);
+
+        return await _authService.CreateSessionAsync(user.Id, tenant.Id);
+    }
+
+    private async Task ProvisionTenantSchemaAsync(Guid tenantId, string tenantSchemaName)
+    {
         try
         {
-            var provisioningTenantService = new ProvisioningTenantService(tenantSchemaName, newTenantId);
-            using var provisioningContext = new AppDbContext(_dbContextOptions, provisioningTenantService);
-
-            var connection = provisioningContext.Database.GetDbConnection();
+            var tenantService = new ProvisioningTenantService(tenantId);
+            await using var context = new AppDbContext(_dbContextOptions, tenantService);
+            var connection = context.Database.GetDbConnection();
             if (connection.State != ConnectionState.Open)
             {
                 await connection.OpenAsync();
@@ -114,38 +134,67 @@ public class BusinessService : IBusinessService
 
             await using (var createSchemaCommand = connection.CreateCommand())
             {
-                // The identifier is derived exclusively from a server-generated Guid.
                 createSchemaCommand.CommandText = $"CREATE SCHEMA [{tenantSchemaName}];";
                 await createSchemaCommand.ExecuteNonQueryAsync();
             }
 
-            var createScript = provisioningContext.Database.GenerateCreateScript();
+            var createScript = context.Database.GenerateCreateScript();
+            var commands = createScript.Split(
+                ["\r\nGO", "\nGO"],
+                StringSplitOptions.RemoveEmptyEntries);
 
-            var commands = createScript.Split(new[] { "\r\nGO", "\nGO" }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (var cmd in commands)
+            foreach (var command in commands.Where(command => command.Contains(
+                         $"[{tenantSchemaName}]",
+                         StringComparison.Ordinal)))
             {
-                if (cmd.Contains($"[{tenantSchemaName}]"))
-                {
-                    await provisioningContext.Database.ExecuteSqlRawAsync(cmd);
-                }
+                await context.Database.ExecuteSqlRawAsync(command);
             }
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            throw new Exception($"The business was registered, but there was a problem with the database setup: {ex.Message}");
+            throw new InvalidOperationException(
+                $"The business was registered, but tenant storage provisioning failed: {exception.Message}",
+                exception);
         }
-        var token = _jwtProvider.GenerateToken(
-            user.Id, 
-            user.Email, 
-            user.Role.ToString(), 
-            tenantSchemaName, 
-            newTenantId);
+    }
 
-        return new AuthResponseDto
+    private static string CreateTenantSlug(string businessName)
+    {
+        var builder = new StringBuilder();
+        var previousWasSeparator = false;
+
+        foreach (var character in businessName.Trim().ToLowerInvariant())
         {
-            Token = token,
-            Email = user.Email,
-            Role = user.Role.ToString()
-        };
+            if (char.IsLetterOrDigit(character))
+            {
+                builder.Append(character);
+                previousWasSeparator = false;
+            }
+            else if (!previousWasSeparator && builder.Length > 0)
+            {
+                builder.Append('-');
+                previousWasSeparator = true;
+            }
+        }
+
+        var baseSlug = builder.ToString().Trim('-');
+        if (string.IsNullOrWhiteSpace(baseSlug))
+        {
+            baseSlug = "tenant";
+        }
+
+        return $"{baseSlug}-{Guid.CreateVersion7():N}";
+    }
+
+    private sealed class ProvisioningTenantService : ITenantService
+    {
+        private readonly Guid _tenantId;
+
+        public ProvisioningTenantService(Guid tenantId)
+        {
+            _tenantId = tenantId;
+        }
+
+        public Guid? GetTenantId() => _tenantId;
     }
 }

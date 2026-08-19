@@ -60,15 +60,24 @@ Schema-per-tenant is not a supported deployment model after the transition.
 
 ## Migration strategy
 
-1. Introduce a trusted tenant context and authorization policies.
-2. Replace the prototype entities with platform and operational models.
-3. Remove dynamic schema selection and `TenantModelCacheKeyFactory`.
-4. Replace prototype migrations with a clean development baseline.
-5. Add integration tests that attempt cross-tenant reads and writes.
-6. Add SQL Server Row-Level Security and verify it independently from EF filters.
+1. [Complete] Introduce a trusted tenant context and authorization policies.
+2. [Complete] Replace the prototype entities with platform and operational models.
+3. [Complete] Remove dynamic schema selection and `TenantModelCacheKeyFactory`.
+4. [Complete] Replace prototype migrations with a clean development baseline.
+5. [Complete] Add real SQL Server integration tests for fail-closed tenant reads and
+   concurrency-safe booking writes.
+6. [Planned] Add SQL Server Row-Level Security and verify it independently from EF
+   filters before production rollout.
 
 The migration reset must not be used against an environment containing data that
 has not been explicitly approved for deletion.
+
+The first five transition steps were completed in Phase 2. Operational entities
+now live in the shared `ops` schema, require `TenantId`, use tenant-aware foreign
+keys, and deny filtered reads when no tenant context is present. Public booking
+queries bypass filters only with explicit tenant predicates. Row-Level Security
+remains a separate defense-in-depth milestone and is not implied by the current
+EF Core boundary.
 
 ## Consequences
 
@@ -102,4 +111,3 @@ cache management for every tenant.
 Rejected as the default because provisioning, connection management, migrations,
 backups, and cross-tenant marketplace reporting would add unnecessary operational
 cost at the current stage.
-

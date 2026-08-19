@@ -11,4 +11,7 @@ public class AppUser : BaseEntity
     public string PasswordHash { get; set; } = string.Empty;
     public UserRole Role {get; set;}
     public Guid? TenantId { get; set; }
+    public string NormalizedEmail { get; set; } = string.Empty;
+    public ICollection<UserRoleAssignment> RoleAssignments { get; set; } = new List<UserRoleAssignment>();
+    public ICollection<AuthSession> Sessions { get; set; } = new List<AuthSession>();
 }

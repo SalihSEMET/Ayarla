@@ -5,6 +5,7 @@ namespace Ayarla.Domain.Entities.Shared;
 public class Business : BaseEntity
 {
     public Guid TenantId { get; set; }
+    public Tenant Tenant { get; set; } = null!;
     public Guid OwnerId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;

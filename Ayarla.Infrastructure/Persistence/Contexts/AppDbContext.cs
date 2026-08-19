@@ -20,6 +20,9 @@ public class AppDbContext : DbContext
     public DbSet<AppUser> Users {get; set;} = null!;
     public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<Business> Businesses { get; set; } = null!;
+    public DbSet<Tenant> Tenants { get; set; } = null!;
+    public DbSet<UserRoleAssignment> UserRoleAssignments { get; set; } = null!;
+    public DbSet<AuthSession> AuthSessions { get; set; } = null!;
 
     // Tenant Tables
     public DbSet<Employee> Employees { get; set; } = null!;
@@ -42,7 +45,53 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Customer>().ToTable("Customers", "dbo");
         modelBuilder.Entity<Business>().ToTable("Businesses", "dbo");
         modelBuilder.Entity<AppUser>().ToTable("Users","dbo");
-        modelBuilder.Entity<AppUser>().HasIndex(x => x.Email).IsUnique();
+        modelBuilder.Entity<Tenant>().ToTable("Tenants", "dbo");
+        modelBuilder.Entity<UserRoleAssignment>().ToTable("UserRoleAssignments", "dbo");
+        modelBuilder.Entity<AuthSession>().ToTable("AuthSessions", "dbo");
+
+        modelBuilder.Entity<AppUser>().Property(x => x.Email).HasMaxLength(320);
+        modelBuilder.Entity<AppUser>().Property(x => x.NormalizedEmail).HasMaxLength(320);
+        modelBuilder.Entity<AppUser>().HasIndex(x => x.NormalizedEmail).IsUnique();
+
+        modelBuilder.Entity<Tenant>().Property(x => x.Name).HasMaxLength(200);
+        modelBuilder.Entity<Tenant>().Property(x => x.Slug).HasMaxLength(120);
+        modelBuilder.Entity<Tenant>().HasIndex(x => x.Slug).IsUnique();
+
+        modelBuilder.Entity<UserRoleAssignment>()
+            .HasIndex(x => new { x.UserId, x.TenantId, x.Role })
+            .IsUnique();
+        modelBuilder.Entity<UserRoleAssignment>()
+            .HasOne(x => x.User)
+            .WithMany(x => x.RoleAssignments)
+            .HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<UserRoleAssignment>()
+            .HasOne(x => x.Tenant)
+            .WithMany(x => x.RoleAssignments)
+            .HasForeignKey(x => x.TenantId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<AuthSession>().Property(x => x.RefreshTokenHash).HasMaxLength(64);
+        modelBuilder.Entity<AuthSession>().Property(x => x.ReplacedByTokenHash).HasMaxLength(64);
+        modelBuilder.Entity<AuthSession>().Property(x => x.RevocationReason).HasMaxLength(100);
+        modelBuilder.Entity<AuthSession>().HasIndex(x => x.RefreshTokenHash).IsUnique();
+        modelBuilder.Entity<AuthSession>().HasIndex(x => x.FamilyId);
+        modelBuilder.Entity<AuthSession>()
+            .HasOne(x => x.User)
+            .WithMany(x => x.Sessions)
+            .HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AuthSession>()
+            .HasOne(x => x.Tenant)
+            .WithMany()
+            .HasForeignKey(x => x.TenantId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Business>()
+            .HasOne(x => x.Tenant)
+            .WithMany(x => x.Businesses)
+            .HasForeignKey(x => x.TenantId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<Employee>().ToTable("Employees");
         modelBuilder.Entity<EmployeeService>().ToTable("EmployeeServices");
@@ -79,5 +128,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Appointment>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<EmployeeShiftLog>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<AppUser>().HasQueryFilter(x => x.IsActive);
+        modelBuilder.Entity<Tenant>().HasQueryFilter(x => x.IsActive);
+        modelBuilder.Entity<UserRoleAssignment>().HasQueryFilter(x => x.IsActive);
     }
 }

@@ -58,8 +58,8 @@ public class BusinessService : IBusinessService
             if (!isPasswordValid)
                 throw new Exception("This email address is registered in the system, but the password you entered is incorrect.");
 
-            if (user.Role == UserRole.BusinessOwner || user.TenantId != null)
-                throw new Exception("This user already owns a business.");
+            if (user.Role != UserRole.Customer || user.TenantId is not null)
+                throw new Exception("This account cannot be converted into a business owner.");
 
             user.Role = UserRole.BusinessOwner;
             user.TenantId = newTenantId;

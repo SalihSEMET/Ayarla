@@ -98,7 +98,7 @@ public class IdentitySessionTests
     [Fact]
     public async Task Business_registration_does_not_convert_non_customer_account()
     {
-        var user = CreateUser("admin@example.com", UserRole.SuperAdmin);
+        var user = CreateUser("admin@example.com");
         var identityRepository = new InMemoryIdentityRepository(user);
         identityRepository.RoleAssignments.Add(UserRoleAssignment.Create(user.Id, UserRole.SuperAdmin));
         var service = new BusinessService(
@@ -120,8 +120,9 @@ public class IdentitySessionTests
         Assert.Equal(
             "Only a customer account can create a business through self-service registration.",
             exception.Message);
-        Assert.Equal(UserRole.SuperAdmin, user.Role);
-        Assert.Null(user.TenantId);
+        Assert.DoesNotContain(
+            identityRepository.RoleAssignments,
+            assignment => assignment.Role == UserRole.BusinessOwner);
     }
 
     private static AuthService CreateAuthService(
@@ -140,15 +141,14 @@ public class IdentitySessionTests
             new FixedTimeProvider(Now));
     }
 
-    private static AppUser CreateUser(string email, UserRole legacyRole = UserRole.Customer) =>
+    private static AppUser CreateUser(string email) =>
         new()
         {
             FirstName = "Test",
             LastName = "User",
             Email = email,
             NormalizedEmail = email.ToUpperInvariant(),
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("StrongPassword123!"),
-            Role = legacyRole
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("StrongPassword123!")
         };
 
     private sealed class InMemoryIdentityRepository : IIdentityRepository

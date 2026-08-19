@@ -22,6 +22,11 @@ public class UserRoleAssignment : BaseEntity
             throw new ArgumentException("User ID is required.", nameof(userId));
         }
 
+        if (!Enum.IsDefined(role))
+        {
+            throw new ArgumentOutOfRangeException(nameof(role), role, "A valid role is required.");
+        }
+
         var isTenantRole = role is UserRole.BusinessOwner or UserRole.Employee;
         if (isTenantRole && tenantId is null)
         {

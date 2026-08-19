@@ -78,21 +78,12 @@ public class BusinessService : IBusinessService
                 LastName = request.OwnerLastName.Trim(),
                 Email = request.OwnerEmail.Trim(),
                 NormalizedEmail = normalizedEmail,
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.OwnerPassword),
-                Role = UserRole.BusinessOwner,
-                TenantId = tenant.Id
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.OwnerPassword)
             };
             var customerRole = UserRoleAssignment.Create(user.Id, UserRole.Customer);
             await _identityRepository.AddUserAsync(user);
             await _identityRepository.AddRoleAssignmentAsync(customerRole);
         }
-        else
-        {
-            // Transitional fields are removed with the shared operational schema in Phase 2.
-            user.Role = UserRole.BusinessOwner;
-            user.TenantId = tenant.Id;
-        }
-
         var ownerRole = UserRoleAssignment.Create(user.Id, UserRole.BusinessOwner, tenant.Id);
         var business = new Business
         {

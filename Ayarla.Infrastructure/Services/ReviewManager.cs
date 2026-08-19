@@ -21,7 +21,7 @@ public class ReviewManager : IReviewManager
         if (request.Rating < 1 || request.Rating > 5) 
             throw new Exception("The rating should be between 1 and 5.");
 
-        string schemaName = $"tenant_{request.TenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var schemaName = TenantSchemaName.FromTenantId(request.TenantId);
         var connection = _dbContext.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open) await connection.OpenAsync();
 
@@ -91,7 +91,7 @@ public class ReviewManager : IReviewManager
     }
     public async Task<List<ReviewDto>> GetTenantReviewsAsync(Guid tenantId)
     {
-        string schemaName = $"tenant_{tenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var schemaName = TenantSchemaName.FromTenantId(tenantId);
         var reviews = new List<ReviewDto>();
         var connection = _dbContext.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open) await connection.OpenAsync();

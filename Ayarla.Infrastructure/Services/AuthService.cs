@@ -50,9 +50,7 @@ public class AuthService : IAuthService
             LastName = request.LastName.Trim(),
             Email = request.Email.Trim(),
             NormalizedEmail = normalizedEmail,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
-            Role = UserRole.Customer,
-            TenantId = null
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password)
         };
         var customerRole = UserRoleAssignment.Create(user.Id, UserRole.Customer);
 

@@ -20,7 +20,6 @@ public class AppDbContext : DbContext
 
     // Shared Tables
     public DbSet<AppUser> Users {get; set;} = null!;
-    public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<Business> Businesses { get; set; } = null!;
     public DbSet<Tenant> Tenants { get; set; } = null!;
     public DbSet<UserRoleAssignment> UserRoleAssignments { get; set; } = null!;
@@ -44,11 +43,15 @@ public class AppDbContext : DbContext
 
         modelBuilder.HasDefaultSchema(schema);
 
-        modelBuilder.Entity<Customer>().ToTable("Customers", "dbo");
         modelBuilder.Entity<Business>().ToTable("Businesses", "dbo");
         modelBuilder.Entity<AppUser>().ToTable("Users","dbo");
         modelBuilder.Entity<Tenant>().ToTable("Tenants", "dbo");
-        modelBuilder.Entity<UserRoleAssignment>().ToTable("UserRoleAssignments", "dbo");
+        modelBuilder.Entity<UserRoleAssignment>().ToTable(
+            "UserRoleAssignments",
+            "dbo",
+            table => table.HasCheckConstraint(
+                "CK_UserRoleAssignments_Scope",
+                "([TenantId] IS NULL AND [Role] IN (1, 4)) OR ([TenantId] IS NOT NULL AND [Role] IN (2, 3))"));
         modelBuilder.Entity<AuthSession>().ToTable("AuthSessions", "dbo");
 
         modelBuilder.Entity<AppUser>().Property(x => x.Email).HasMaxLength(320);
@@ -61,7 +64,12 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<UserRoleAssignment>()
             .HasIndex(x => new { x.UserId, x.TenantId, x.Role })
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("[TenantId] IS NOT NULL");
+        modelBuilder.Entity<UserRoleAssignment>()
+            .HasIndex(x => new { x.UserId, x.Role })
+            .IsUnique()
+            .HasFilter("[TenantId] IS NULL");
         modelBuilder.Entity<UserRoleAssignment>()
             .HasOne(x => x.User)
             .WithMany(x => x.RoleAssignments)
@@ -94,6 +102,11 @@ public class AppDbContext : DbContext
             .WithMany(x => x.Businesses)
             .HasForeignKey(x => x.TenantId)
             .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Business>()
+            .HasOne(x => x.Owner)
+            .WithMany(x => x.OwnedBusinesses)
+            .HasForeignKey(x => x.OwnerId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<Employee>().ToTable("Employees");
         modelBuilder.Entity<EmployeeService>().ToTable("EmployeeServices");
@@ -123,7 +136,6 @@ public class AppDbContext : DbContext
             fk.DeleteBehavior = DeleteBehavior.Restrict;
         }
 
-        modelBuilder.Entity<Customer>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<Business>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<Employee>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<EmployeeService>().HasQueryFilter(x => x.IsActive);

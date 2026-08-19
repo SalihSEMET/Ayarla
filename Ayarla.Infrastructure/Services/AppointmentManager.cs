@@ -18,7 +18,7 @@ public class AppointmentManager : IAppointmentManager
     
     public async Task<List<string>> GetAvailableTimeSlotsAsync(Guid tenantId, Guid employeeId, Guid serviceId, DateTime date)
     {
-        string schemaName = $"tenant_{tenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var schemaName = TenantSchemaName.FromTenantId(tenantId);
         var availableSlots = new List<string>();
         
         var connection = _dbcontext.Database.GetDbConnection();
@@ -92,7 +92,7 @@ public class AppointmentManager : IAppointmentManager
     }
     public async Task<Guid> CreateAppointmentAsync(Guid customerId, CreateAppointmentDto request)
     {
-        string schemaName = $"tenant_{request.TenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var schemaName = TenantSchemaName.FromTenantId(request.TenantId);
         var availableSlots = await GetAvailableTimeSlotsAsync(request.TenantId, request.EmployeeId, request.EmployeeServiceId, request.AppointmentDate);
         
         if (!availableSlots.Contains(request.StartTime.ToString(@"hh\:mm")))

@@ -33,6 +33,13 @@ public class IdentityDomainTests
     }
 
     [Fact]
+    public void Role_assignment_rejects_unknown_role()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            UserRoleAssignment.Create(Guid.CreateVersion7(), (UserRole)999));
+    }
+
+    [Fact]
     public void Rotating_session_revokes_current_token_and_records_replacement()
     {
         var now = DateTime.UtcNow;

@@ -44,7 +44,7 @@ public class DiscoveryManager : IDiscoveryManager
     }
     public async Task<List<PublicEmployeeDto>> GetEmployeesByTenantAsync(Guid tenantId)
     {
-        string schemaName = $"tenant_{tenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var schemaName = TenantSchemaName.FromTenantId(tenantId);
         string sql = $"SELECT Id, FirstName, LastName, Title FROM [{schemaName}].[Employees] WHERE IsActive = 1";
 
         var employees = await _dbContext.Database.SqlQueryRaw<PublicEmployeeDto>(sql).ToListAsync();
@@ -52,7 +52,7 @@ public class DiscoveryManager : IDiscoveryManager
     }
     public async Task<List<PublicServiceDto>> GetServicesByTenantAsync(Guid tenantId)
     {
-        string schemaName = $"tenant_{tenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var schemaName = TenantSchemaName.FromTenantId(tenantId);
         string sql = $"SELECT Id, ServiceName, DurationInMinutes, Price FROM [{schemaName}].[EmployeeServices] WHERE IsActive = 1";
 
         var services = await _dbContext.Database.SqlQueryRaw<PublicServiceDto>(sql).ToListAsync();

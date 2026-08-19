@@ -4,11 +4,14 @@ using Ayarla.Application.DTOs.Auth;
 using Ayarla.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Ayarla.WebAPI.Authorization;
 
 namespace Ayarla.WebAPI.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[EnableRateLimiting(RateLimitPolicies.Identity)]
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;

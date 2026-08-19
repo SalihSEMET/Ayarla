@@ -2,6 +2,7 @@ using Ayarla.Application.DTOs.Dashboard;
 using Ayarla.WebAPI.Authorization;
 using Ayarla.WebAPI.Controllers;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Ayarla.Architecture.Tests;
 
@@ -53,6 +54,13 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
+    public void Public_identity_entry_points_are_rate_limited()
+    {
+        AssertRateLimited(typeof(AuthController));
+        AssertRateLimited(typeof(BusinessController));
+    }
+
+    [Fact]
     public void Protected_management_contracts_do_not_accept_tenant_id()
     {
         var actionParameters = new[] { typeof(DashboardController), typeof(AnalyticsController) }
@@ -68,5 +76,10 @@ public class AuthorizationMetadataTests
     private static void AssertAnonymous(System.Reflection.MemberInfo member)
     {
         Assert.NotEmpty(member.GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
+    }
+
+    private static void AssertRateLimited(System.Reflection.MemberInfo member)
+    {
+        Assert.NotEmpty(member.GetCustomAttributes(typeof(EnableRateLimitingAttribute), inherit: true));
     }
 }

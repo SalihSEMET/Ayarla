@@ -1,10 +1,11 @@
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.WebAPI.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Ayarla.WebAPI.Controllers;
 
-[Authorize]
+[Authorize(Policy = AuthorizationPolicies.BusinessOwner)]
 [ApiController]
 [Route("api/[controller]")]
 public class AnalyticsController : ControllerBase
@@ -16,12 +17,12 @@ public class AnalyticsController : ControllerBase
         _analyticsManager = analyticsManager;
     }
 
-    [HttpGet("stats/{tenantId}")]
-    public async Task<IActionResult> GetGeneralStats(Guid tenantId, [FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
+    [HttpGet("stats")]
+    public async Task<IActionResult> GetGeneralStats([FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
     {
         try
         {
-            var stats = await _analyticsManager.GetGeneralStatsAsync(tenantId, startDate, endDate);
+            var stats = await _analyticsManager.GetGeneralStatsAsync(startDate, endDate);
             return Ok(stats);
         }
         catch (Exception ex)
@@ -30,12 +31,12 @@ public class AnalyticsController : ControllerBase
         }
     }
 
-    [HttpGet("performance/{tenantId}")]
-    public async Task<IActionResult> GetEmployeePerformance(Guid tenantId, [FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
+    [HttpGet("performance")]
+    public async Task<IActionResult> GetEmployeePerformance([FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
     {
         try
         {
-            var performance = await _analyticsManager.GetEmployeePerformancesAsync(tenantId, startDate, endDate);
+            var performance = await _analyticsManager.GetEmployeePerformancesAsync(startDate, endDate);
             return Ok(performance);
         }
         catch (Exception ex)

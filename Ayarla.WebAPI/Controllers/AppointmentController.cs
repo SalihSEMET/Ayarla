@@ -1,5 +1,6 @@
 using Ayarla.Application.DTOs.Appointment;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.WebAPI.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -29,7 +30,7 @@ public class AppointmentController : ControllerBase
             return BadRequest(new {message = ex.Message});
         }
     }
-    [Authorize]
+    [Authorize(Policy = AuthorizationPolicies.Customer)]
     [HttpPost("book")]
     public async Task<IActionResult> BookAppointment([FromBody] CreateAppointmentDto request)
     {

@@ -12,7 +12,10 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Infrastructure.Services;
+using Ayarla.Domain.Enums;
+using Ayarla.WebAPI.Authorization;
 using Scalar.AspNetCore;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -68,6 +71,22 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 Encoding.UTF8.GetBytes(jwtSecret))
         };
     });
+
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+
+    options.AddPolicy(AuthorizationPolicies.PlatformAdmin, policy =>
+        policy.RequireRole(nameof(UserRole.SuperAdmin)));
+    options.AddPolicy(AuthorizationPolicies.BusinessOwner, policy =>
+        policy.RequireRole(nameof(UserRole.BusinessOwner)));
+    options.AddPolicy(AuthorizationPolicies.Employee, policy =>
+        policy.RequireRole(nameof(UserRole.Employee)));
+    options.AddPolicy(AuthorizationPolicies.Customer, policy =>
+        policy.RequireRole(nameof(UserRole.Customer)));
+});
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi(options =>

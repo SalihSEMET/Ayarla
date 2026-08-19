@@ -16,9 +16,9 @@ public class DashboardManager : IDashboardManager
         _dbContext = dbContext;
     }
 
-    public async Task<List<TenantAppointmentDto>> GetAppointmentsAsync(Guid tenantId)
+    public async Task<List<TenantAppointmentDto>> GetAppointmentsAsync()
     {
-        string schemaName = $"tenant_{tenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var schemaName = GetRequiredTenantSchema();
         var appointments = new List<TenantAppointmentDto>();
 
         var connection = _dbContext.Database.GetDbConnection();
@@ -63,9 +63,9 @@ public class DashboardManager : IDashboardManager
         return appointments;
     }
 
-    public async Task<bool> UpdateAppointmentStatusAsync(Guid tenantId, Guid appointmentId, int newStatus)
+    public async Task<bool> UpdateAppointmentStatusAsync(Guid appointmentId, int newStatus)
     {
-        string schemaName = $"tenant_{tenantId.ToString().Replace("-", "").Substring(0, 10)}";
+        var schemaName = GetRequiredTenantSchema();
         
         var connection = _dbContext.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open) await connection.OpenAsync();
@@ -81,5 +81,15 @@ public class DashboardManager : IDashboardManager
             int affectedRows = await cmd.ExecuteNonQueryAsync();
             return affectedRows > 0;
         }
+    }
+
+    private string GetRequiredTenantSchema()
+    {
+        if (string.IsNullOrWhiteSpace(_dbContext.TenantSchema))
+        {
+            throw new UnauthorizedAccessException("A tenant context is required for this operation.");
+        }
+
+        return _dbContext.TenantSchema;
     }
 }

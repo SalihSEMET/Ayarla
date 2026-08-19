@@ -1,11 +1,12 @@
 using Ayarla.Application.DTOs.EmployeeService;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.WebAPI.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Ayarla.WebAPI.Controllers;
 
-[Authorize]
+[Authorize(Policy = AuthorizationPolicies.BusinessOwner)]
 [ApiController]
 [Route("api/[controller]")]
 public class EmployeeServiceController : ControllerBase

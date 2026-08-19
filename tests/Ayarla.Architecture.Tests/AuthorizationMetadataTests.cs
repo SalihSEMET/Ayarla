@@ -1,0 +1,69 @@
+using Ayarla.Application.DTOs.Dashboard;
+using Ayarla.WebAPI.Authorization;
+using Ayarla.WebAPI.Controllers;
+using Microsoft.AspNetCore.Authorization;
+
+namespace Ayarla.Architecture.Tests;
+
+public class AuthorizationMetadataTests
+{
+    [Theory]
+    [InlineData(typeof(EmployeeController))]
+    [InlineData(typeof(EmployeeServiceController))]
+    [InlineData(typeof(EmployeeShiftController))]
+    [InlineData(typeof(DashboardController))]
+    [InlineData(typeof(AnalyticsController))]
+    public void Tenant_management_controllers_require_business_owner_policy(Type controllerType)
+    {
+        Assert.Contains(
+            controllerType.GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
+                .Cast<AuthorizeAttribute>(),
+            attribute => attribute.Policy == AuthorizationPolicies.BusinessOwner);
+    }
+
+    [Fact]
+    public void Customer_write_endpoints_require_customer_policy()
+    {
+        var bookAppointment = typeof(AppointmentController)
+            .GetMethod(nameof(AppointmentController.BookAppointment));
+
+        Assert.NotNull(bookAppointment);
+        Assert.Contains(
+            bookAppointment.GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
+                .Cast<AuthorizeAttribute>(),
+            attribute => attribute.Policy == AuthorizationPolicies.Customer);
+        Assert.Contains(
+            typeof(ReviewController).GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
+                .Cast<AuthorizeAttribute>(),
+            attribute => attribute.Policy == AuthorizationPolicies.Customer);
+    }
+
+    [Fact]
+    public void Public_entry_points_are_explicitly_anonymous()
+    {
+        AssertAnonymous(typeof(AuthController));
+        AssertAnonymous(typeof(BusinessController));
+        AssertAnonymous(typeof(DiscoveryController));
+        AssertAnonymous(
+            typeof(AppointmentController).GetMethod(nameof(AppointmentController.GetAvailableSlots))!);
+        AssertAnonymous(typeof(ReviewController).GetMethod(nameof(ReviewController.GetReviews))!);
+    }
+
+    [Fact]
+    public void Protected_management_contracts_do_not_accept_tenant_id()
+    {
+        var actionParameters = new[] { typeof(DashboardController), typeof(AnalyticsController) }
+            .SelectMany(type => type.GetMethods())
+            .SelectMany(method => method.GetParameters());
+
+        Assert.DoesNotContain(
+            actionParameters,
+            parameter => string.Equals(parameter.Name, "tenantId", StringComparison.OrdinalIgnoreCase));
+        Assert.Null(typeof(UpdateAppointmentStatusDto).GetProperty("TenantId"));
+    }
+
+    private static void AssertAnonymous(System.Reflection.MemberInfo member)
+    {
+        Assert.NotEmpty(member.GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
+    }
+}

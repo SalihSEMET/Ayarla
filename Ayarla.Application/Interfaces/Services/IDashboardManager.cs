@@ -4,6 +4,6 @@ namespace Ayarla.Application.Interfaces.Services;
 
 public interface IDashboardManager
 {
-    Task<List<TenantAppointmentDto>> GetAppointmentsAsync(Guid tenantId);
-    Task<bool> UpdateAppointmentStatusAsync(Guid tenantId, Guid appointmentId, int newStatus);
+    Task<List<TenantAppointmentDto>> GetAppointmentsAsync();
+    Task<bool> UpdateAppointmentStatusAsync(Guid appointmentId, int newStatus);
 }

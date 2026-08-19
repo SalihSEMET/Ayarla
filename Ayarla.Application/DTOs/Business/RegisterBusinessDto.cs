@@ -53,4 +53,8 @@ public class RegisterBusinessDto
     [Required]
     [StringLength(500)]
     public string AddressDetail { get; set; } = string.Empty;
+
+    [Required]
+    [StringLength(100)]
+    public string TimeZoneId { get; set; } = "Europe/Istanbul";
 }

@@ -6,9 +6,7 @@ Geleneksel, katı randevu sistemlerinin aksine Ayarla; çalışanlara kendi hizm
 
 ## 🏗 Mimari ve Teknoloji Yığını
 
-Proje, yüksek trafikli pazar yeri aramalarını ve işletme verilerinin güvenli tenant izolasyonunu birlikte sağlayan bir **modüler monolit** olarak geliştirilmektedir. Standart planlar için hedef veri modeli; `dbo` platform tabloları ile `ops` şemasında `TenantId` kullanılarak mantıksal olarak ayrılan operasyon tablolarından oluşur. Ayrıntılı karar ve geçiş planı [ADR 0001](docs/architecture/adr/0001-multi-tenancy-strategy.md) içinde kayıtlıdır.
-
-Faz 1 sırasında mevcut tenant-başına-şema prototipi yalnızca geçiş uyumluluğu için korunmuştur. Dinamik şema seçimi Faz 2'de kaldırılıp operasyon tabloları ortak `ops` modeline taşınacaktır.
+Proje, yüksek trafikli pazar yeri aramalarını ve işletme verilerinin güvenli tenant izolasyonunu birlikte sağlayan bir **modüler monolit** olarak geliştirilmektedir. Standart planların veri modeli; `dbo` platform tabloları ile `ops` şemasında zorunlu `TenantId` kullanılarak mantıksal olarak ayrılan operasyon tablolarından oluşur. Tenant-başına dinamik şema prototipi Faz 2'de kaldırılmıştır. Ayrıntılı karar ve geçiş planı [ADR 0001](docs/architecture/adr/0001-multi-tenancy-strategy.md) içinde kayıtlıdır.
 
 * **Backend:** .NET 10 ASP.NET Core Web API
 * **Mimari Yaklaşım:** Clean Architecture & N-Layer (Domain-Driven Design prensipleriyle)
@@ -56,6 +54,20 @@ Kimlik uçları:
 
 Access token'lar kısa ömürlüdür ve yalnızca kullanıcı, rol ve güvenilir tenant claim'lerini taşır. Ham refresh token yalnızca istemciye döner; veritabanında SHA-256 özeti saklanır. Rotation işlemi SQL Server `rowversion` ile eşzamanlı kullanıma karşı korunur. Anonim kimlik uçları IP bazlı istek sınırına tabidir.
 
+## Phase 2 Business and Booking Core
+
+Faz 2, işletme operasyonlarını ortak `ops` şemasına taşıyarak çalışan üyeliği, hizmet onayı, çalışma takvimi ve eşzamanlılığa güvenli rezervasyon akışını tamamlar.
+
+- İşletme yöneticisi `POST /api/Employee` ile daha önce kayıt olmuş bir Ayarla kullanıcısını e-posta adresinden çalışan profiline bağlar. İşlem aynı tenant için `Employee` rolünü atomik olarak ekler; çalışan mevcut kimlik uçlarından giriş yapar.
+- Çalışan `POST /api/EmployeeService/proposals` ile hizmet süresi ve buffer önerir. İşletme yöneticisi öneriyi onaylar veya gerekçeyle reddeder; yalnızca onaylı hizmetler rezervasyona açılır.
+- İşletme yöneticisi `/api/employee-schedules` uçlarından tarih ve yerel saat bazlı çalışma aralıklarını yönetir. Çakışan aralıklar reddedilir.
+- `GET /api/Appointment/available-slots` işletmenin saat dilimini kullanarak uygun saatleri hesaplar ve UTC zaman damgaları döndürür.
+- Müşteri `POST /api/Appointment/book` ile UTC offset'i içeren bir başlangıç zamanı gönderir. Hizmet süresi ile buffer birlikte müsaitliği kapatır.
+- Rezervasyon oluşturma, çalışan satırı üzerinde transaction süresince SQL Server kilidi alır ve kilit içinde müsaitliği yeniden hesaplar. Aynı çalışan ve zaman için yarışan isteklerden yalnızca biri kaydedilir.
+- Randevu durumları domain state machine üzerinden `Pending → Approved/Canceled` ve `Approved → Completed/Canceled/NoShow` geçişleriyle sınırlandırılır.
+
+İşletme kaydı `TimeZoneId` alanı ister; varsayılan değer `Europe/Istanbul`'dur. Veritabanındaki randevu zamanları UTC olarak tutulur ve materialize edilir. Uç sözleşmeleri ve çalışma örnekleri [Faz 2 rezervasyon dokümanında](docs/phase-2-booking-core.md) açıklanmıştır.
+
 ### Database setup
 
 Yerel sırları yapılandırdıktan sonra temiz geliştirme veritabanını oluşturun:
@@ -75,3 +87,14 @@ dotnet restore Ayarla.slnx
 dotnet build Ayarla.slnx --configuration Release --no-restore --warnaserror
 dotnet test Ayarla.slnx --configuration Release --no-build --no-restore
 ```
+
+Gerçek SQL Server tenant izolasyonu ve kilitleme testi, bağlantı sağlandığında normal test paketine dahil edilir:
+
+```bash
+AYARLA_TEST_SQLSERVER="Server=localhost,1433;Database=master;User Id=sa;Password=<password>;TrustServerCertificate=True" \
+dotnet test tests/Ayarla.Infrastructure.Tests/Ayarla.Infrastructure.Tests.csproj \
+  --configuration Release \
+  --filter FullyQualifiedName~SqlServerBookingIntegrationTests
+```
+
+Test her çalıştırmada benzersiz, geçici bir veritabanı oluşturur ve tamamlandığında siler. Değişken tanımlı değilse bu test atlanır.

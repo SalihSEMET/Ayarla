@@ -1,0 +1,15 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace Ayarla.Application.DTOs.EmployeeService;
+
+public class ApproveEmployeeServiceDto
+{
+    [Range(5, 1440)]
+    public int DurationInMinutes { get; set; }
+
+    [Range(0, 240)]
+    public int BufferInMinutes { get; set; }
+
+    [Range(typeof(decimal), "0", "999999999.99")]
+    public decimal Price { get; set; }
+}

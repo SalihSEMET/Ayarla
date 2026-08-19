@@ -1,9 +1,15 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Ayarla.Application.DTOs.Employee;
 
 public class CreateEmployeeDto
 {
-    public string FirstName { get; set; } = string.Empty;
-    public string LastName { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
+    [Required]
+    [EmailAddress]
+    [StringLength(320)]
     public string Email { get; set; } = string.Empty;
+
+    [Required]
+    [StringLength(150, MinimumLength = 2)]
+    public string Title { get; set; } = string.Empty;
 }

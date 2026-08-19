@@ -1,4 +1,5 @@
 using Ayarla.Domain.Common;
+using Ayarla.Domain.Entities.Tenant;
 
 namespace Ayarla.Domain.Entities.Shared;
 
@@ -12,4 +13,7 @@ public class AppUser : BaseEntity
     public ICollection<UserRoleAssignment> RoleAssignments { get; set; } = new List<UserRoleAssignment>();
     public ICollection<AuthSession> Sessions { get; set; } = new List<AuthSession>();
     public ICollection<Business> OwnedBusinesses { get; set; } = new List<Business>();
+    public ICollection<Appointment> CustomerAppointments { get; set; } = new List<Appointment>();
+    public ICollection<Review> CustomerReviews { get; set; } = new List<Review>();
+    public ICollection<Employee> EmployeeProfiles { get; set; } = new List<Employee>();
 }

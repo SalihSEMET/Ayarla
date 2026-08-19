@@ -1,92 +1,129 @@
 using Ayarla.Application.DTOs.Employee;
-using Ayarla.Application.Interfaces;
-using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
+using Ayarla.Domain.Enums;
+using Ayarla.Infrastructure.Persistence.Contexts;
+using Microsoft.EntityFrameworkCore;
 
 namespace Ayarla.Infrastructure.Services;
 
-public class EmployeeService : IEmployeeService
+public sealed class EmployeeService : IEmployeeService
 {
-    private readonly IGenericRepository<Employee> _employeeRepository;
-    private readonly IUnitOfWork _unitOfWork;
+    private readonly AppDbContext _context;
 
-    public EmployeeService(IGenericRepository<Employee> employeeRepository, IUnitOfWork unitOfWork)
+    public EmployeeService(AppDbContext context)
     {
-        _employeeRepository = employeeRepository;
-        _unitOfWork = unitOfWork;
+        _context = context;
     }
-    
+
     public async Task<Guid> CreateEmployeeAsync(CreateEmployeeDto request)
     {
-        var employee = new Employee
+        var tenantId = GetRequiredTenantId();
+        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        var user = await _context.Users.SingleOrDefaultAsync(candidate =>
+            candidate.NormalizedEmail == normalizedEmail)
+            ?? throw new InvalidOperationException(
+                "The employee must register an Ayarla account before being added to a business.");
+
+        var existingProfile = await _context.Employees
+            .IgnoreQueryFilters()
+            .AnyAsync(employee => employee.TenantId == tenantId && employee.UserId == user.Id);
+        if (existingProfile)
         {
-            FirstName = request.FirstName,
-            LastName = request.LastName,
-            Title = request.Title,
-            Email = request.Email
-        };
-        await _employeeRepository.AddAsync(employee);
-        await _unitOfWork.SaveChangesAsync();
+            throw new InvalidOperationException("This user is already an employee of the tenant.");
+        }
+
+        var employee = Employee.Create(tenantId, user.Id, request.Title);
+        var employeeRole = UserRoleAssignment.Create(user.Id, UserRole.Employee, tenantId);
+        _context.Employees.Add(employee);
+        _context.UserRoleAssignments.Add(employeeRole);
+        await _context.SaveChangesAsync();
         return employee.Id;
     }
-    public async Task<List<EmployeeDto>> GetAllEmployeesAsync()
-    {
-        var employees = await _employeeRepository.GetAllAsync();
-        return employees.Select(e => new EmployeeDto
-        {
-            Id = e.Id,
-            FirstName = e.FirstName,
-            LastName = e.LastName,
-            Title = e.Title,
-            Email = e.Email,
-            IsActive = e.IsActive,
-            CreatedAt = e.CreatedAt
-        }).ToList();
-    }
+
+    public Task<List<EmployeeDto>> GetAllEmployeesAsync() =>
+        _context.Employees
+            .AsNoTracking()
+            .OrderBy(employee => employee.User.FirstName)
+            .ThenBy(employee => employee.User.LastName)
+            .Select(employee => new EmployeeDto
+            {
+                Id = employee.Id,
+                UserId = employee.UserId,
+                FirstName = employee.User.FirstName,
+                LastName = employee.User.LastName,
+                Title = employee.Title,
+                Email = employee.User.Email,
+                IsActive = employee.IsActive,
+                CreatedAt = employee.CreatedAt
+            })
+            .ToListAsync();
+
     public async Task<EmployeeDto> GetEmployeeByIdAsync(Guid id)
     {
-        var employee = await _employeeRepository.GetByIdAsync(id);
-        if(employee == null)
-        {
-            throw new Exception("No employee found.");
-        }
-        return new EmployeeDto
-        {
-            Id = employee.Id,
-            FirstName = employee.FirstName,
-            LastName = employee.LastName,
-            Title = employee.Title,
-            Email = employee.Email,
-            IsActive = employee.IsActive,
-            CreatedAt = employee.CreatedAt
-        };
+        var employee = await _context.Employees
+            .AsNoTracking()
+            .Where(item => item.Id == id)
+            .Select(item => new EmployeeDto
+            {
+                Id = item.Id,
+                UserId = item.UserId,
+                FirstName = item.User.FirstName,
+                LastName = item.User.LastName,
+                Title = item.Title,
+                Email = item.User.Email,
+                IsActive = item.IsActive,
+                CreatedAt = item.CreatedAt
+            })
+            .SingleOrDefaultAsync()
+            ?? throw new KeyNotFoundException("Employee not found.");
+
+        return employee;
     }
+
     public async Task UpdateEmployeeAsync(Guid id, CreateEmployeeDto request)
     {
-        var employee = await _employeeRepository.GetByIdAsync(id);
-        if(employee == null)
+        var employee = await GetEmployeeAsync(id);
+        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        var currentEmail = await _context.Users
+            .Where(user => user.Id == employee.UserId)
+            .Select(user => user.NormalizedEmail)
+            .SingleAsync();
+        if (!string.Equals(currentEmail, normalizedEmail, StringComparison.Ordinal))
         {
-            throw new Exception("No employees found to update.");
+            throw new InvalidOperationException("An employee profile cannot be transferred to another user.");
         }
-        employee.FirstName = request.FirstName;
-        employee.LastName = request.LastName;
-        employee.Title = request.Title;
-        employee.Email = request.Email;
-        _employeeRepository.Update(employee);
-        await _unitOfWork.SaveChangesAsync();
+
+        employee.UpdateTitle(request.Title);
+        await _context.SaveChangesAsync();
     }
+
     public async Task DeleteEmployeeAsync(Guid id)
     {
-        var employee = await _employeeRepository.GetByIdAsync(id);
-        if(employee == null)
-        {
-            throw new Exception("No employees found to delete");
-        }
+        var employee = await GetEmployeeAsync(id);
         employee.IsActive = false;
+        employee.UpdatedAt = DateTime.UtcNow;
 
-        _employeeRepository.Update(employee);
-        await _unitOfWork.SaveChangesAsync();
-        
+        var role = await _context.UserRoleAssignments.SingleOrDefaultAsync(assignment =>
+            assignment.UserId == employee.UserId &&
+            assignment.TenantId == employee.TenantId &&
+            assignment.Role == UserRole.Employee);
+        if (role is not null)
+        {
+            role.IsActive = false;
+            role.UpdatedAt = DateTime.UtcNow;
+        }
+
+        await _context.SaveChangesAsync();
     }
+
+    private async Task<Employee> GetEmployeeAsync(Guid id) =>
+        await _context.Employees.SingleOrDefaultAsync(employee => employee.Id == id)
+        ?? throw new KeyNotFoundException("Employee not found.");
+
+    private Guid GetRequiredTenantId() =>
+        _context.TenantId ?? throw new UnauthorizedAccessException(
+            "A tenant context is required for this operation.");
+
 }

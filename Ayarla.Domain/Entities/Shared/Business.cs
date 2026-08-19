@@ -17,6 +17,7 @@ public class Business : BaseEntity
     public string Neighborhood { get; set; } = string.Empty;
     public string Street { get; set; } = string.Empty;
     public string AddressDetail { get; set; } = string.Empty;
+    public string TimeZoneId { get; set; } = "Europe/Istanbul";
     public string? LogoUrl { get; set; }
     public double AvarageRating { get; set; } = 0.0;
     public SubscriptionPlan SubscriptionPlan {get; set;} = SubscriptionPlan.Basic;

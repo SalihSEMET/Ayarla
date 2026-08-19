@@ -9,7 +9,6 @@ using Ayarla.Infrastructure.Persistence.Repositories;
 using Ayarla.WebAPI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Ayarla.Application.Interfaces.Services;
@@ -61,7 +60,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IBusinessService, BusinessService>();
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
 builder.Services.AddScoped<IEmployeeServiceManager, EmployeeServiceManager>();
-builder.Services.AddScoped<IEmployeeShiftManager, EmployeeShiftManager>();
+builder.Services.AddScoped<IEmployeeScheduleManager, EmployeeScheduleManager>();
 builder.Services.AddScoped<IDiscoveryManager, DiscoveryManager>();
 builder.Services.AddScoped<IAppointmentManager, AppointmentManager>();
 builder.Services.AddScoped<IDashboardManager, DashboardManager>();
@@ -71,7 +70,6 @@ builder.Services.AddScoped<IReviewManager, ReviewManager>();
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
     options.UseSqlServer(connectionString);
-    options.ReplaceService<IModelCacheKeyFactory, TenantModelCacheKeyFactory>();
 });
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

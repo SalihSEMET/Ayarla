@@ -1,7 +1,11 @@
 using Ayarla.Application.Interfaces;
+using Ayarla.Domain.Common;
 using Ayarla.Domain.Entities.Shared;
+using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Ayarla.Infrastructure.Tests.Persistence;
 
@@ -49,28 +53,117 @@ public class IdentityModelTests
     }
 
     [Fact]
-    public void Tenant_schema_name_uses_the_complete_identifier()
+    public void Operational_entities_are_required_tenant_rows_in_ops_schema()
     {
-        var first = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
-        var second = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaab");
+        using var context = CreateContext(Guid.CreateVersion7());
+        var operationalEntities = context.Model.GetEntityTypes()
+            .Where(entity => typeof(ITenantOwned).IsAssignableFrom(entity.ClrType))
+            .ToList();
 
-        Assert.Equal($"tenant_{first:N}", TenantSchemaName.FromTenantId(first));
-        Assert.NotEqual(
-            TenantSchemaName.FromTenantId(first),
-            TenantSchemaName.FromTenantId(second));
+        Assert.Equal(5, operationalEntities.Count);
+        Assert.All(operationalEntities, entity =>
+        {
+            Assert.Equal("ops", entity.GetSchema());
+            Assert.False(entity.FindProperty(nameof(ITenantOwned.TenantId))?.IsNullable);
+            Assert.NotEmpty(entity.GetDeclaredQueryFilters());
+        });
     }
 
-    private static AppDbContext CreateContext()
+    [Fact]
+    public void Operational_foreign_keys_include_tenant_boundary()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var service = context.Model.FindEntityType(typeof(EmployeeService));
+        var appointment = context.Model.FindEntityType(typeof(Appointment));
+
+        Assert.NotNull(service);
+        Assert.NotNull(appointment);
+        Assert.Contains(service.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(Employee) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeId"]));
+        Assert.Contains(appointment.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(EmployeeService) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeServiceId"]));
+    }
+
+    [Fact]
+    public void Runtime_model_no_longer_exposes_dynamic_schema_selection()
+    {
+        Assert.Null(typeof(AppDbContext).GetProperty("TenantSchema"));
+        Assert.Null(typeof(AppDbContext).Assembly.GetType(
+            "Ayarla.Infrastructure.Persistence.Contexts.TenantModelCacheKeyFactory"));
+    }
+
+    [Fact]
+    public void Employee_profiles_link_users_and_service_approval_is_database_constrained()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var employee = designTimeModel.FindEntityType(typeof(Employee));
+        var service = designTimeModel.FindEntityType(typeof(EmployeeService));
+
+        Assert.NotNull(employee);
+        Assert.NotNull(service);
+        Assert.Null(employee.FindProperty("Email"));
+        Assert.Null(employee.FindProperty("FirstName"));
+        Assert.Contains(employee.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(AppUser) &&
+            foreignKey.Properties.Select(property => property.Name).SequenceEqual(["UserId"]));
+        Assert.Contains(service.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_EmployeeServices_ApprovalState");
+        Assert.Contains(service.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_EmployeeServices_ProposalTiming");
+    }
+
+    [Fact]
+    public void Booking_model_enforces_schedule_and_appointment_invariants()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var business = designTimeModel.FindEntityType(typeof(Business));
+        var appointment = designTimeModel.FindEntityType(typeof(Appointment));
+        var schedule = designTimeModel.FindEntityType(typeof(EmployeeSchedule));
+
+        Assert.NotNull(business);
+        Assert.NotNull(appointment);
+        Assert.NotNull(schedule);
+        Assert.Equal(100, business.FindProperty(nameof(Business.TimeZoneId))?.GetMaxLength());
+        Assert.Contains(appointment.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Appointments_TimeRange");
+        Assert.Contains(appointment.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Appointments_Status");
+        Assert.Contains(appointment.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Appointments_TotalPrice");
+        Assert.Contains(appointment.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeId", "StartAtUtc"]));
+
+        var scheduleIndex = Assert.Single(schedule.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeId", "WorkDate", "StartsAt"]));
+        Assert.True(scheduleIndex.IsUnique);
+    }
+
+    private static AppDbContext CreateContext(Guid? tenantId = null)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlServer("Server=localhost;Database=AyarlaTests;Trusted_Connection=True;TrustServerCertificate=True")
             .Options;
 
-        return new AppDbContext(options, new NoTenantService());
+        return new AppDbContext(options, new TestTenantService(tenantId));
     }
 
-    private sealed class NoTenantService : ITenantService
+    private sealed class TestTenantService : ITenantService
     {
-        public Guid? GetTenantId() => null;
+        private readonly Guid? _tenantId;
+
+        public TestTenantService(Guid? tenantId)
+        {
+            _tenantId = tenantId;
+        }
+
+        public Guid? GetTenantId() => _tenantId;
     }
 }

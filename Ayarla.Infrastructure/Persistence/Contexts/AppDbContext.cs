@@ -2,49 +2,46 @@ using Ayarla.Application.Interfaces;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Ayarla.Infrastructure.Persistence.Contexts;
 
 public class AppDbContext : DbContext
 {
-    private readonly ITenantService _tenantService;
-    public Guid? TenantId { get; }
-    public string? TenantSchema { get; }
-    
-    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantService tenantService) : base(options)
+    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantService tenantService)
+        : base(options)
     {
-        _tenantService = tenantService;
-        TenantId = _tenantService.GetTenantId();
-        TenantSchema = TenantId.HasValue ? TenantSchemaName.FromTenantId(TenantId.Value) : null;
+        TenantId = tenantService.GetTenantId();
     }
 
-    // Shared Tables
-    public DbSet<AppUser> Users {get; set;} = null!;
-    public DbSet<Business> Businesses { get; set; } = null!;
-    public DbSet<Tenant> Tenants { get; set; } = null!;
-    public DbSet<UserRoleAssignment> UserRoleAssignments { get; set; } = null!;
-    public DbSet<AuthSession> AuthSessions { get; set; } = null!;
+    public Guid? TenantId { get; }
 
-    // Tenant Tables
-    public DbSet<Employee> Employees { get; set; } = null!;
-    public DbSet<EmployeeService> EmployeeServices { get; set; } = null!;
-    public DbSet<Appointment> Appointments { get; set; } = null!;
-    
-    public DbSet<EmployeeShiftLog> EmployeeShiftLogs { get; set; } = null!;
+    public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<Business> Businesses => Set<Business>();
+    public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<UserRoleAssignment> UserRoleAssignments => Set<UserRoleAssignment>();
+    public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
 
-    public DbSet<Review> Reviews{get; set;}
-
+    public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<EmployeeService> EmployeeServices => Set<EmployeeService>();
+    public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<EmployeeSchedule> EmployeeSchedules => Set<EmployeeSchedule>();
+    public DbSet<Review> Reviews => Set<Review>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
-        string schema = !string.IsNullOrWhiteSpace(TenantSchema) ? TenantSchema : "dbo";
+        modelBuilder.HasDefaultSchema("dbo");
+        ConfigurePlatformModel(modelBuilder);
+        ConfigureOperationalModel(modelBuilder);
+        ConfigureCommonRules(modelBuilder);
+    }
 
-        modelBuilder.HasDefaultSchema(schema);
-
+    private static void ConfigurePlatformModel(ModelBuilder modelBuilder)
+    {
         modelBuilder.Entity<Business>().ToTable("Businesses", "dbo");
-        modelBuilder.Entity<AppUser>().ToTable("Users","dbo");
+        modelBuilder.Entity<AppUser>().ToTable("Users", "dbo");
         modelBuilder.Entity<Tenant>().ToTable("Tenants", "dbo");
         modelBuilder.Entity<UserRoleAssignment>().ToTable(
             "UserRoleAssignments",
@@ -73,13 +70,11 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<UserRoleAssignment>()
             .HasOne(x => x.User)
             .WithMany(x => x.RoleAssignments)
-            .HasForeignKey(x => x.UserId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .HasForeignKey(x => x.UserId);
         modelBuilder.Entity<UserRoleAssignment>()
             .HasOne(x => x.Tenant)
             .WithMany(x => x.RoleAssignments)
-            .HasForeignKey(x => x.TenantId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .HasForeignKey(x => x.TenantId);
 
         modelBuilder.Entity<AuthSession>().Property(x => x.RefreshTokenHash).HasMaxLength(64);
         modelBuilder.Entity<AuthSession>().Property(x => x.ReplacedByTokenHash).HasMaxLength(64);
@@ -90,58 +85,175 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AuthSession>()
             .HasOne(x => x.User)
             .WithMany(x => x.Sessions)
-            .HasForeignKey(x => x.UserId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .HasForeignKey(x => x.UserId);
         modelBuilder.Entity<AuthSession>()
             .HasOne(x => x.Tenant)
             .WithMany()
-            .HasForeignKey(x => x.TenantId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .HasForeignKey(x => x.TenantId);
 
         modelBuilder.Entity<Business>()
             .HasOne(x => x.Tenant)
             .WithMany(x => x.Businesses)
-            .HasForeignKey(x => x.TenantId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .HasForeignKey(x => x.TenantId);
         modelBuilder.Entity<Business>()
             .HasOne(x => x.Owner)
             .WithMany(x => x.OwnedBusinesses)
-            .HasForeignKey(x => x.OwnerId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .HasForeignKey(x => x.OwnerId);
+        modelBuilder.Entity<Business>().Property(x => x.TimeZoneId).HasMaxLength(100);
+    }
 
-        modelBuilder.Entity<Employee>().ToTable("Employees");
-        modelBuilder.Entity<EmployeeService>().ToTable("EmployeeServices");
-        modelBuilder.Entity<Appointment>().ToTable("Appointments");
-        modelBuilder.Entity<EmployeeShiftLog>().ToTable("EmployeeShiftLogs");
+    private void ConfigureOperationalModel(ModelBuilder modelBuilder)
+    {
+        var utcDateTimeConverter = new ValueConverter<DateTime, DateTime>(
+            value => value,
+            value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+        modelBuilder.Entity<Employee>().ToTable("Employees", "ops");
+        modelBuilder.Entity<EmployeeService>().ToTable(
+            "EmployeeServices",
+            "ops",
+            table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_EmployeeServices_ProposalTiming",
+                    "[ProposedDurationInMinutes] BETWEEN 5 AND 1440 AND [ProposedBufferInMinutes] BETWEEN 0 AND 240");
+                table.HasCheckConstraint(
+                    "CK_EmployeeServices_ApprovalState",
+                    "([ApprovalStatus] = 1 AND [DurationInMinutes] IS NULL AND [BufferInMinutes] IS NULL AND [Price] IS NULL AND [RejectionReason] IS NULL) OR " +
+                    "([ApprovalStatus] = 2 AND [DurationInMinutes] BETWEEN 5 AND 1440 AND [BufferInMinutes] BETWEEN 0 AND 240 AND [Price] >= 0 AND [RejectionReason] IS NULL) OR " +
+                    "([ApprovalStatus] = 3 AND [DurationInMinutes] IS NULL AND [BufferInMinutes] IS NULL AND [Price] IS NULL AND [RejectionReason] IS NOT NULL)");
+            });
+        modelBuilder.Entity<Appointment>().ToTable(
+            "Appointments",
+            "ops",
+            table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_Appointments_TimeRange",
+                    "[EndAtUtc] > [StartAtUtc] AND [ReservedUntilUtc] >= [EndAtUtc]");
+                table.HasCheckConstraint(
+                    "CK_Appointments_Status",
+                    "[Status] IN (1, 2, 3, 4, 5)");
+                table.HasCheckConstraint("CK_Appointments_TotalPrice", "[TotalPrice] >= 0");
+            });
+        modelBuilder.Entity<EmployeeSchedule>().ToTable("EmployeeSchedules", "ops");
+        modelBuilder.Entity<Review>().ToTable("Reviews", "ops");
+
+        modelBuilder.Entity<Employee>().HasAlternateKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<EmployeeService>().HasAlternateKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Appointment>().HasAlternateKey(x => new { x.TenantId, x.Id });
+
+        modelBuilder.Entity<Employee>()
+            .HasOne(x => x.Tenant)
+            .WithMany(x => x.Employees)
+            .HasForeignKey(x => x.TenantId);
         modelBuilder.Entity<EmployeeService>()
-            .Property(e => e.Price)
-            .HasColumnType("decimal(18,2)"); 
-
+            .HasOne(x => x.Tenant)
+            .WithMany(x => x.EmployeeServices)
+            .HasForeignKey(x => x.TenantId);
+        modelBuilder.Entity<EmployeeSchedule>()
+            .HasOne(x => x.Tenant)
+            .WithMany(x => x.EmployeeSchedules)
+            .HasForeignKey(x => x.TenantId);
         modelBuilder.Entity<Appointment>()
-            .Property(e => e.TotalPrice)
-            .HasColumnType("decimal(18,2)");
-        // Global Rules
+            .HasOne(x => x.Tenant)
+            .WithMany(x => x.Appointments)
+            .HasForeignKey(x => x.TenantId);
+        modelBuilder.Entity<Review>()
+            .HasOne(x => x.Tenant)
+            .WithMany(x => x.Reviews)
+            .HasForeignKey(x => x.TenantId);
+
+        modelBuilder.Entity<EmployeeService>()
+            .HasOne(x => x.Employee)
+            .WithMany(x => x.Services)
+            .HasForeignKey(x => new { x.TenantId, x.EmployeeId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Employee>()
+            .HasOne(x => x.User)
+            .WithMany(x => x.EmployeeProfiles)
+            .HasForeignKey(x => x.UserId);
+        modelBuilder.Entity<EmployeeSchedule>()
+            .HasOne(x => x.Employee)
+            .WithMany(x => x.Schedules)
+            .HasForeignKey(x => new { x.TenantId, x.EmployeeId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Appointment>()
+            .HasOne(x => x.Employee)
+            .WithMany(x => x.Appointments)
+            .HasForeignKey(x => new { x.TenantId, x.EmployeeId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Appointment>()
+            .HasOne(x => x.EmployeeService)
+            .WithMany(x => x.Appointments)
+            .HasForeignKey(x => new { x.TenantId, x.EmployeeServiceId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Appointment>()
+            .HasOne(x => x.Customer)
+            .WithMany(x => x.CustomerAppointments)
+            .HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<Review>()
+            .HasOne(x => x.Appointment)
+            .WithMany(x => x.Reviews)
+            .HasForeignKey(x => new { x.TenantId, x.AppointmentId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Review>()
+            .HasOne(x => x.Employee)
+            .WithMany(x => x.Reviews)
+            .HasForeignKey(x => new { x.TenantId, x.EmployeeId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Review>()
+            .HasOne(x => x.Customer)
+            .WithMany(x => x.CustomerReviews)
+            .HasForeignKey(x => x.CustomerId);
+
+        modelBuilder.Entity<Employee>().Property(x => x.Title).HasMaxLength(150);
+        modelBuilder.Entity<Employee>().HasIndex(x => new { x.TenantId, x.UserId }).IsUnique();
+        modelBuilder.Entity<EmployeeService>().Property(x => x.ServiceName).HasMaxLength(200);
+        modelBuilder.Entity<EmployeeService>().Property(x => x.RejectionReason).HasMaxLength(500);
+        modelBuilder.Entity<EmployeeService>().Property(x => x.Price).HasColumnType("decimal(18,2)");
+        modelBuilder.Entity<EmployeeService>().HasIndex(x => new { x.TenantId, x.EmployeeId });
+        modelBuilder.Entity<EmployeeSchedule>()
+            .HasIndex(x => new { x.TenantId, x.EmployeeId, x.WorkDate, x.StartsAt })
+            .IsUnique();
+        modelBuilder.Entity<Appointment>().Property(x => x.TotalPrice).HasColumnType("decimal(18,2)");
+        modelBuilder.Entity<Appointment>().Property(x => x.CustomerNote).HasMaxLength(1000);
+        modelBuilder.Entity<Appointment>().Property(x => x.StartAtUtc).HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<Appointment>().Property(x => x.EndAtUtc).HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<Appointment>().Property(x => x.ReservedUntilUtc).HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartAtUtc });
+        modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.CustomerId, x.StartAtUtc });
+        modelBuilder.Entity<Review>().HasIndex(x => new { x.TenantId, x.AppointmentId }).IsUnique();
+
+        modelBuilder.Entity<Employee>().HasQueryFilter(
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
+        modelBuilder.Entity<EmployeeService>().HasQueryFilter(
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
+        modelBuilder.Entity<EmployeeSchedule>().HasQueryFilter(
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
+        modelBuilder.Entity<Appointment>().HasQueryFilter(
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
+        modelBuilder.Entity<Review>().HasQueryFilter(
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
+    }
+
+    private static void ConfigureCommonRules(ModelBuilder modelBuilder)
+    {
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
             modelBuilder.Entity(entityType.ClrType)
                 .Property("Id")
                 .HasDefaultValueSql("NEWSEQUENTIALID()");
         }
-        
-        var cascadeFKs = modelBuilder.Model.GetEntityTypes()
-            .SelectMany(t => t.GetForeignKeys())
-            .Where(fk => !fk.IsOwnership && fk.DeleteBehavior == DeleteBehavior.Cascade);
 
-        foreach (var fk in cascadeFKs)
+        foreach (var foreignKey in modelBuilder.Model.GetEntityTypes()
+                     .SelectMany(entity => entity.GetForeignKeys())
+                     .Where(foreignKey => !foreignKey.IsOwnership))
         {
-            fk.DeleteBehavior = DeleteBehavior.Restrict;
+            foreignKey.DeleteBehavior = DeleteBehavior.Restrict;
         }
 
         modelBuilder.Entity<Business>().HasQueryFilter(x => x.IsActive);
-        modelBuilder.Entity<Employee>().HasQueryFilter(x => x.IsActive);
-        modelBuilder.Entity<EmployeeService>().HasQueryFilter(x => x.IsActive);
-        modelBuilder.Entity<Appointment>().HasQueryFilter(x => x.IsActive);
-        modelBuilder.Entity<EmployeeShiftLog>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<AppUser>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<Tenant>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<UserRoleAssignment>().HasQueryFilter(x => x.IsActive);

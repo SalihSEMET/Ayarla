@@ -4,6 +4,10 @@ namespace Ayarla.Application.Interfaces.Services;
 
 public interface IAppointmentManager
 {
-    Task<List<string>> GetAvailableTimeSlotsAsync(Guid tenantId, Guid employeeId, Guid serviceId, DateTime date);
-    Task<Guid> CreateAppointmentAsync(Guid customerId,CreateAppointmentDto request);
+    Task<List<AvailableAppointmentSlotDto>> GetAvailableTimeSlotsAsync(
+        Guid tenantId,
+        Guid employeeId,
+        Guid serviceId,
+        DateOnly date);
+    Task<Guid> CreateAppointmentAsync(Guid customerId, CreateAppointmentDto request);
 }

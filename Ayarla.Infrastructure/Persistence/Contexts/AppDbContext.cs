@@ -84,6 +84,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AuthSession>().Property(x => x.RefreshTokenHash).HasMaxLength(64);
         modelBuilder.Entity<AuthSession>().Property(x => x.ReplacedByTokenHash).HasMaxLength(64);
         modelBuilder.Entity<AuthSession>().Property(x => x.RevocationReason).HasMaxLength(100);
+        modelBuilder.Entity<AuthSession>().Property(x => x.RowVersion).IsRowVersion();
         modelBuilder.Entity<AuthSession>().HasIndex(x => x.RefreshTokenHash).IsUnique();
         modelBuilder.Entity<AuthSession>().HasIndex(x => x.FamilyId);
         modelBuilder.Entity<AuthSession>()

@@ -18,6 +18,7 @@ public class AuthSession : BaseEntity
     public DateTime? RevokedAtUtc { get; private set; }
     public string? ReplacedByTokenHash { get; private set; }
     public string? RevocationReason { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
 
     public bool IsUsable(DateTime utcNow) => RevokedAtUtc is null && ExpiresAtUtc > utcNow;
 

@@ -5,6 +5,7 @@ using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Authentication;
+using Microsoft.EntityFrameworkCore;
 
 namespace Ayarla.Infrastructure.Services;
 
@@ -133,7 +134,16 @@ public class AuthService : IAuthService
         await _identityRepository.AddSessionAsync(replacementSession, cancellationToken);
 
         var accessToken = GenerateAccessToken(user, assignments, session.TenantId);
-        await _identityRepository.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _identityRepository.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new UnauthorizedAccessException(
+                "Refresh token was already used.",
+                exception);
+        }
 
         return BuildResponse(
             user,

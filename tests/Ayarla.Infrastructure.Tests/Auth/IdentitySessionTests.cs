@@ -96,6 +96,27 @@ public class IdentitySessionTests
     }
 
     [Fact]
+    public async Task RefreshAsync_rejects_concurrent_rotation()
+    {
+        var repository = new InMemoryIdentityRepository();
+        var service = CreateAuthService(repository);
+        var registration = await service.RegisterAsync(new RegisterDto
+        {
+            FirstName = "Katherine",
+            LastName = "Johnson",
+            Email = "katherine@example.com",
+            Password = "StrongPassword123!"
+        });
+        repository.FailNextSaveWithConcurrency = true;
+
+        var exception = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.RefreshAsync(registration.RefreshToken));
+
+        Assert.Equal("Refresh token was already used.", exception.Message);
+        Assert.IsType<DbUpdateConcurrencyException>(exception.InnerException);
+    }
+
+    [Fact]
     public async Task Business_registration_does_not_convert_non_customer_account()
     {
         var user = CreateUser("admin@example.com");
@@ -161,6 +182,7 @@ public class IdentitySessionTests
         public List<AppUser> Users { get; } = [];
         public List<UserRoleAssignment> RoleAssignments { get; } = [];
         public List<AuthSession> Sessions { get; } = [];
+        public bool FailNextSaveWithConcurrency { get; set; }
 
         public Task<AppUser?> FindUserByNormalizedEmailAsync(
             string normalizedEmail,
@@ -218,8 +240,16 @@ public class IdentitySessionTests
             return Task.CompletedTask;
         }
 
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(1);
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            if (FailNextSaveWithConcurrency)
+            {
+                FailNextSaveWithConcurrency = false;
+                throw new DbUpdateConcurrencyException();
+            }
+
+            return Task.FromResult(1);
+        }
     }
 
     private sealed class InMemoryRepository<T> : IGenericRepository<T> where T : BaseEntity

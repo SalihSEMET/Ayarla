@@ -37,6 +37,18 @@ public class IdentityModelTests
     }
 
     [Fact]
+    public void Refresh_sessions_use_database_managed_concurrency_tokens()
+    {
+        using var context = CreateContext();
+        var entityType = context.Model.FindEntityType(typeof(AuthSession));
+        var rowVersion = entityType?.FindProperty(nameof(AuthSession.RowVersion));
+
+        Assert.NotNull(rowVersion);
+        Assert.True(rowVersion.IsConcurrencyToken);
+        Assert.Equal(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.OnAddOrUpdate, rowVersion.ValueGenerated);
+    }
+
+    [Fact]
     public void Tenant_schema_name_uses_the_complete_identifier()
     {
         var first = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");

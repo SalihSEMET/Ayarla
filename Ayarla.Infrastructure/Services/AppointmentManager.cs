@@ -56,7 +56,7 @@ public sealed class AppointmentManager : IAppointmentManager
 
         var availableSlots = new List<string>();
         var currentTime = shift.StartTime;
-        var duration = TimeSpan.FromMinutes(service.DurationInMinutes);
+        var duration = TimeSpan.FromMinutes(service.DurationInMinutes!.Value);
         while (currentTime.Add(duration) <= shift.EndTime)
         {
             var slotStart = dayStart.Add(currentTime);
@@ -97,9 +97,9 @@ public sealed class AppointmentManager : IAppointmentManager
             EmployeeId = request.EmployeeId,
             EmployeeServiceId = request.EmployeeServiceId,
             StartTime = startTime,
-            EndTime = startTime.AddMinutes(service.DurationInMinutes),
+            EndTime = startTime.AddMinutes(service.DurationInMinutes!.Value),
             Status = AppointmentStatus.Pending,
-            TotalPrice = service.Price,
+            TotalPrice = service.Price!.Value,
             CustomerNote = request.CustomerNote?.Trim()
         };
 
@@ -120,6 +120,6 @@ public sealed class AppointmentManager : IAppointmentManager
                 service.EmployeeId == employeeId &&
                 service.Id == serviceId &&
                 service.IsActive &&
-                service.IsApprovedByManager)
+                service.ApprovalStatus == ServiceApprovalStatus.Approved)
         ?? throw new KeyNotFoundException("An active, approved service was not found.");
 }

@@ -4,6 +4,8 @@ using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Ayarla.Infrastructure.Tests.Persistence;
 
@@ -92,6 +94,27 @@ public class IdentityModelTests
         Assert.Null(typeof(AppDbContext).GetProperty("TenantSchema"));
         Assert.Null(typeof(AppDbContext).Assembly.GetType(
             "Ayarla.Infrastructure.Persistence.Contexts.TenantModelCacheKeyFactory"));
+    }
+
+    [Fact]
+    public void Employee_profiles_link_users_and_service_approval_is_database_constrained()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var employee = designTimeModel.FindEntityType(typeof(Employee));
+        var service = designTimeModel.FindEntityType(typeof(EmployeeService));
+
+        Assert.NotNull(employee);
+        Assert.NotNull(service);
+        Assert.Null(employee.FindProperty("Email"));
+        Assert.Null(employee.FindProperty("FirstName"));
+        Assert.Contains(employee.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(AppUser) &&
+            foreignKey.Properties.Select(property => property.Name).SequenceEqual(["UserId"]));
+        Assert.Contains(service.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_EmployeeServices_ApprovalState");
+        Assert.Contains(service.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_EmployeeServices_ProposalTiming");
     }
 
     private static AppDbContext CreateContext(Guid? tenantId = null)

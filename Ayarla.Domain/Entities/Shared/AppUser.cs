@@ -15,4 +15,5 @@ public class AppUser : BaseEntity
     public ICollection<Business> OwnedBusinesses { get; set; } = new List<Business>();
     public ICollection<Appointment> CustomerAppointments { get; set; } = new List<Appointment>();
     public ICollection<Review> CustomerReviews { get; set; } = new List<Review>();
+    public ICollection<Employee> EmployeeProfiles { get; set; } = new List<Employee>();
 }

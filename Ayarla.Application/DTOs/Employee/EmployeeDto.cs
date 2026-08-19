@@ -3,6 +3,7 @@ namespace Ayarla.Application.DTOs.Employee;
 public class EmployeeDto
 {
     public Guid Id { get; set; }
+    public Guid UserId { get; set; }
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;

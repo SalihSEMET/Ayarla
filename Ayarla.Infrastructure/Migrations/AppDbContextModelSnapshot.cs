@@ -350,38 +350,34 @@ namespace Ayarla.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("NEWSEQUENTIALID()");
 
+                    b.Property<long>("BookingRevision")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(320)
-                        .HasColumnType("nvarchar(320)");
-
-                    b.Property<string>("FirstName")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
-
-                    b.Property<string>("LastName")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId", "Email")
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("TenantId", "UserId")
                         .IsUnique();
 
                     b.ToTable("Employees", "ops");
@@ -394,10 +390,16 @@ namespace Ayarla.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("NEWSEQUENTIALID()");
 
+                    b.Property<int>("ApprovalStatus")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BufferInMinutes")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<int>("DurationInMinutes")
+                    b.Property<int?>("DurationInMinutes")
                         .HasColumnType("int");
 
                     b.Property<Guid>("EmployeeId")
@@ -406,15 +408,23 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("IsApprovedByManager")
-                        .HasColumnType("bit");
-
-                    b.Property<decimal>("Price")
+                    b.Property<decimal?>("Price")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ProposedBufferInMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProposedDurationInMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("ServiceName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -426,7 +436,12 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "EmployeeId");
 
-                    b.ToTable("EmployeeServices", "ops");
+                    b.ToTable("EmployeeServices", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_EmployeeServices_ApprovalState", "([ApprovalStatus] = 1 AND [DurationInMinutes] IS NULL AND [BufferInMinutes] IS NULL AND [Price] IS NULL AND [RejectionReason] IS NULL) OR ([ApprovalStatus] = 2 AND [DurationInMinutes] BETWEEN 5 AND 1440 AND [BufferInMinutes] BETWEEN 0 AND 240 AND [Price] >= 0 AND [RejectionReason] IS NULL) OR ([ApprovalStatus] = 3 AND [DurationInMinutes] IS NULL AND [BufferInMinutes] IS NULL AND [Price] IS NULL AND [RejectionReason] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_EmployeeServices_ProposalTiming", "[ProposedDurationInMinutes] BETWEEN 5 AND 1440 AND [ProposedBufferInMinutes] BETWEEN 0 AND 240");
+                        });
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeShiftLog", b =>
@@ -616,7 +631,15 @@ namespace Ayarla.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "User")
+                        .WithMany("EmployeeProfiles")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Tenant");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeService", b =>
@@ -701,6 +724,8 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("CustomerAppointments");
 
                     b.Navigation("CustomerReviews");
+
+                    b.Navigation("EmployeeProfiles");
 
                     b.Navigation("OwnedBusinesses");
 

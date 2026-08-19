@@ -1,18 +1,59 @@
 using Ayarla.Domain.Common;
+using Ayarla.Domain.Entities.Shared;
 using SharedTenant = Ayarla.Domain.Entities.Shared.Tenant;
 
 namespace Ayarla.Domain.Entities.Tenant;
 
 public class Employee : BaseEntity, ITenantOwned
 {
-    public Guid TenantId { get; set; }
-    public SharedTenant Tenant { get; set; } = null!;
-    public string FirstName { get; set; } = string.Empty;
-    public string LastName { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Email { get; set; } = string.Empty;
-    public ICollection<EmployeeService> Services { get; set; } = new List<EmployeeService>();
-    public ICollection<EmployeeShiftLog> ShiftLogs { get; set; } = new List<EmployeeShiftLog>();
-    public ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();
-    public ICollection<Review> Reviews { get; set; } = new List<Review>();
+    private Employee()
+    {
+    }
+
+    public Guid TenantId { get; private set; }
+    public SharedTenant Tenant { get; private set; } = null!;
+    public Guid UserId { get; private set; }
+    public AppUser User { get; private set; } = null!;
+    public string Title { get; private set; } = string.Empty;
+    public long BookingRevision { get; private set; }
+    public ICollection<EmployeeService> Services { get; private set; } = new List<EmployeeService>();
+    public ICollection<EmployeeShiftLog> ShiftLogs { get; private set; } = new List<EmployeeShiftLog>();
+    public ICollection<Appointment> Appointments { get; private set; } = new List<Appointment>();
+    public ICollection<Review> Reviews { get; private set; } = new List<Review>();
+
+    public static Employee Create(Guid tenantId, Guid userId, string title)
+    {
+        if (tenantId == Guid.Empty)
+        {
+            throw new ArgumentException("Tenant ID is required.", nameof(tenantId));
+        }
+
+        if (userId == Guid.Empty)
+        {
+            throw new ArgumentException("User ID is required.", nameof(userId));
+        }
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new ArgumentException("Employee title is required.", nameof(title));
+        }
+
+        return new Employee
+        {
+            TenantId = tenantId,
+            UserId = userId,
+            Title = title.Trim()
+        };
+    }
+
+    public void UpdateTitle(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new ArgumentException("Employee title is required.", nameof(title));
+        }
+
+        Title = title.Trim();
+        UpdatedAt = DateTime.UtcNow;
+    }
 }

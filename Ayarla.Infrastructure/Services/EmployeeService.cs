@@ -1,6 +1,8 @@
 using Ayarla.Application.DTOs.Employee;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
+using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,61 +21,81 @@ public sealed class EmployeeService : IEmployeeService
     {
         var tenantId = GetRequiredTenantId();
         var normalizedEmail = request.Email.Trim().ToUpperInvariant();
-        var emailExists = await _context.Employees.AnyAsync(employee =>
-            employee.Email.ToUpper() == normalizedEmail);
-        if (emailExists)
+        var user = await _context.Users.SingleOrDefaultAsync(candidate =>
+            candidate.NormalizedEmail == normalizedEmail)
+            ?? throw new InvalidOperationException(
+                "The employee must register an Ayarla account before being added to a business.");
+
+        var existingProfile = await _context.Employees
+            .IgnoreQueryFilters()
+            .AnyAsync(employee => employee.TenantId == tenantId && employee.UserId == user.Id);
+        if (existingProfile)
         {
-            throw new InvalidOperationException("An employee with this email already exists in the tenant.");
+            throw new InvalidOperationException("This user is already an employee of the tenant.");
         }
 
-        var employee = new Employee
-        {
-            TenantId = tenantId,
-            FirstName = request.FirstName.Trim(),
-            LastName = request.LastName.Trim(),
-            Title = request.Title.Trim(),
-            Email = request.Email.Trim()
-        };
-
+        var employee = Employee.Create(tenantId, user.Id, request.Title);
+        var employeeRole = UserRoleAssignment.Create(user.Id, UserRole.Employee, tenantId);
         _context.Employees.Add(employee);
+        _context.UserRoleAssignments.Add(employeeRole);
         await _context.SaveChangesAsync();
         return employee.Id;
     }
 
-    public async Task<List<EmployeeDto>> GetAllEmployeesAsync() =>
-        await _context.Employees
+    public Task<List<EmployeeDto>> GetAllEmployeesAsync() =>
+        _context.Employees
             .AsNoTracking()
-            .OrderBy(employee => employee.FirstName)
-            .ThenBy(employee => employee.LastName)
-            .Select(employee => ToDto(employee))
+            .OrderBy(employee => employee.User.FirstName)
+            .ThenBy(employee => employee.User.LastName)
+            .Select(employee => new EmployeeDto
+            {
+                Id = employee.Id,
+                UserId = employee.UserId,
+                FirstName = employee.User.FirstName,
+                LastName = employee.User.LastName,
+                Title = employee.Title,
+                Email = employee.User.Email,
+                IsActive = employee.IsActive,
+                CreatedAt = employee.CreatedAt
+            })
             .ToListAsync();
 
     public async Task<EmployeeDto> GetEmployeeByIdAsync(Guid id)
     {
         var employee = await _context.Employees
             .AsNoTracking()
-            .SingleOrDefaultAsync(employee => employee.Id == id)
+            .Where(item => item.Id == id)
+            .Select(item => new EmployeeDto
+            {
+                Id = item.Id,
+                UserId = item.UserId,
+                FirstName = item.User.FirstName,
+                LastName = item.User.LastName,
+                Title = item.Title,
+                Email = item.User.Email,
+                IsActive = item.IsActive,
+                CreatedAt = item.CreatedAt
+            })
+            .SingleOrDefaultAsync()
             ?? throw new KeyNotFoundException("Employee not found.");
 
-        return ToDto(employee);
+        return employee;
     }
 
     public async Task UpdateEmployeeAsync(Guid id, CreateEmployeeDto request)
     {
         var employee = await GetEmployeeAsync(id);
         var normalizedEmail = request.Email.Trim().ToUpperInvariant();
-        var emailExists = await _context.Employees.AnyAsync(candidate =>
-            candidate.Id != id && candidate.Email.ToUpper() == normalizedEmail);
-        if (emailExists)
+        var currentEmail = await _context.Users
+            .Where(user => user.Id == employee.UserId)
+            .Select(user => user.NormalizedEmail)
+            .SingleAsync();
+        if (!string.Equals(currentEmail, normalizedEmail, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("An employee with this email already exists in the tenant.");
+            throw new InvalidOperationException("An employee profile cannot be transferred to another user.");
         }
 
-        employee.FirstName = request.FirstName.Trim();
-        employee.LastName = request.LastName.Trim();
-        employee.Title = request.Title.Trim();
-        employee.Email = request.Email.Trim();
-        employee.UpdatedAt = DateTime.UtcNow;
+        employee.UpdateTitle(request.Title);
         await _context.SaveChangesAsync();
     }
 
@@ -82,6 +104,17 @@ public sealed class EmployeeService : IEmployeeService
         var employee = await GetEmployeeAsync(id);
         employee.IsActive = false;
         employee.UpdatedAt = DateTime.UtcNow;
+
+        var role = await _context.UserRoleAssignments.SingleOrDefaultAsync(assignment =>
+            assignment.UserId == employee.UserId &&
+            assignment.TenantId == employee.TenantId &&
+            assignment.Role == UserRole.Employee);
+        if (role is not null)
+        {
+            role.IsActive = false;
+            role.UpdatedAt = DateTime.UtcNow;
+        }
+
         await _context.SaveChangesAsync();
     }
 
@@ -93,14 +126,4 @@ public sealed class EmployeeService : IEmployeeService
         _context.TenantId ?? throw new UnauthorizedAccessException(
             "A tenant context is required for this operation.");
 
-    private static EmployeeDto ToDto(Employee employee) => new()
-    {
-        Id = employee.Id,
-        FirstName = employee.FirstName,
-        LastName = employee.LastName,
-        Title = employee.Title,
-        Email = employee.Email,
-        IsActive = employee.IsActive,
-        CreatedAt = employee.CreatedAt
-    };
 }

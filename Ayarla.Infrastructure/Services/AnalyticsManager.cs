@@ -51,8 +51,8 @@ public sealed class AnalyticsManager : IAnalyticsManager
             .GroupBy(appointment => new
             {
                 appointment.EmployeeId,
-                appointment.Employee.FirstName,
-                appointment.Employee.LastName
+                appointment.Employee.User.FirstName,
+                appointment.Employee.User.LastName
             })
             .Select(group => new EmployeePerformanceDto
             {

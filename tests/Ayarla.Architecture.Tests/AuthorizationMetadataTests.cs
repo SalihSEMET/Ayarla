@@ -10,7 +10,6 @@ public class AuthorizationMetadataTests
 {
     [Theory]
     [InlineData(typeof(EmployeeController))]
-    [InlineData(typeof(EmployeeServiceController))]
     [InlineData(typeof(EmployeeShiftController))]
     [InlineData(typeof(DashboardController))]
     [InlineData(typeof(AnalyticsController))]
@@ -20,6 +19,20 @@ public class AuthorizationMetadataTests
             controllerType.GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
                 .Cast<AuthorizeAttribute>(),
             attribute => attribute.Policy == AuthorizationPolicies.BusinessOwner);
+    }
+
+    [Fact]
+    public void Service_proposals_require_employee_and_approvals_require_owner()
+    {
+        AssertPolicy(
+            typeof(EmployeeServiceController).GetMethod(nameof(EmployeeServiceController.ProposeService))!,
+            AuthorizationPolicies.Employee);
+        AssertPolicy(
+            typeof(EmployeeServiceController).GetMethod(nameof(EmployeeServiceController.ApproveService))!,
+            AuthorizationPolicies.BusinessOwner);
+        AssertPolicy(
+            typeof(EmployeeServiceController).GetMethod(nameof(EmployeeServiceController.RejectService))!,
+            AuthorizationPolicies.BusinessOwner);
     }
 
     [Fact]
@@ -81,5 +94,13 @@ public class AuthorizationMetadataTests
     private static void AssertRateLimited(System.Reflection.MemberInfo member)
     {
         Assert.NotEmpty(member.GetCustomAttributes(typeof(EnableRateLimitingAttribute), inherit: true));
+    }
+
+    private static void AssertPolicy(System.Reflection.MemberInfo member, string policy)
+    {
+        Assert.Contains(
+            member.GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
+                .Cast<AuthorizeAttribute>(),
+            attribute => attribute.Policy == policy);
     }
 }

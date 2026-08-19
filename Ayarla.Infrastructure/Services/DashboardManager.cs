@@ -26,7 +26,7 @@ public sealed class DashboardManager : IDashboardManager
             {
                 Id = appointment.Id,
                 CustomerName = appointment.Customer.FirstName + " " + appointment.Customer.LastName,
-                EmployeeName = appointment.Employee.FirstName + " " + appointment.Employee.LastName,
+                EmployeeName = appointment.Employee.User.FirstName + " " + appointment.Employee.User.LastName,
                 ServiceName = appointment.EmployeeService.ServiceName,
                 StartTime = appointment.StartTime,
                 EndTime = appointment.EndTime,

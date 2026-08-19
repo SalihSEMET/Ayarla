@@ -1,5 +1,6 @@
 using Ayarla.Application.DTOs.Discovery;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 
@@ -42,13 +43,13 @@ public sealed class DiscoveryManager : IDiscoveryManager
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(employee => employee.TenantId == tenantId && employee.IsActive)
-            .OrderBy(employee => employee.FirstName)
-            .ThenBy(employee => employee.LastName)
+            .OrderBy(employee => employee.User.FirstName)
+            .ThenBy(employee => employee.User.LastName)
             .Select(employee => new PublicEmployeeDto
             {
                 Id = employee.Id,
-                FirstName = employee.FirstName,
-                LastName = employee.LastName,
+                FirstName = employee.User.FirstName,
+                LastName = employee.User.LastName,
                 Title = employee.Title
             })
             .ToListAsync();
@@ -60,14 +61,14 @@ public sealed class DiscoveryManager : IDiscoveryManager
             .Where(service =>
                 service.TenantId == tenantId &&
                 service.IsActive &&
-                service.IsApprovedByManager)
+                service.ApprovalStatus == ServiceApprovalStatus.Approved)
             .OrderBy(service => service.ServiceName)
             .Select(service => new PublicServiceDto
             {
                 Id = service.Id,
                 ServiceName = service.ServiceName,
-                DurationInMinutes = service.DurationInMinutes,
-                Price = service.Price
+                DurationInMinutes = service.DurationInMinutes!.Value,
+                Price = service.Price!.Value
             })
             .ToListAsync();
 }

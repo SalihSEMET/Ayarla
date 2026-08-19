@@ -103,7 +103,20 @@ public class AppDbContext : DbContext
     private void ConfigureOperationalModel(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Employee>().ToTable("Employees", "ops");
-        modelBuilder.Entity<EmployeeService>().ToTable("EmployeeServices", "ops");
+        modelBuilder.Entity<EmployeeService>().ToTable(
+            "EmployeeServices",
+            "ops",
+            table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_EmployeeServices_ProposalTiming",
+                    "[ProposedDurationInMinutes] BETWEEN 5 AND 1440 AND [ProposedBufferInMinutes] BETWEEN 0 AND 240");
+                table.HasCheckConstraint(
+                    "CK_EmployeeServices_ApprovalState",
+                    "([ApprovalStatus] = 1 AND [DurationInMinutes] IS NULL AND [BufferInMinutes] IS NULL AND [Price] IS NULL AND [RejectionReason] IS NULL) OR " +
+                    "([ApprovalStatus] = 2 AND [DurationInMinutes] BETWEEN 5 AND 1440 AND [BufferInMinutes] BETWEEN 0 AND 240 AND [Price] >= 0 AND [RejectionReason] IS NULL) OR " +
+                    "([ApprovalStatus] = 3 AND [DurationInMinutes] IS NULL AND [BufferInMinutes] IS NULL AND [Price] IS NULL AND [RejectionReason] IS NOT NULL)");
+            });
         modelBuilder.Entity<Appointment>().ToTable("Appointments", "ops");
         modelBuilder.Entity<EmployeeShiftLog>().ToTable("EmployeeShiftLogs", "ops");
         modelBuilder.Entity<Review>().ToTable("Reviews", "ops");
@@ -138,6 +151,10 @@ public class AppDbContext : DbContext
             .WithMany(x => x.Services)
             .HasForeignKey(x => new { x.TenantId, x.EmployeeId })
             .HasPrincipalKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Employee>()
+            .HasOne(x => x.User)
+            .WithMany(x => x.EmployeeProfiles)
+            .HasForeignKey(x => x.UserId);
         modelBuilder.Entity<EmployeeShiftLog>()
             .HasOne(x => x.Employee)
             .WithMany(x => x.ShiftLogs)
@@ -172,8 +189,10 @@ public class AppDbContext : DbContext
             .WithMany(x => x.CustomerReviews)
             .HasForeignKey(x => x.CustomerId);
 
-        modelBuilder.Entity<Employee>().Property(x => x.Email).HasMaxLength(320);
-        modelBuilder.Entity<Employee>().HasIndex(x => new { x.TenantId, x.Email }).IsUnique();
+        modelBuilder.Entity<Employee>().Property(x => x.Title).HasMaxLength(150);
+        modelBuilder.Entity<Employee>().HasIndex(x => new { x.TenantId, x.UserId }).IsUnique();
+        modelBuilder.Entity<EmployeeService>().Property(x => x.ServiceName).HasMaxLength(200);
+        modelBuilder.Entity<EmployeeService>().Property(x => x.RejectionReason).HasMaxLength(500);
         modelBuilder.Entity<EmployeeService>().Property(x => x.Price).HasColumnType("decimal(18,2)");
         modelBuilder.Entity<EmployeeService>().HasIndex(x => new { x.TenantId, x.EmployeeId });
         modelBuilder.Entity<EmployeeShiftLog>().HasIndex(x => new { x.TenantId, x.EmployeeId, x.ShiftDate });

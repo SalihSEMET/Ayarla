@@ -11,7 +11,7 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
     {
         var builder = new DbContextOptionsBuilder<AppDbContext>();
         
-        var connectionString = "Server=localhost\\SQLEXPRESS;Database=AyarlaDb;Trusted_Connection=True;TrustServerCertificate=True;";
+        var connectionString = "Server=localhost,1433;Database=AyarlaDb;User Id=sa;Password=Salih0720%;TrustServerCertificate=True;";
         
         builder.UseSqlServer(connectionString);
 

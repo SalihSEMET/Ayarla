@@ -62,6 +62,7 @@ public class BusinessService : IBusinessService
         var tenant = Tenant.Create(
             request.BusinessName,
             CreateTenantSlug(request.BusinessName));
+        var timeZone = ResolveTimeZone(request.TimeZoneId);
 
         if (user is null)
         {
@@ -91,7 +92,8 @@ public class BusinessService : IBusinessService
             District = request.District.Trim(),
             Neighborhood = request.Neighborhood.Trim(),
             Street = request.Street.Trim(),
-            AddressDetail = request.AddressDetail.Trim()
+            AddressDetail = request.AddressDetail.Trim(),
+            TimeZoneId = timeZone.Id
         };
 
         await _tenantRepository.AddAsync(tenant);
@@ -128,5 +130,21 @@ public class BusinessService : IBusinessService
         }
 
         return $"{baseSlug}-{Guid.CreateVersion7():N}";
+    }
+
+    private static TimeZoneInfo ResolveTimeZone(string timeZoneId)
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId.Trim());
+        }
+        catch (TimeZoneNotFoundException exception)
+        {
+            throw new ArgumentException("Business time zone is invalid.", nameof(timeZoneId), exception);
+        }
+        catch (InvalidTimeZoneException exception)
+        {
+            throw new ArgumentException("Business time zone is invalid.", nameof(timeZoneId), exception);
+        }
     }
 }

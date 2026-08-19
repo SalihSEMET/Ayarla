@@ -2,6 +2,7 @@ using Ayarla.Application.Interfaces;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Ayarla.Infrastructure.Persistence.Contexts;
 
@@ -24,7 +25,7 @@ public class AppDbContext : DbContext
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<EmployeeService> EmployeeServices => Set<EmployeeService>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
-    public DbSet<EmployeeShiftLog> EmployeeShiftLogs => Set<EmployeeShiftLog>();
+    public DbSet<EmployeeSchedule> EmployeeSchedules => Set<EmployeeSchedule>();
     public DbSet<Review> Reviews => Set<Review>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -98,10 +99,15 @@ public class AppDbContext : DbContext
             .HasOne(x => x.Owner)
             .WithMany(x => x.OwnedBusinesses)
             .HasForeignKey(x => x.OwnerId);
+        modelBuilder.Entity<Business>().Property(x => x.TimeZoneId).HasMaxLength(100);
     }
 
     private void ConfigureOperationalModel(ModelBuilder modelBuilder)
     {
+        var utcDateTimeConverter = new ValueConverter<DateTime, DateTime>(
+            value => value,
+            value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
         modelBuilder.Entity<Employee>().ToTable("Employees", "ops");
         modelBuilder.Entity<EmployeeService>().ToTable(
             "EmployeeServices",
@@ -117,8 +123,20 @@ public class AppDbContext : DbContext
                     "([ApprovalStatus] = 2 AND [DurationInMinutes] BETWEEN 5 AND 1440 AND [BufferInMinutes] BETWEEN 0 AND 240 AND [Price] >= 0 AND [RejectionReason] IS NULL) OR " +
                     "([ApprovalStatus] = 3 AND [DurationInMinutes] IS NULL AND [BufferInMinutes] IS NULL AND [Price] IS NULL AND [RejectionReason] IS NOT NULL)");
             });
-        modelBuilder.Entity<Appointment>().ToTable("Appointments", "ops");
-        modelBuilder.Entity<EmployeeShiftLog>().ToTable("EmployeeShiftLogs", "ops");
+        modelBuilder.Entity<Appointment>().ToTable(
+            "Appointments",
+            "ops",
+            table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_Appointments_TimeRange",
+                    "[EndAtUtc] > [StartAtUtc] AND [ReservedUntilUtc] >= [EndAtUtc]");
+                table.HasCheckConstraint(
+                    "CK_Appointments_Status",
+                    "[Status] IN (1, 2, 3, 4, 5)");
+                table.HasCheckConstraint("CK_Appointments_TotalPrice", "[TotalPrice] >= 0");
+            });
+        modelBuilder.Entity<EmployeeSchedule>().ToTable("EmployeeSchedules", "ops");
         modelBuilder.Entity<Review>().ToTable("Reviews", "ops");
 
         modelBuilder.Entity<Employee>().HasAlternateKey(x => new { x.TenantId, x.Id });
@@ -133,9 +151,9 @@ public class AppDbContext : DbContext
             .HasOne(x => x.Tenant)
             .WithMany(x => x.EmployeeServices)
             .HasForeignKey(x => x.TenantId);
-        modelBuilder.Entity<EmployeeShiftLog>()
+        modelBuilder.Entity<EmployeeSchedule>()
             .HasOne(x => x.Tenant)
-            .WithMany(x => x.EmployeeShiftLogs)
+            .WithMany(x => x.EmployeeSchedules)
             .HasForeignKey(x => x.TenantId);
         modelBuilder.Entity<Appointment>()
             .HasOne(x => x.Tenant)
@@ -155,9 +173,9 @@ public class AppDbContext : DbContext
             .HasOne(x => x.User)
             .WithMany(x => x.EmployeeProfiles)
             .HasForeignKey(x => x.UserId);
-        modelBuilder.Entity<EmployeeShiftLog>()
+        modelBuilder.Entity<EmployeeSchedule>()
             .HasOne(x => x.Employee)
-            .WithMany(x => x.ShiftLogs)
+            .WithMany(x => x.Schedules)
             .HasForeignKey(x => new { x.TenantId, x.EmployeeId })
             .HasPrincipalKey(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Appointment>()
@@ -195,22 +213,28 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<EmployeeService>().Property(x => x.RejectionReason).HasMaxLength(500);
         modelBuilder.Entity<EmployeeService>().Property(x => x.Price).HasColumnType("decimal(18,2)");
         modelBuilder.Entity<EmployeeService>().HasIndex(x => new { x.TenantId, x.EmployeeId });
-        modelBuilder.Entity<EmployeeShiftLog>().HasIndex(x => new { x.TenantId, x.EmployeeId, x.ShiftDate });
+        modelBuilder.Entity<EmployeeSchedule>()
+            .HasIndex(x => new { x.TenantId, x.EmployeeId, x.WorkDate, x.StartsAt })
+            .IsUnique();
         modelBuilder.Entity<Appointment>().Property(x => x.TotalPrice).HasColumnType("decimal(18,2)");
-        modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartTime });
-        modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.CustomerId, x.StartTime });
+        modelBuilder.Entity<Appointment>().Property(x => x.CustomerNote).HasMaxLength(1000);
+        modelBuilder.Entity<Appointment>().Property(x => x.StartAtUtc).HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<Appointment>().Property(x => x.EndAtUtc).HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<Appointment>().Property(x => x.ReservedUntilUtc).HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartAtUtc });
+        modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.CustomerId, x.StartAtUtc });
         modelBuilder.Entity<Review>().HasIndex(x => new { x.TenantId, x.AppointmentId }).IsUnique();
 
         modelBuilder.Entity<Employee>().HasQueryFilter(
-            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId.Value);
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
         modelBuilder.Entity<EmployeeService>().HasQueryFilter(
-            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId.Value);
-        modelBuilder.Entity<EmployeeShiftLog>().HasQueryFilter(
-            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId.Value);
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
+        modelBuilder.Entity<EmployeeSchedule>().HasQueryFilter(
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
         modelBuilder.Entity<Appointment>().HasQueryFilter(
-            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId.Value);
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
         modelBuilder.Entity<Review>().HasQueryFilter(
-            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId.Value);
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
     }
 
     private static void ConfigureCommonRules(ModelBuilder modelBuilder)

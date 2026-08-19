@@ -117,6 +117,35 @@ public class IdentityModelTests
             constraint.Name == "CK_EmployeeServices_ProposalTiming");
     }
 
+    [Fact]
+    public void Booking_model_enforces_schedule_and_appointment_invariants()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var business = designTimeModel.FindEntityType(typeof(Business));
+        var appointment = designTimeModel.FindEntityType(typeof(Appointment));
+        var schedule = designTimeModel.FindEntityType(typeof(EmployeeSchedule));
+
+        Assert.NotNull(business);
+        Assert.NotNull(appointment);
+        Assert.NotNull(schedule);
+        Assert.Equal(100, business.FindProperty(nameof(Business.TimeZoneId))?.GetMaxLength());
+        Assert.Contains(appointment.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Appointments_TimeRange");
+        Assert.Contains(appointment.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Appointments_Status");
+        Assert.Contains(appointment.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Appointments_TotalPrice");
+        Assert.Contains(appointment.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeId", "StartAtUtc"]));
+
+        var scheduleIndex = Assert.Single(schedule.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeId", "WorkDate", "StartsAt"]));
+        Assert.True(scheduleIndex.IsUnique);
+    }
+
     private static AppDbContext CreateContext(Guid? tenantId = null)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()

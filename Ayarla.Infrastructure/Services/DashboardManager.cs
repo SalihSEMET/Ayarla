@@ -9,10 +9,12 @@ namespace Ayarla.Infrastructure.Services;
 public sealed class DashboardManager : IDashboardManager
 {
     private readonly AppDbContext _context;
+    private readonly TimeProvider _timeProvider;
 
-    public DashboardManager(AppDbContext context)
+    public DashboardManager(AppDbContext context, TimeProvider timeProvider)
     {
         _context = context;
+        _timeProvider = timeProvider;
     }
 
     public async Task<List<TenantAppointmentDto>> GetAppointmentsAsync()
@@ -21,15 +23,15 @@ public sealed class DashboardManager : IDashboardManager
 
         return await _context.Appointments
             .AsNoTracking()
-            .OrderByDescending(appointment => appointment.StartTime)
+            .OrderByDescending(appointment => appointment.StartAtUtc)
             .Select(appointment => new TenantAppointmentDto
             {
                 Id = appointment.Id,
                 CustomerName = appointment.Customer.FirstName + " " + appointment.Customer.LastName,
                 EmployeeName = appointment.Employee.User.FirstName + " " + appointment.Employee.User.LastName,
                 ServiceName = appointment.EmployeeService.ServiceName,
-                StartTime = appointment.StartTime,
-                EndTime = appointment.EndTime,
+                StartAtUtc = appointment.StartAtUtc,
+                EndAtUtc = appointment.EndAtUtc,
                 Status = (int)appointment.Status,
                 TotalPrice = appointment.TotalPrice,
                 CustomerNote = appointment.CustomerNote
@@ -51,8 +53,9 @@ public sealed class DashboardManager : IDashboardManager
             return false;
         }
 
-        appointment.Status = (AppointmentStatus)newStatus;
-        appointment.UpdatedAt = DateTime.UtcNow;
+        appointment.TransitionTo(
+            (AppointmentStatus)newStatus,
+            _timeProvider.GetUtcNow().UtcDateTime);
         await _context.SaveChangesAsync();
         return true;
     }

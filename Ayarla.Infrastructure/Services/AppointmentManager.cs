@@ -1,7 +1,9 @@
+using System.Data;
 using Ayarla.Application.DTOs.Appointment;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Domain.Enums;
+using Ayarla.Domain.Scheduling;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 using EmployeeServiceEntity = Ayarla.Domain.Entities.Tenant.EmployeeService;
@@ -14,98 +16,149 @@ public sealed class AppointmentManager : IAppointmentManager
         [AppointmentStatus.Pending, AppointmentStatus.Approved];
 
     private readonly AppDbContext _context;
+    private readonly TimeProvider _timeProvider;
 
-    public AppointmentManager(AppDbContext context)
+    public AppointmentManager(AppDbContext context, TimeProvider timeProvider)
     {
         _context = context;
+        _timeProvider = timeProvider;
     }
 
-    public async Task<List<string>> GetAvailableTimeSlotsAsync(
+    public async Task<List<AvailableAppointmentSlotDto>> GetAvailableTimeSlotsAsync(
         Guid tenantId,
         Guid employeeId,
         Guid serviceId,
-        DateTime date)
+        DateOnly date)
     {
         var service = await GetBookableServiceAsync(tenantId, employeeId, serviceId);
-        var shift = await _context.EmployeeShiftLogs
-            .IgnoreQueryFilters()
-            .AsNoTracking()
-            .Where(item =>
-                item.TenantId == tenantId &&
-                item.EmployeeId == employeeId &&
-                item.ShiftDate == date.Date &&
-                item.IsActive)
-            .OrderBy(item => item.StartTime)
-            .FirstOrDefaultAsync()
-            ?? throw new InvalidOperationException("The employee has no active shift on this date.");
+        var timeZone = await GetBusinessTimeZoneAsync(tenantId);
+        var slots = await CalculateAvailableSlotsAsync(
+            tenantId,
+            employeeId,
+            service,
+            date,
+            timeZone);
 
-        var dayStart = date.Date;
-        var dayEnd = dayStart.AddDays(1);
-        var existingAppointments = await _context.Appointments
-            .IgnoreQueryFilters()
-            .AsNoTracking()
-            .Where(appointment =>
-                appointment.TenantId == tenantId &&
-                appointment.EmployeeId == employeeId &&
-                appointment.StartTime >= dayStart &&
-                appointment.StartTime < dayEnd &&
-                BlockingStatuses.Contains(appointment.Status) &&
-                appointment.IsActive)
-            .Select(appointment => new { appointment.StartTime, appointment.EndTime })
-            .ToListAsync();
-
-        var availableSlots = new List<string>();
-        var currentTime = shift.StartTime;
-        var duration = TimeSpan.FromMinutes(service.DurationInMinutes!.Value);
-        while (currentTime.Add(duration) <= shift.EndTime)
-        {
-            var slotStart = dayStart.Add(currentTime);
-            var slotEnd = slotStart.Add(duration);
-            if (existingAppointments.All(appointment =>
-                    slotStart >= appointment.EndTime || slotEnd <= appointment.StartTime))
+        return slots
+            .Select(slot => new AvailableAppointmentSlotDto
             {
-                availableSlots.Add(currentTime.ToString(@"hh\:mm"));
-            }
-
-            currentTime = currentTime.Add(TimeSpan.FromMinutes(15));
-        }
-
-        return availableSlots;
+                StartAtUtc = new DateTimeOffset(slot.StartAtUtc),
+                EndAtUtc = new DateTimeOffset(slot.EndAtUtc)
+            })
+            .ToList();
     }
 
     public async Task<Guid> CreateAppointmentAsync(Guid customerId, CreateAppointmentDto request)
     {
-        var availableSlots = await GetAvailableTimeSlotsAsync(
-            request.TenantId,
-            request.EmployeeId,
-            request.EmployeeServiceId,
-            request.AppointmentDate);
-        if (!availableSlots.Contains(request.StartTime.ToString(@"hh\:mm"), StringComparer.Ordinal))
+        var startAtUtc = request.StartAt.UtcDateTime;
+        if (startAtUtc <= _timeProvider.GetUtcNow().UtcDateTime)
         {
-            throw new InvalidOperationException("The selected time is no longer available.");
+            throw new InvalidOperationException("Appointments must start in the future.");
+        }
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+
+        var lockedEmployees = await _context.Employees
+            .IgnoreQueryFilters()
+            .Where(employee =>
+                employee.TenantId == request.TenantId &&
+                employee.Id == request.EmployeeId &&
+                employee.IsActive)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(
+                employee => employee.BookingRevision,
+                employee => employee.BookingRevision + 1));
+        if (lockedEmployees != 1)
+        {
+            throw new KeyNotFoundException("Active employee not found.");
         }
 
         var service = await GetBookableServiceAsync(
             request.TenantId,
             request.EmployeeId,
             request.EmployeeServiceId);
-        var startTime = request.AppointmentDate.Date.Add(request.StartTime);
-        var appointment = new Appointment
+        var timeZone = await GetBusinessTimeZoneAsync(request.TenantId);
+        var localStart = TimeZoneInfo.ConvertTimeFromUtc(startAtUtc, timeZone);
+        var localDate = DateOnly.FromDateTime(localStart);
+        var availableSlots = await CalculateAvailableSlotsAsync(
+            request.TenantId,
+            request.EmployeeId,
+            service,
+            localDate,
+            timeZone);
+        var selectedSlot = availableSlots.SingleOrDefault(slot => slot.StartAtUtc == startAtUtc);
+        if (selectedSlot == default)
         {
-            TenantId = request.TenantId,
-            CustomerId = customerId,
-            EmployeeId = request.EmployeeId,
-            EmployeeServiceId = request.EmployeeServiceId,
-            StartTime = startTime,
-            EndTime = startTime.AddMinutes(service.DurationInMinutes!.Value),
-            Status = AppointmentStatus.Pending,
-            TotalPrice = service.Price!.Value,
-            CustomerNote = request.CustomerNote?.Trim()
-        };
+            throw new InvalidOperationException("The selected time is no longer available.");
+        }
 
+        var appointment = Appointment.Create(
+            request.TenantId,
+            customerId,
+            request.EmployeeId,
+            request.EmployeeServiceId,
+            selectedSlot.StartAtUtc,
+            selectedSlot.EndAtUtc,
+            selectedSlot.ReservedUntilUtc,
+            service.Price!.Value,
+            request.CustomerNote);
         _context.Appointments.Add(appointment);
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
         return appointment.Id;
+    }
+
+    private async Task<IReadOnlyList<AppointmentSlot>> CalculateAvailableSlotsAsync(
+        Guid tenantId,
+        Guid employeeId,
+        EmployeeServiceEntity service,
+        DateOnly date,
+        TimeZoneInfo timeZone)
+    {
+        var schedules = await _context.EmployeeSchedules
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(schedule =>
+                schedule.TenantId == tenantId &&
+                schedule.EmployeeId == employeeId &&
+                schedule.WorkDate == date &&
+                schedule.IsActive)
+            .OrderBy(schedule => schedule.StartsAt)
+            .ToListAsync();
+        if (schedules.Count == 0)
+        {
+            return [];
+        }
+
+        var dayStartUtc = ConvertLocalToUtc(date, TimeOnly.MinValue, timeZone);
+        var dayEndUtc = ConvertLocalToUtc(date.AddDays(1), TimeOnly.MinValue, timeZone);
+        var existingBookings = await _context.Appointments
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(appointment =>
+                appointment.TenantId == tenantId &&
+                appointment.EmployeeId == employeeId &&
+                appointment.StartAtUtc < dayEndUtc &&
+                appointment.ReservedUntilUtc > dayStartUtc &&
+                BlockingStatuses.Contains(appointment.Status) &&
+                appointment.IsActive)
+            .Select(appointment => new BookingWindow(
+                appointment.StartAtUtc,
+                appointment.ReservedUntilUtc))
+            .ToListAsync();
+
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        return schedules
+            .SelectMany(schedule => AvailabilityCalculator.Calculate(
+                ConvertLocalToUtc(date, schedule.StartsAt, timeZone),
+                ConvertLocalToUtc(date, schedule.EndsAt, timeZone),
+                service.DurationInMinutes!.Value,
+                service.BufferInMinutes!.Value,
+                existingBookings))
+            .Where(slot => slot.StartAtUtc > nowUtc)
+            .DistinctBy(slot => slot.StartAtUtc)
+            .OrderBy(slot => slot.StartAtUtc)
+            .ToArray();
     }
 
     private async Task<EmployeeServiceEntity> GetBookableServiceAsync(
@@ -122,4 +175,47 @@ public sealed class AppointmentManager : IAppointmentManager
                 service.IsActive &&
                 service.ApprovalStatus == ServiceApprovalStatus.Approved)
         ?? throw new KeyNotFoundException("An active, approved service was not found.");
+
+    private async Task<TimeZoneInfo> GetBusinessTimeZoneAsync(Guid tenantId)
+    {
+        var timeZoneId = await _context.Businesses
+            .AsNoTracking()
+            .Where(business => business.TenantId == tenantId)
+            .Select(business => business.TimeZoneId)
+            .SingleOrDefaultAsync()
+            ?? throw new KeyNotFoundException("Business not found.");
+
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        }
+        catch (TimeZoneNotFoundException exception)
+        {
+            throw new InvalidOperationException("The business time zone is invalid.", exception);
+        }
+        catch (InvalidTimeZoneException exception)
+        {
+            throw new InvalidOperationException("The business time zone is invalid.", exception);
+        }
+    }
+
+    private static DateTime ConvertLocalToUtc(
+        DateOnly date,
+        TimeOnly time,
+        TimeZoneInfo timeZone)
+    {
+        var local = DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Unspecified);
+        if (timeZone.IsInvalidTime(local))
+        {
+            throw new InvalidOperationException("The schedule contains a time skipped by daylight saving.");
+        }
+
+        if (timeZone.IsAmbiguousTime(local))
+        {
+            var offset = timeZone.GetAmbiguousTimeOffsets(local).Max();
+            return new DateTimeOffset(local, offset).UtcDateTime;
+        }
+
+        return TimeZoneInfo.ConvertTimeToUtc(local, timeZone);
+    }
 }

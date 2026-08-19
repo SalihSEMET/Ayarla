@@ -195,6 +195,11 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -301,7 +306,8 @@ namespace Ayarla.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("CustomerNote")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
@@ -309,13 +315,16 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<Guid>("EmployeeServiceId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<DateTime>("EndTime")
+                    b.Property<DateTime>("EndAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
-                    b.Property<DateTime>("StartTime")
+                    b.Property<DateTime>("ReservedUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("StartAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<int>("Status")
@@ -336,11 +345,18 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "EmployeeServiceId");
 
-                    b.HasIndex("TenantId", "CustomerId", "StartTime");
+                    b.HasIndex("TenantId", "CustomerId", "StartAtUtc");
 
-                    b.HasIndex("TenantId", "EmployeeId", "StartTime");
+                    b.HasIndex("TenantId", "EmployeeId", "StartAtUtc");
 
-                    b.ToTable("Appointments", "ops");
+                    b.ToTable("Appointments", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_Appointments_Status", "[Status] IN (1, 2, 3, 4, 5)");
+
+                            t.HasCheckConstraint("CK_Appointments_TimeRange", "[EndAtUtc] > [StartAtUtc] AND [ReservedUntilUtc] >= [EndAtUtc]");
+
+                            t.HasCheckConstraint("CK_Appointments_TotalPrice", "[TotalPrice] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Employee", b =>
@@ -381,6 +397,48 @@ namespace Ayarla.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Employees", "ops");
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeSchedule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<TimeOnly>("EndsAt")
+                        .HasColumnType("time");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<TimeOnly>("StartsAt")
+                        .HasColumnType("time");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "EmployeeId", "WorkDate", "StartsAt")
+                        .IsUnique();
+
+                    b.ToTable("EmployeeSchedules", "ops");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeService", b =>
@@ -442,47 +500,6 @@ namespace Ayarla.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_EmployeeServices_ProposalTiming", "[ProposedDurationInMinutes] BETWEEN 5 AND 1440 AND [ProposedBufferInMinutes] BETWEEN 0 AND 240");
                         });
-                });
-
-            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeShiftLog", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier")
-                        .HasDefaultValueSql("NEWSEQUENTIALID()");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<Guid>("EmployeeId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<TimeSpan>("EndTime")
-                        .HasColumnType("time");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Notes")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime>("ShiftDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<TimeSpan>("StartTime")
-                        .HasColumnType("time");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TenantId", "EmployeeId", "ShiftDate");
-
-                    b.ToTable("EmployeeShiftLogs", "ops");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Review", b =>
@@ -642,16 +659,16 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeService", b =>
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeSchedule", b =>
                 {
                     b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
-                        .WithMany("EmployeeServices")
+                        .WithMany("EmployeeSchedules")
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Ayarla.Domain.Entities.Tenant.Employee", "Employee")
-                        .WithMany("Services")
+                        .WithMany("Schedules")
                         .HasForeignKey("TenantId", "EmployeeId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -662,16 +679,16 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("Tenant");
                 });
 
-            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeShiftLog", b =>
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeService", b =>
                 {
                     b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
-                        .WithMany("EmployeeShiftLogs")
+                        .WithMany("EmployeeServices")
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Ayarla.Domain.Entities.Tenant.Employee", "Employee")
-                        .WithMany("ShiftLogs")
+                        .WithMany("Services")
                         .HasForeignKey("TenantId", "EmployeeId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -740,9 +757,9 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.Navigation("Businesses");
 
-                    b.Navigation("EmployeeServices");
+                    b.Navigation("EmployeeSchedules");
 
-                    b.Navigation("EmployeeShiftLogs");
+                    b.Navigation("EmployeeServices");
 
                     b.Navigation("Employees");
 
@@ -762,9 +779,9 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.Navigation("Reviews");
 
-                    b.Navigation("Services");
+                    b.Navigation("Schedules");
 
-                    b.Navigation("ShiftLogs");
+                    b.Navigation("Services");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeService", b =>

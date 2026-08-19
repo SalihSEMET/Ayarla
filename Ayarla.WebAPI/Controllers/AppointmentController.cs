@@ -19,7 +19,11 @@ public class AppointmentController : ControllerBase
     }
     [AllowAnonymous]
     [HttpGet("available-slots")]
-    public async Task<IActionResult> GetAvailableSlots([FromQuery] Guid tenantId,[FromQuery] Guid employeeId,[FromQuery] Guid serviceId,[FromQuery] DateTime date)
+    public async Task<IActionResult> GetAvailableSlots(
+        [FromQuery] Guid tenantId,
+        [FromQuery] Guid employeeId,
+        [FromQuery] Guid serviceId,
+        [FromQuery] DateOnly date)
     {
         try
         {

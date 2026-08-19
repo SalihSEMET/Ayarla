@@ -60,7 +60,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IBusinessService, BusinessService>();
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
 builder.Services.AddScoped<IEmployeeServiceManager, EmployeeServiceManager>();
-builder.Services.AddScoped<IEmployeeShiftManager, EmployeeShiftManager>();
+builder.Services.AddScoped<IEmployeeScheduleManager, EmployeeScheduleManager>();
 builder.Services.AddScoped<IDiscoveryManager, DiscoveryManager>();
 builder.Services.AddScoped<IAppointmentManager, AppointmentManager>();
 builder.Services.AddScoped<IDashboardManager, DashboardManager>();

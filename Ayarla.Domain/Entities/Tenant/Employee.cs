@@ -17,7 +17,7 @@ public class Employee : BaseEntity, ITenantOwned
     public string Title { get; private set; } = string.Empty;
     public long BookingRevision { get; private set; }
     public ICollection<EmployeeService> Services { get; private set; } = new List<EmployeeService>();
-    public ICollection<EmployeeShiftLog> ShiftLogs { get; private set; } = new List<EmployeeShiftLog>();
+    public ICollection<EmployeeSchedule> Schedules { get; private set; } = new List<EmployeeSchedule>();
     public ICollection<Appointment> Appointments { get; private set; } = new List<Appointment>();
     public ICollection<Review> Reviews { get; private set; } = new List<Review>();
 

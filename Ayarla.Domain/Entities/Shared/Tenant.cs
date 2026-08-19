@@ -17,7 +17,7 @@ public class Tenant : BaseEntity
     public ICollection<UserRoleAssignment> RoleAssignments { get; private set; } = new List<UserRoleAssignment>();
     public ICollection<Employee> Employees { get; private set; } = new List<Employee>();
     public ICollection<EmployeeService> EmployeeServices { get; private set; } = new List<EmployeeService>();
-    public ICollection<EmployeeShiftLog> EmployeeShiftLogs { get; private set; } = new List<EmployeeShiftLog>();
+    public ICollection<EmployeeSchedule> EmployeeSchedules { get; private set; } = new List<EmployeeSchedule>();
     public ICollection<Appointment> Appointments { get; private set; } = new List<Appointment>();
     public ICollection<Review> Reviews { get; private set; } = new List<Review>();
 

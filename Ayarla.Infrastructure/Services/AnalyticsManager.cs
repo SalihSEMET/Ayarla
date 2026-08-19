@@ -21,7 +21,7 @@ public sealed class AnalyticsManager : IAnalyticsManager
         var rangeEnd = endDate.Date.AddDays(1);
         var appointments = _context.Appointments
             .AsNoTracking()
-            .Where(appointment => appointment.StartTime >= startDate.Date && appointment.StartTime < rangeEnd);
+            .Where(appointment => appointment.StartAtUtc >= startDate.Date && appointment.StartAtUtc < rangeEnd);
 
         return new DashboardStatsDto
         {
@@ -29,7 +29,7 @@ public sealed class AnalyticsManager : IAnalyticsManager
             CompletedAppointments = await appointments.CountAsync(appointment =>
                 appointment.Status == AppointmentStatus.Completed),
             CanceledAppointments = await appointments.CountAsync(appointment =>
-                appointment.Status == AppointmentStatus.Cancalled),
+                appointment.Status == AppointmentStatus.Canceled),
             TotalRevenue = await appointments
                 .Where(appointment =>
                     appointment.Status == AppointmentStatus.Approved ||
@@ -47,7 +47,7 @@ public sealed class AnalyticsManager : IAnalyticsManager
 
         return await _context.Appointments
             .AsNoTracking()
-            .Where(appointment => appointment.StartTime >= startDate.Date && appointment.StartTime < rangeEnd)
+            .Where(appointment => appointment.StartAtUtc >= startDate.Date && appointment.StartAtUtc < rangeEnd)
             .GroupBy(appointment => new
             {
                 appointment.EmployeeId,

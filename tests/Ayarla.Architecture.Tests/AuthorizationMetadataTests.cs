@@ -10,7 +10,7 @@ public class AuthorizationMetadataTests
 {
     [Theory]
     [InlineData(typeof(EmployeeController))]
-    [InlineData(typeof(EmployeeShiftController))]
+    [InlineData(typeof(EmployeeScheduleController))]
     [InlineData(typeof(DashboardController))]
     [InlineData(typeof(AnalyticsController))]
     public void Tenant_management_controllers_require_business_owner_policy(Type controllerType)

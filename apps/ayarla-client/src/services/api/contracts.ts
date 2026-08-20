@@ -246,6 +246,17 @@ export type AppointmentReminder = {
   deliveredAtUtc: IsoDateTime | null;
 };
 
+export type AppointmentReminderNotification = {
+  reminderId: Guid;
+  idempotencyKey: string;
+  recipientUserId: Guid;
+  appointmentId: Guid;
+  businessId: Guid;
+  businessName: string;
+  appointmentStartAtUtc: IsoDateTime;
+  type: AppointmentReminderType;
+};
+
 export type EmployeeProfile = {
   id: Guid;
   userId: Guid;

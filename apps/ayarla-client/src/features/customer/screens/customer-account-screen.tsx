@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -17,6 +17,10 @@ import {
   ReminderDeliveryStatus,
 } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
+import {
+  getDeviceNotificationPermission,
+  requestDeviceNotificationPermission,
+} from '@/services/notifications/device-notifications';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
 
@@ -35,12 +39,23 @@ const reminderStatuses = {
 
 export function CustomerAccountScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const session = useSessionStore((state) => state.session);
   const signOut = useSessionStore((state) => state.signOut);
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
   const reminders = useQuery({
     queryFn: customerApi.getReminders,
     queryKey: ['customer', 'reminders'],
+  });
+  const permission = useQuery({
+    queryFn: getDeviceNotificationPermission,
+    queryKey: ['device', 'notification-permission'],
+  });
+  const requestPermission = useMutation({
+    mutationFn: requestDeviceNotificationPermission,
+    onSuccess: (result) => {
+      queryClient.setQueryData(['device', 'notification-permission'], result);
+    },
   });
 
   const switchAccess = () => {
@@ -75,6 +90,32 @@ export function CustomerAccountScreen() {
           />
         ) : null}
         <AppButton label="Çıkış yap" onPress={() => void logout()} variant="ghost" />
+      </AppCard>
+
+      <AppCard style={styles.permissionCard}>
+        <View style={styles.grow}>
+          <AppText variant="bodyStrong">Cihaz bildirimleri</AppText>
+          <AppText muted variant="caption">
+            {permission.data === 'granted'
+              ? 'Bu cihaz canlı randevu hatırlatmalarını gösterebilir.'
+              : permission.data === 'unsupported'
+                ? 'Web önizlemede hatırlatmalar uygulama içinde görünür; cihaz bildirimi mobil yapıda test edilir.'
+                : 'Mobil cihazda hatırlatma göstermek için izin ver.'}
+          </AppText>
+        </View>
+        {permission.data !== 'granted' && permission.data !== 'unsupported' ? (
+          <AppButton
+            label="Bildirim izni ver"
+            loading={requestPermission.isPending}
+            onPress={() => requestPermission.mutate()}
+            variant="secondary"
+          />
+        ) : (
+          <StatusPill
+            label={permission.data === 'granted' ? 'İzin verildi' : 'Web içi'}
+            tone={permission.data === 'granted' ? 'success' : 'neutral'}
+          />
+        )}
       </AppCard>
 
       <View style={styles.section}>
@@ -120,6 +161,13 @@ const styles = StyleSheet.create({
   accountCard: { gap: spacing.md },
   grow: { flex: 1, gap: spacing.xxs },
   hero: { paddingBottom: spacing.xl, paddingTop: spacing.xxl },
+  permissionCard: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+    marginTop: spacing.md,
+  },
   reminderCard: { gap: spacing.sm },
   reminderHeading: {
     alignItems: 'flex-start',

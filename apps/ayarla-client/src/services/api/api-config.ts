@@ -20,3 +20,8 @@ function resolveApiUrl() {
 export const apiConfig = {
   baseUrl: resolveApiUrl(),
 } as const;
+
+export function getHubUrl(path: string) {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${apiConfig.baseUrl}${normalizedPath}`;
+}

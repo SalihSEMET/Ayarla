@@ -11,11 +11,13 @@ import { AppText } from '@/components/ui/app-text';
 import { AppTextField } from '@/components/ui/app-text-field';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
+import { StatusPill } from '@/components/ui/status-pill';
 import { radii, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import type { ChatMessage } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
+import { useChatRealtime } from '@/services/realtime/use-chat-realtime';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
 
@@ -26,6 +28,7 @@ export function ConversationScreen() {
   const theme = useAppTheme();
   const userId = useSessionStore((state) => state.session?.userId);
   const [body, setBody] = useState('');
+  const realtime = useChatRealtime(conversationId);
   const conversations = useQuery({
     queryFn: customerApi.getConversations,
     queryKey: ['customer', 'conversations'],
@@ -34,18 +37,26 @@ export function ConversationScreen() {
     enabled: Boolean(conversationId),
     queryFn: () => customerApi.getMessages(conversationId),
     queryKey: ['chat', conversationId, 'messages'],
+    refetchInterval: realtime.connected ? false : 10_000,
   });
   const send = useMutation({
-    mutationFn: (messageBody: string) =>
-      customerApi.sendMessage(conversationId, randomUUID(), messageBody),
+    mutationFn: async (messageBody: string) => {
+      const clientMessageId = randomUUID();
+      const sentRealtime = await realtime.sendMessage(clientMessageId, messageBody);
+      return sentRealtime
+        ? null
+        : customerApi.sendMessage(conversationId, clientMessageId, messageBody);
+    },
     onSuccess: (message) => {
-      queryClient.setQueryData<ChatMessage[]>(
-        ['chat', conversationId, 'messages'],
-        (current = []) =>
-          current.some((item) => item.messageId === message.messageId)
-            ? current
-            : [...current, message],
-      );
+      if (message) {
+        queryClient.setQueryData<ChatMessage[]>(
+          ['chat', conversationId, 'messages'],
+          (current = []) =>
+            current.some((item) => item.messageId === message.messageId)
+              ? current
+              : [...current, message],
+        );
+      }
       void queryClient.invalidateQueries({ queryKey: ['customer', 'conversations'] });
       setBody('');
     },
@@ -62,7 +73,15 @@ export function ConversationScreen() {
   return (
     <AppScreen>
       <AppTopBar
-        actions={<AppButton label="Geri" onPress={() => router.back()} variant="ghost" />}
+        actions={
+          <View style={styles.topActions}>
+            <StatusPill
+              label={realtime.connected ? 'Canlı' : 'REST yedeği'}
+              tone={realtime.connected ? 'success' : 'neutral'}
+            />
+            <AppButton label="Geri" onPress={() => router.back()} variant="ghost" />
+          </View>
+        }
         eyebrow="Mesajlar"
         title={conversation?.businessName ?? 'Konuşma'}
       />
@@ -143,4 +162,5 @@ const styles = StyleSheet.create({
   messageRow: { alignItems: 'flex-start' },
   messageRowMine: { alignItems: 'flex-end' },
   messages: { gap: spacing.sm, paddingTop: spacing.xxl },
+  topActions: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm },
 });

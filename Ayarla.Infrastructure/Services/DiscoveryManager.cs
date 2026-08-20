@@ -293,13 +293,15 @@ public sealed class DiscoveryManager : IDiscoveryManager
             (BusinessSortOption.Distance, true) or (BusinessSortOption.Recommended, true) =>
                 query.OrderBy(item => item.DistanceMeters)
                     .ThenByDescending(item => item.AverageRating)
-                    .ThenBy(item => item.BusinessName),
+                    .ThenBy(item => item.BusinessName)
+                    .ThenBy(item => item.BusinessId),
             (BusinessSortOption.Name, _) =>
                 query.OrderBy(item => item.BusinessName)
                     .ThenBy(item => item.BusinessId),
             _ => query.OrderByDescending(item => item.AverageRating)
                 .ThenByDescending(item => item.ReviewCount)
                 .ThenBy(item => item.BusinessName)
+                .ThenBy(item => item.BusinessId)
         };
 
     private static IOrderedEnumerable<BusinessCandidate> OrderCandidates(
@@ -311,13 +313,15 @@ public sealed class DiscoveryManager : IDiscoveryManager
             (BusinessSortOption.Distance, true) or (BusinessSortOption.Recommended, true) =>
                 candidates.OrderBy(item => item.DistanceMeters)
                     .ThenByDescending(item => item.AverageRating)
-                    .ThenBy(item => item.BusinessName),
+                    .ThenBy(item => item.BusinessName)
+                    .ThenBy(item => item.BusinessId),
             (BusinessSortOption.Name, _) =>
                 candidates.OrderBy(item => item.BusinessName)
                     .ThenBy(item => item.BusinessId),
             _ => candidates.OrderByDescending(item => item.AverageRating)
                 .ThenByDescending(item => item.ReviewCount)
                 .ThenBy(item => item.BusinessName)
+                .ThenBy(item => item.BusinessId)
         };
 
     private static bool IsOpenAt(

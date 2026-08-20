@@ -78,6 +78,12 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
+    public void Employee_portal_requires_employee_policy()
+    {
+        AssertPolicy(typeof(EmployeePortalController), AuthorizationPolicies.Employee);
+    }
+
+    [Fact]
     public void Customer_write_endpoints_require_customer_policy()
     {
         var bookAppointment = typeof(AppointmentController)

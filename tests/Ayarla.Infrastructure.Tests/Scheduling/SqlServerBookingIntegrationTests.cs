@@ -120,6 +120,7 @@ public sealed class SqlServerBookingIntegrationTests
             secondTenant.Id,
             firstBusiness.Id,
             secondBusiness.Id,
+            firstEmployeeUser.Id,
             firstEmployee.Id,
             service.Id,
             firstCustomer.Id,
@@ -229,6 +230,7 @@ public sealed class SqlServerBookingIntegrationTests
             scenario,
             appointment.CustomerId,
             appointment.Id);
+        await AssertEmployeePortalAsync(connectionString, scenario, appointment.Id);
 
         appointment.TransitionTo(AppointmentStatus.Approved, Now.UtcDateTime);
         appointment.TransitionTo(AppointmentStatus.Completed, Now.AddMinutes(1).UtcDateTime);
@@ -310,6 +312,30 @@ public sealed class SqlServerBookingIntegrationTests
             reminder => Assert.Equal(ReminderDeliveryStatus.Suppressed, reminder.Status));
     }
 
+    private static async Task AssertEmployeePortalAsync(
+        string connectionString,
+        BookingScenario scenario,
+        Guid existingAppointmentId)
+    {
+        await using var context = CreateContext(connectionString, scenario.FirstTenantId);
+        var portal = new EmployeePortalService(context);
+
+        var profile = await portal.GetProfileAsync(scenario.FirstEmployeeUserId);
+        Assert.Equal(scenario.EmployeeId, profile.Id);
+        Assert.Equal("Barber", profile.Title);
+
+        var appointments = await portal.GetAppointmentsAsync(
+            scenario.FirstEmployeeUserId,
+            new DateOnly(2030, 1, 2));
+        Assert.Contains(appointments, appointment => appointment.Id == existingAppointmentId);
+        Assert.All(appointments, appointment => Assert.Equal("Test User", appointment.EmployeeName));
+
+        var services = await portal.GetServicesAsync(scenario.FirstEmployeeUserId);
+        var service = Assert.Single(services);
+        Assert.Equal(scenario.ServiceId, service.Id);
+        Assert.Equal(ServiceApprovalStatus.Approved, service.ApprovalStatus);
+    }
+
     private static async Task<Exception?> TryBookAsync(
         AppointmentManager manager,
         Guid customerId,
@@ -357,6 +383,7 @@ public sealed class SqlServerBookingIntegrationTests
         Guid SecondTenantId,
         Guid FirstBusinessId,
         Guid SecondBusinessId,
+        Guid FirstEmployeeUserId,
         Guid EmployeeId,
         Guid ServiceId,
         Guid FirstCustomerId,

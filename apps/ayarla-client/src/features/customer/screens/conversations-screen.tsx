@@ -13,7 +13,11 @@ import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
 import { formatDateTime } from '@/utils/formatters';
 
-export function ConversationsScreen() {
+type ConversationsScreenProps = {
+  audience?: 'customer' | 'team';
+};
+
+export function ConversationsScreen({ audience = 'customer' }: ConversationsScreenProps) {
   const router = useRouter();
   const conversations = useQuery({
     queryFn: customerApi.getConversations,
@@ -22,10 +26,14 @@ export function ConversationsScreen() {
 
   return (
     <AppScreen>
-      <AppTopBar eyebrow="Müşteri" title="Mesajlar" />
+      <AppTopBar eyebrow={audience === 'customer' ? 'Müşteri' : 'İşletme'} title="Mesajlar" />
       <View style={styles.hero}>
         <SectionHeading
-          description="Randevu öncesi sorularını doğrudan işletmeye ilet."
+          description={
+            audience === 'customer'
+              ? 'Randevu öncesi sorularını doğrudan işletmeye ilet.'
+              : 'Müşterilerinle işletme adına güvenli şekilde mesajlaş.'
+          }
           title="Konuşmaların"
         />
       </View>
@@ -42,9 +50,13 @@ export function ConversationsScreen() {
       ) : null}
       {conversations.data?.length === 0 ? (
         <EmptyState
-          actionLabel="İşletme keşfet"
-          description="Bir işletmenin sayfasından konuşma başlatabilirsin."
-          onAction={() => router.push('/customer')}
+          actionLabel={audience === 'customer' ? 'İşletme keşfet' : undefined}
+          description={
+            audience === 'customer'
+              ? 'Bir işletmenin sayfasından konuşma başlatabilirsin.'
+              : 'Bir müşteri işletmeyle konuşma başlattığında burada görünecek.'
+          }
+          onAction={audience === 'customer' ? () => router.push('/customer') : undefined}
           title="Henüz konuşman yok"
         />
       ) : null}
@@ -56,7 +68,10 @@ export function ConversationsScreen() {
             key={conversation.conversationId}
             onPress={() =>
               router.push({
-                pathname: '/customer/messages/[conversationId]',
+                pathname:
+                  audience === 'customer'
+                    ? '/customer/messages/[conversationId]'
+                    : '/employee/messages/[conversationId]',
                 params: { conversationId: conversation.conversationId },
               })
             }

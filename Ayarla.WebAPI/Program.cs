@@ -79,6 +79,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IBusinessService, BusinessService>();
 builder.Services.AddScoped<IBusinessProfileManager, BusinessProfileManager>();
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
+builder.Services.AddScoped<IEmployeePortalService, EmployeePortalService>();
 builder.Services.AddScoped<IEmployeeServiceManager, EmployeeServiceManager>();
 builder.Services.AddScoped<IEmployeeScheduleManager, EmployeeScheduleManager>();
 builder.Services.AddScoped<IDiscoveryManager, DiscoveryManager>();

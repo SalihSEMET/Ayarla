@@ -245,3 +245,67 @@ export type AppointmentReminder = {
   status: ReminderDeliveryStatus;
   deliveredAtUtc: IsoDateTime | null;
 };
+
+export type EmployeeProfile = {
+  id: Guid;
+  userId: Guid;
+  firstName: string;
+  lastName: string;
+  title: string;
+  email: string;
+  isActive: boolean;
+  createdAt: IsoDateTime;
+};
+
+export enum ServiceApprovalStatus {
+  Pending = 1,
+  Approved = 2,
+  Rejected = 3,
+}
+
+export type EmployeeService = {
+  id: Guid;
+  employeeId: Guid;
+  serviceName: string;
+  proposedDurationInMinutes: number;
+  proposedBufferInMinutes: number;
+  durationInMinutes: number | null;
+  bufferInMinutes: number | null;
+  price: number | null;
+  approvalStatus: ServiceApprovalStatus;
+  rejectionReason: string | null;
+  isActive: boolean;
+};
+
+export type TenantAppointment = {
+  id: Guid;
+  customerName: string;
+  employeeName: string;
+  serviceName: string;
+  startAtUtc: IsoDateTime;
+  endAtUtc: IsoDateTime;
+  status: AppointmentStatus;
+  totalPrice: number;
+  customerNote: string | null;
+};
+
+export enum AttendanceAction {
+  CheckIn = 1,
+  CheckOut = 2,
+}
+
+export type AttendanceScanResult = {
+  shiftId: Guid;
+  action: AttendanceAction;
+  checkedInAtUtc: IsoDateTime;
+  checkedOutAtUtc: IsoDateTime | null;
+};
+
+export type AttendanceShift = {
+  shiftId: Guid;
+  employeeId: Guid;
+  employeeName: string;
+  checkedInAtUtc: IsoDateTime;
+  checkedOutAtUtc: IsoDateTime | null;
+  isOpen: boolean;
+};

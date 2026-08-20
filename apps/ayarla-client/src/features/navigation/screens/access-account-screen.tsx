@@ -1,0 +1,71 @@
+import { useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+
+import { AppButton } from '@/components/ui/app-button';
+import { AppCard } from '@/components/ui/app-card';
+import { AppScreen } from '@/components/ui/app-screen';
+import { AppText } from '@/components/ui/app-text';
+import { AppTopBar } from '@/components/ui/app-top-bar';
+import { SectionHeading } from '@/components/ui/section-heading';
+import { spacing } from '@/constants/theme';
+import { useSessionStore } from '@/services/session/session-store';
+
+export function AccessAccountScreen({ roleLabel }: { roleLabel: string }) {
+  const router = useRouter();
+  const session = useSessionStore((state) => state.session);
+  const signOut = useSessionStore((state) => state.signOut);
+  const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
+
+  const switchAccess = () => {
+    showAccessSelection();
+    router.replace('/select-access');
+  };
+
+  const logout = async () => {
+    await signOut();
+    router.replace('/sign-in');
+  };
+
+  return (
+    <AppScreen contentStyle={styles.content}>
+      <AppTopBar eyebrow={roleLabel} title="Hesabım" />
+      <View style={styles.hero}>
+        <SectionHeading
+          description="Aktif işletme erişimini veya oturumunu buradan değiştirebilirsin."
+          title="Oturum bilgileri"
+        />
+      </View>
+      <AppCard style={styles.card}>
+        <AppText variant="heading">{session?.email}</AppText>
+        <AppText muted variant="caption">
+          {roleLabel}
+        </AppText>
+        {session?.tenantId ? (
+          <AppText muted variant="caption">
+            İşletme erişimi: {session.tenantId}
+          </AppText>
+        ) : null}
+        {session?.tenants.length ? (
+          <AppButton
+            fullWidth
+            label="Erişimi değiştir"
+            onPress={switchAccess}
+            variant="secondary"
+          />
+        ) : null}
+        <AppButton
+          fullWidth
+          label="Çıkış yap"
+          onPress={() => void logout()}
+          variant="ghost"
+        />
+      </AppCard>
+    </AppScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { gap: spacing.md },
+  content: { maxWidth: 720 },
+  hero: { paddingBottom: spacing.xl, paddingTop: spacing.xxl },
+});

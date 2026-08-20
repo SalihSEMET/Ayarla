@@ -5,6 +5,10 @@ import {
   AppointmentReminderType,
   type AppointmentReminderNotification,
 } from '@/services/api/contracts';
+import {
+  APPOINTMENT_NOTIFICATION_CHANNEL_ID,
+  createAppointmentNotificationChannel,
+} from '@/services/notifications/notification-channel';
 import { formatDateTime } from '@/utils/formatters';
 
 export type DeviceNotificationPermission = 'denied' | 'granted' | 'unsupported';
@@ -23,11 +27,10 @@ async function configureNotifications() {
     }),
   });
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('appointments', {
-      importance: Notifications.AndroidImportance.HIGH,
-      name: 'Randevu hatırlatmaları',
-      sound: 'default',
-    });
+    await Notifications.setNotificationChannelAsync(
+      APPOINTMENT_NOTIFICATION_CHANNEL_ID,
+      createAppointmentNotificationChannel(Notifications.AndroidImportance.HIGH),
+    );
   }
 }
 
@@ -60,6 +63,9 @@ export async function presentAppointmentReminder(
       sound: 'default',
       title: 'Randevu hatırlatması',
     },
-    trigger: null,
+    trigger:
+      Platform.OS === 'android'
+        ? { channelId: APPOINTMENT_NOTIFICATION_CHANNEL_ID }
+        : null,
   });
 }

@@ -224,6 +224,12 @@ public sealed class SqlServerBookingIntegrationTests
             reminders.Select(reminder => reminder.Type).ToArray());
         Assert.All(reminders, reminder => Assert.Equal(appointment.CustomerId, reminder.RecipientUserId));
 
+        await AssertCustomerReadAndCancellationAsync(
+            connectionString,
+            scenario,
+            appointment.CustomerId,
+            appointment.Id);
+
         appointment.TransitionTo(AppointmentStatus.Approved, Now.UtcDateTime);
         appointment.TransitionTo(AppointmentStatus.Completed, Now.AddMinutes(1).UtcDateTime);
         await verification.SaveChangesAsync();
@@ -244,6 +250,64 @@ public sealed class SqlServerBookingIntegrationTests
             .SingleAsync(item => item.Id == scenario.FirstBusinessId);
         Assert.Equal(5, business.AverageRating);
         Assert.Equal(1, business.ReviewCount);
+    }
+
+    private static async Task AssertCustomerReadAndCancellationAsync(
+        string connectionString,
+        BookingScenario scenario,
+        Guid appointmentOwnerId,
+        Guid existingAppointmentId)
+    {
+        var otherCustomerId = appointmentOwnerId == scenario.FirstCustomerId
+            ? scenario.SecondCustomerId
+            : scenario.FirstCustomerId;
+        await using var context = CreateContext(connectionString, null);
+        var manager = new AppointmentManager(
+            context,
+            new FixedTimeProvider(Now),
+            new RecordingReminderScheduleService());
+        var canceledAppointmentId = await manager.CreateAppointmentAsync(
+            appointmentOwnerId,
+            new CreateAppointmentDto
+            {
+                BusinessId = scenario.FirstBusinessId,
+                EmployeeId = scenario.EmployeeId,
+                EmployeeServiceId = scenario.ServiceId,
+                StartAt = new DateTimeOffset(2030, 1, 2, 7, 45, 0, TimeSpan.Zero),
+                CustomerNote = "Please be on time"
+            });
+
+        var ownerAppointments = await manager.GetCustomerAppointmentsAsync(appointmentOwnerId);
+        Assert.Equal(2, ownerAppointments.Count);
+        Assert.Contains(ownerAppointments, item => item.AppointmentId == existingAppointmentId);
+        var cancelable = Assert.Single(
+            ownerAppointments,
+            item => item.AppointmentId == canceledAppointmentId);
+        Assert.Equal("First Business", cancelable.BusinessName);
+        Assert.Equal("Haircut", cancelable.ServiceName);
+        Assert.True(cancelable.CanCancel);
+        Assert.False(cancelable.CanReview);
+        Assert.Empty(await manager.GetCustomerAppointmentsAsync(otherCustomerId));
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            manager.CancelCustomerAppointmentAsync(otherCustomerId, canceledAppointmentId));
+        await manager.CancelCustomerAppointmentAsync(appointmentOwnerId, canceledAppointmentId);
+
+        await using var verification = CreateContext(connectionString, null);
+        var canceled = await verification.Appointments
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .SingleAsync(item => item.Id == canceledAppointmentId);
+        Assert.Equal(AppointmentStatus.Canceled, canceled.Status);
+        var canceledReminders = await verification.AppointmentReminders
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(reminder => reminder.AppointmentId == canceledAppointmentId)
+            .ToListAsync();
+        Assert.NotEmpty(canceledReminders);
+        Assert.All(
+            canceledReminders,
+            reminder => Assert.Equal(ReminderDeliveryStatus.Suppressed, reminder.Status));
     }
 
     private static async Task<Exception?> TryBookAsync(

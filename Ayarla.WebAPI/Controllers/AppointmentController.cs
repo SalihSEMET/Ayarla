@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using Ayarla.Application.DTOs.Appointment;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.WebAPI.Authorization;
+using Ayarla.WebAPI.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -41,6 +42,21 @@ public class AppointmentController : ControllerBase
             return BadRequest(new {message = ex.Message});
         }
     }
+    [Authorize(Policy = AuthorizationPolicies.Customer)]
+    [HttpGet("mine")]
+    public async Task<ActionResult<IReadOnlyList<CustomerAppointmentDto>>> GetMine() =>
+        Ok(await _appointmentManager.GetCustomerAppointmentsAsync(User.GetRequiredUserId()));
+
+    [Authorize(Policy = AuthorizationPolicies.Customer)]
+    [HttpPut("{appointmentId:guid}/cancel")]
+    public async Task<IActionResult> Cancel(Guid appointmentId)
+    {
+        await _appointmentManager.CancelCustomerAppointmentAsync(
+            User.GetRequiredUserId(),
+            appointmentId);
+        return NoContent();
+    }
+
     [Authorize(Policy = AuthorizationPolicies.Customer)]
     [HttpPost("book")]
     public async Task<IActionResult> BookAppointment([FromBody] CreateAppointmentDto request)

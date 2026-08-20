@@ -82,12 +82,17 @@ public class AuthorizationMetadataTests
     {
         var bookAppointment = typeof(AppointmentController)
             .GetMethod(nameof(AppointmentController.BookAppointment));
+        var listAppointments = typeof(AppointmentController)
+            .GetMethod(nameof(AppointmentController.GetMine));
+        var cancelAppointment = typeof(AppointmentController)
+            .GetMethod(nameof(AppointmentController.Cancel));
 
         Assert.NotNull(bookAppointment);
-        Assert.Contains(
-            bookAppointment.GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
-                .Cast<AuthorizeAttribute>(),
-            attribute => attribute.Policy == AuthorizationPolicies.Customer);
+        Assert.NotNull(listAppointments);
+        Assert.NotNull(cancelAppointment);
+        AssertPolicy(bookAppointment, AuthorizationPolicies.Customer);
+        AssertPolicy(listAppointments, AuthorizationPolicies.Customer);
+        AssertPolicy(cancelAppointment, AuthorizationPolicies.Customer);
         Assert.Contains(
             typeof(ReviewController).GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
                 .Cast<AuthorizeAttribute>(),

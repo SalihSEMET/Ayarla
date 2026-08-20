@@ -11,6 +11,7 @@ public class AuthorizationMetadataTests
     [Theory]
     [InlineData(typeof(EmployeeController))]
     [InlineData(typeof(EmployeeScheduleController))]
+    [InlineData(typeof(BusinessProfileController))]
     [InlineData(typeof(DashboardController))]
     [InlineData(typeof(AnalyticsController))]
     public void Tenant_management_controllers_require_business_owner_policy(Type controllerType)
@@ -71,6 +72,12 @@ public class AuthorizationMetadataTests
     {
         AssertRateLimited(typeof(AuthController));
         AssertRateLimited(typeof(BusinessController));
+    }
+
+    [Fact]
+    public void Public_marketplace_entry_points_are_rate_limited()
+    {
+        AssertRateLimited(typeof(DiscoveryController));
     }
 
     [Fact]

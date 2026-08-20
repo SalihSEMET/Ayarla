@@ -61,6 +61,47 @@ public sealed class BusinessOpeningHour : BaseEntity
         };
     }
 
+    public void ConfigureClosed(DateTime changedAtUtc)
+    {
+        ValidateChangeTimestamp(changedAtUtc);
+        OpensAt = null;
+        ClosesAt = null;
+        IsClosed = true;
+        IsOpen24Hours = false;
+        IsActive = true;
+        UpdatedAt = changedAtUtc;
+    }
+
+    public void ConfigureOpen(
+        TimeOnly opensAt,
+        TimeOnly closesAt,
+        DateTime changedAtUtc)
+    {
+        ValidateChangeTimestamp(changedAtUtc);
+        if (opensAt == closesAt)
+        {
+            throw new ArgumentException("Opening and closing times cannot be equal.");
+        }
+
+        OpensAt = opensAt;
+        ClosesAt = closesAt;
+        IsClosed = false;
+        IsOpen24Hours = false;
+        IsActive = true;
+        UpdatedAt = changedAtUtc;
+    }
+
+    public void ConfigureOpen24Hours(DateTime changedAtUtc)
+    {
+        ValidateChangeTimestamp(changedAtUtc);
+        OpensAt = null;
+        ClosesAt = null;
+        IsClosed = false;
+        IsOpen24Hours = true;
+        IsActive = true;
+        UpdatedAt = changedAtUtc;
+    }
+
     private static void ValidateIdentity(Guid businessId, DayOfWeek dayOfWeek)
     {
         if (businessId == Guid.Empty)
@@ -71,6 +112,14 @@ public sealed class BusinessOpeningHour : BaseEntity
         if (!Enum.IsDefined(dayOfWeek))
         {
             throw new ArgumentOutOfRangeException(nameof(dayOfWeek));
+        }
+    }
+
+    private static void ValidateChangeTimestamp(DateTime changedAtUtc)
+    {
+        if (changedAtUtc.Kind != DateTimeKind.Utc)
+        {
+            throw new ArgumentException("Change timestamp must use UTC.", nameof(changedAtUtc));
         }
     }
 }

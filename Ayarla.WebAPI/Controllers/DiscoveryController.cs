@@ -1,56 +1,61 @@
+using Ayarla.Application.DTOs.Discovery;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.WebAPI.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Ayarla.WebAPI.Controllers;
 
 [AllowAnonymous]
 [ApiController]
 [Route("api/[controller]")]
+[EnableRateLimiting(RateLimitPolicies.Discovery)]
 public class DiscoveryController : ControllerBase
 {
     private readonly IDiscoveryManager _discoveryManager;
+
     public DiscoveryController(IDiscoveryManager discoveryManager)
     {
         _discoveryManager = discoveryManager;
     }
+
     [HttpGet("businesses")]
-    public async Task<IActionResult> GetBusinesses([FromQuery] string? city)
+    public async Task<IActionResult> GetBusinesses([FromQuery] BusinessSearchRequestDto request)
     {
         try
         {
-            var businesses = await _discoveryManager.GetAllBusinessesAsync(city);
-            return Ok(businesses);
+            return Ok(await _discoveryManager.SearchBusinessesAsync(request));
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            return BadRequest(new {message = ex.Message});
+            return BadRequest(new { message = exception.Message });
         }
     }
-    [HttpGet("business/{tenantId}/employees")]
+
+    [HttpGet("business/{tenantId:guid}/employees")]
     public async Task<IActionResult> GetBusinessEmployees(Guid tenantId)
     {
         try
         {
-            var employees = await _discoveryManager.GetEmployeesByTenantAsync(tenantId);
-            return Ok(employees);
+            return Ok(await _discoveryManager.GetEmployeesByTenantAsync(tenantId));
         }
-        catch ( Exception ex)
+        catch (Exception exception)
         {
-            return BadRequest(new {message = ex.Message});
+            return BadRequest(new { message = exception.Message });
         }
     }
-    [HttpGet("business/{tenantId}/services")]
+
+    [HttpGet("business/{tenantId:guid}/services")]
     public async Task<IActionResult> GetBusinessServices(Guid tenantId)
     {
         try
         {
-            var services = await _discoveryManager.GetServicesByTenantAsync(tenantId);
-            return Ok(services);
+            return Ok(await _discoveryManager.GetServicesByTenantAsync(tenantId));
         }
-        catch ( Exception ex)
+        catch (Exception exception)
         {
-            return BadRequest(new {message = ex.Message});
+            return BadRequest(new { message = exception.Message });
         }
     }
 }

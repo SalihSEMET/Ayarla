@@ -1,4 +1,5 @@
 using Ayarla.Domain.Entities.Shared;
+using Ayarla.Domain.Marketplace;
 
 namespace Ayarla.Domain.Tests.Marketplace;
 
@@ -53,5 +54,32 @@ public sealed class BusinessOpeningHourTests
             BusinessOpeningHour.CreateClosed(Guid.Empty, DayOfWeek.Monday));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             BusinessOpeningHour.CreateClosed(Guid.CreateVersion7(), (DayOfWeek)7));
+    }
+
+    [Fact]
+    public void Open_evaluation_handles_twenty_four_hour_and_overnight_ranges()
+    {
+        var businessId = Guid.CreateVersion7();
+        var mondayAlwaysOpen = BusinessOpeningHour.CreateOpen24Hours(
+            businessId,
+            DayOfWeek.Monday);
+        var mondayNight = BusinessOpeningHour.CreateOpen(
+            businessId,
+            DayOfWeek.Monday,
+            new TimeOnly(20, 0),
+            new TimeOnly(2, 0));
+
+        Assert.True(BusinessHoursEvaluator.IsOpenAt(
+            [mondayAlwaysOpen],
+            new DateTimeOffset(2030, 1, 7, 12, 0, 0, TimeSpan.Zero),
+            TimeZoneInfo.Utc));
+        Assert.True(BusinessHoursEvaluator.IsOpenAt(
+            [mondayNight],
+            new DateTimeOffset(2030, 1, 8, 1, 59, 0, TimeSpan.Zero),
+            TimeZoneInfo.Utc));
+        Assert.False(BusinessHoursEvaluator.IsOpenAt(
+            [mondayNight],
+            new DateTimeOffset(2030, 1, 8, 2, 0, 0, TimeSpan.Zero),
+            TimeZoneInfo.Utc));
     }
 }

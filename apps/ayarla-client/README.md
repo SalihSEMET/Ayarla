@@ -14,7 +14,7 @@ The same strict TypeScript codebase targets web, Android and iOS.
 Copy `.env.example` to an ignored `.env.local` file and set the API origin:
 
 ```bash
-EXPO_PUBLIC_API_URL=https://localhost:7257
+EXPO_PUBLIC_API_URL=https://localhost:7181
 ```
 
 Physical devices cannot reach the computer through `localhost`. Use the

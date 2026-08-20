@@ -29,6 +29,8 @@ using Ayarla.WebAPI.BackgroundJobs;
 using Hangfire;
 using Hangfire.SqlServer;
 
+const string clientCorsPolicy = "ClientApplications";
+
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
@@ -191,6 +193,31 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
+var allowedClientOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>()?
+    .Where(origin => Uri.TryCreate(origin, UriKind.Absolute, out _))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray() ?? [];
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(clientCorsPolicy, policy =>
+    {
+        policy.AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials();
+
+        if (allowedClientOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedClientOrigins);
+        }
+        else
+        {
+            policy.SetIsOriginAllowed(_ => false);
+        }
+    });
+});
+
 builder.Services.AddControllers();
 builder.Services.AddSignalR(options =>
 {
@@ -246,6 +273,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseCors(clientCorsPolicy);
 app.UseRateLimiter();
 app.UseAuthentication(); 
 app.UseAuthorization(); 

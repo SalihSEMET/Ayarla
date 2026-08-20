@@ -1,5 +1,7 @@
+import { Redirect, useRouter } from 'expo-router';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { AppButton } from '@/components/ui/app-button';
 import { AppCard } from '@/components/ui/app-card';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
@@ -7,6 +9,8 @@ import { BrandMark } from '@/components/ui/brand-mark';
 import { StatusPill } from '@/components/ui/status-pill';
 import { palette, radii, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { getSessionHome } from '@/services/session/session-routing';
+import { useSessionStore } from '@/services/session/session-store';
 
 const capabilities = [
   {
@@ -27,9 +31,16 @@ const capabilities = [
 ] as const;
 
 export default function WelcomeScreen() {
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const theme = useAppTheme();
+  const mode = useSessionStore((state) => state.mode);
+  const status = useSessionStore((state) => state.status);
   const wide = width >= 900;
+
+  if (status === 'authenticated') {
+    return <Redirect href={getSessionHome(mode)} />;
+  }
 
   return (
     <AppScreen>
@@ -48,6 +59,19 @@ export default function WelcomeScreen() {
             Müşterileri ve hizmet işletmelerini aynı güvenli randevu deneyiminde
             buluşturan yeni nesil platform.
           </AppText>
+          <View style={styles.heroActions}>
+            <AppButton label="Giriş yap" onPress={() => router.push('/sign-in')} />
+            <AppButton
+              label="Hesap oluştur"
+              onPress={() => router.push('/register')}
+              variant="secondary"
+            />
+            <AppButton
+              label="İşletmemi kaydet"
+              onPress={() => router.push('/register-business')}
+              variant="ghost"
+            />
+          </View>
         </View>
 
         <View
@@ -146,6 +170,11 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: spacing.lg,
     justifyContent: 'center',
+  },
+  heroActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
   },
   heroDescription: {
     fontSize: 18,

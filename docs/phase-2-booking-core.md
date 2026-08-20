@@ -25,9 +25,10 @@ required `TenantId`. Same-tenant composite foreign keys prevent an operational
 row from referencing another tenant's employee or service.
 
 Public discovery and customer booking are cross-tenant marketplace use cases.
-They accept a public tenant identifier, deliberately bypass the EF filter, and
-always add explicit tenant and active-row predicates. A normal operational query
-without tenant context returns no rows.
+They accept a public business identifier, resolve its tenant through the global
+business catalog, deliberately bypass the EF filter, and always add explicit
+tenant and active-row predicates. A normal operational query without tenant
+context returns no rows.
 
 ## Employee membership and services
 

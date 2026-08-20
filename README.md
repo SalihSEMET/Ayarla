@@ -68,6 +68,20 @@ Faz 2, işletme operasyonlarını ortak `ops` şemasına taşıyarak çalışan 
 
 İşletme kaydı `TimeZoneId` alanı ister; varsayılan değer `Europe/Istanbul`'dur. Veritabanındaki randevu zamanları UTC olarak tutulur ve materialize edilir. Uç sözleşmeleri ve çalışma örnekleri [Faz 2 rezervasyon dokümanında](docs/phase-2-booking-core.md) açıklanmıştır.
 
+## Phase 3 Marketplace and Location Discovery
+
+Faz 3, ortak `dbo.Businesses` kataloğunu konum tabanlı müşteri keşfi ile rezervasyon çekirdeği arasında güvenli bir geçiş katmanına dönüştürür.
+
+- İşletme konumları SQL Server `geography` ve SRID 4326 ile saklanır. Spatial index, yarıçap sorgularını destekler; Faz 2 koordinat ve puan verileri migration sırasında korunur.
+- `GET /api/Discovery/businesses`; metin, kategori, şehir, ilçe, yarıçap ve “şu an açık” filtrelerini; mesafe, puan ve ad sıralamasını; kararlı sayfalamayı destekler.
+- `GET /api/Discovery/businesses/{businessId}` işletme vitrini, haftalık çalışma saatleri, aktif çalışanlar ve yalnızca onaylı hizmetleri döndürür.
+- İşletme yöneticisi `PUT /api/business/opening-hours` ile yedi günlük programı atomik olarak günceller. Normal, kapalı, 24 saat açık ve gece yarısını aşan çalışma aralıkları desteklenir.
+- Public rezervasyon, uygunluk ve yorum sözleşmeleri iç tenant kimliğini açığa çıkarmaz. İstemci `BusinessId` gönderir; API güvenilir `TenantId` değerini katalogdan çözüp tüm operasyon sorgularına açık tenant koşulları ekler.
+- Tamamlanmış randevudan sonra yazılan yorum ile işletmenin `AverageRating` ve `ReviewCount` özeti aynı transaction içinde güncellenir.
+- Anonim keşif, uygunluk ve yorum okuma uçları IP bazlı discovery rate limit'ine tabidir.
+
+Arama parametreleri, çalışma saati semantiği, tenant sınırı ve test yaklaşımı [Faz 3 marketplace dokümanında](docs/phase-3-marketplace.md) açıklanmıştır.
+
 ### Database setup
 
 Yerel sırları yapılandırdıktan sonra temiz geliştirme veritabanını oluşturun:
@@ -78,7 +92,7 @@ dotnet ef database update \
   --startup-project Ayarla.WebAPI
 ```
 
-Migration geçmişi veri korunması gerekmeyen geliştirme ortamı için yeni bir başlangıç olarak oluşturulmuştur. Bu migration'lar mevcut verisi korunması gereken bir ortama doğrudan uygulanmamalıdır.
+Migration geçmişi Faz 2'de veri korunması gerekmeyen geliştirme ortamı için yeni bir başlangıç olarak oluşturulmuştur. Bu başlangıç, sıfırlama öncesi bir ortama doğrudan uygulanmamalıdır. Faz 3 spatial migration'ı ise Faz 2 `Latitude`, `Longitude` ve `AvarageRating` verilerini yeni modele taşır ve gerçek SQL Server yükseltme testiyle doğrulanır.
 
 ### Verification
 
@@ -88,13 +102,13 @@ dotnet build Ayarla.slnx --configuration Release --no-restore --warnaserror
 dotnet test Ayarla.slnx --configuration Release --no-build --no-restore
 ```
 
-Gerçek SQL Server tenant izolasyonu ve kilitleme testi, bağlantı sağlandığında normal test paketine dahil edilir:
+Gerçek SQL Server tenant izolasyonu, kilitleme, spatial sorgu ve migration yükseltme testleri bağlantı sağlandığında normal test paketine dahil edilir:
 
 ```bash
 AYARLA_TEST_SQLSERVER="Server=localhost,1433;Database=master;User Id=sa;Password=<password>;TrustServerCertificate=True" \
 dotnet test tests/Ayarla.Infrastructure.Tests/Ayarla.Infrastructure.Tests.csproj \
   --configuration Release \
-  --filter FullyQualifiedName~SqlServerBookingIntegrationTests
+  --filter SqlServer
 ```
 
-Test her çalıştırmada benzersiz, geçici bir veritabanı oluşturur ve tamamlandığında siler. Değişken tanımlı değilse bu test atlanır.
+Testler her çalıştırmada benzersiz, geçici veritabanları oluşturur ve tamamlandığında siler. Değişken tanımlı değilse SQL Server testleri atlanır.

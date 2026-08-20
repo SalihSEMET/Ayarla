@@ -79,6 +79,16 @@ queries bypass filters only with explicit tenant predicates. Row-Level Security
 remains a separate defense-in-depth milestone and is not implied by the current
 EF Core boundary.
 
+Phase 3 evaluated the Row-Level Security boundary against public marketplace
+flows. Those flows resolve `BusinessId` to an internal tenant and can share pooled
+SQL connections with authenticated tenant operations. RLS is therefore deferred
+until a connection interceptor can set and reliably clear SQL Server
+`SESSION_CONTEXT`, privileged cross-tenant paths have an explicit bypass model,
+and dedicated integration tests prove that connection pooling cannot retain a
+previous request's tenant. Until then, the enforced controls are fail-closed EF
+filters for ordinary operational reads, explicit tenant predicates for public
+flows, tenant-aware composite foreign keys, and real SQL Server isolation tests.
+
 ## Consequences
 
 ### Positive

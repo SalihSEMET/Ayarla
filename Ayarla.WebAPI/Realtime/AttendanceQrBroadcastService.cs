@@ -26,11 +26,16 @@ public sealed class AttendanceQrBroadcastService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(
-            TimeSpan.FromSeconds(_tokenProvider.RefreshIntervalSeconds),
-            _timeProvider);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        while (!stoppingToken.IsCancellationRequested)
         {
+            var nowUnix = _timeProvider.GetUtcNow().ToUnixTimeSeconds();
+            var interval = _tokenProvider.RefreshIntervalSeconds;
+            var nextBoundaryUnix = (nowUnix / interval + 1) * interval;
+            await Task.Delay(
+                TimeSpan.FromSeconds(nextBoundaryUnix - nowUnix),
+                _timeProvider,
+                stoppingToken);
+
             foreach (var subscription in _registry.GetActiveSubscriptions())
             {
                 var token = _tokenProvider.Issue(subscription.BusinessId);

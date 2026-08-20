@@ -48,7 +48,7 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
                 await scheduleService.ReconcileAsync();
             }
 
-            Assert.Equal(2, jobScheduler.Scheduled.Count);
+            Assert.Equal(3, jobScheduler.Scheduled.Count);
             await using (var verification = CreateContext(connectionString, null))
             {
                 Assert.All(
@@ -82,11 +82,12 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
 
             await using (var directContext = CreateContext(connectionString, null))
             {
-                await new AppointmentReminderDispatcher(
-                        directContext,
-                        gateway,
-                        new FixedTimeProvider(Now))
-                    .DispatchAsync(scenario.DirectReminderId);
+                var dispatcher = new AppointmentReminderDispatcher(
+                    directContext,
+                    gateway,
+                    new FixedTimeProvider(Now));
+                await dispatcher.DispatchAsync(scenario.DirectReminderId);
+                await dispatcher.DispatchAsync(scenario.SuppressedReminderId);
             }
 
             Assert.Equal(2, gateway.Notifications.Count);
@@ -97,11 +98,16 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
                 .AsNoTracking()
                 .OrderBy(reminder => reminder.Type)
                 .ToListAsync();
-            Assert.All(reminders, reminder => Assert.Equal(ReminderDeliveryStatus.Delivered, reminder.Status));
+            Assert.Equal(
+                2,
+                reminders.Count(reminder => reminder.Status == ReminderDeliveryStatus.Delivered));
+            Assert.Equal(
+                ReminderDeliveryStatus.Suppressed,
+                reminders.Single(item => item.Id == scenario.SuppressedReminderId).Status);
             Assert.Equal(2, reminders.Single(item => item.Id == scenario.RetryReminderId).AttemptCount);
 
             var queryService = new AppointmentReminderQueryService(finalContext);
-            Assert.Equal(2, (await queryService.GetForCustomerAsync(scenario.CustomerId)).Count);
+            Assert.Equal(3, (await queryService.GetForCustomerAsync(scenario.CustomerId)).Count);
             Assert.Empty(await finalContext.AppointmentReminders.AsNoTracking().ToListAsync());
         }
         finally
@@ -154,6 +160,25 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
             AppointmentReminderType.TwoHoursBefore,
             Now.UtcDateTime,
             startAtUtc);
+        var canceledStartAtUtc = startAtUtc.AddDays(1);
+        var canceledAppointment = Appointment.Create(
+            tenant.Id,
+            customer.Id,
+            employee.Id,
+            service.Id,
+            canceledStartAtUtc,
+            canceledStartAtUtc.AddMinutes(30),
+            canceledStartAtUtc.AddMinutes(40),
+            500m,
+            null);
+        canceledAppointment.TransitionTo(AppointmentStatus.Canceled, Now.UtcDateTime);
+        var suppressedReminder = AppointmentReminder.Create(
+            tenant.Id,
+            canceledAppointment.Id,
+            customer.Id,
+            AppointmentReminderType.OneDayBefore,
+            Now.UtcDateTime,
+            canceledStartAtUtc);
 
         context.AddRange(
             tenant,
@@ -165,9 +190,15 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
             business,
             appointment,
             directReminder,
-            retryReminder);
+            retryReminder,
+            canceledAppointment,
+            suppressedReminder);
         await context.SaveChangesAsync();
-        return new ReminderScenario(customer.Id, directReminder.Id, retryReminder.Id);
+        return new ReminderScenario(
+            customer.Id,
+            directReminder.Id,
+            retryReminder.Id,
+            suppressedReminder.Id);
     }
 
     private static Business CreateBusiness(Guid tenantId, Guid ownerId) => new()
@@ -214,7 +245,8 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
     private sealed record ReminderScenario(
         Guid CustomerId,
         Guid DirectReminderId,
-        Guid RetryReminderId);
+        Guid RetryReminderId,
+        Guid SuppressedReminderId);
 
     private sealed class RecordingJobScheduler : IAppointmentReminderJobScheduler
     {

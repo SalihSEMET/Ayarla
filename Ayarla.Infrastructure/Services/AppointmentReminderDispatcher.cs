@@ -62,14 +62,15 @@ public sealed class AppointmentReminderDispatcher : IAppointmentReminderDispatch
         await _context.SaveChangesAsync(cancellationToken);
         var notification = await (
             from appointment in _context.Appointments.IgnoreQueryFilters().AsNoTracking()
-            join business in _context.Businesses.AsNoTracking()
+            join business in _context.Businesses.IgnoreQueryFilters().AsNoTracking()
                 on appointment.TenantId equals business.TenantId
             where appointment.TenantId == reminder.TenantId &&
-                  appointment.Id == reminder.AppointmentId &&
-                  appointment.IsActive
+                  appointment.Id == reminder.AppointmentId
             select new
             {
                 appointment.Status,
+                AppointmentIsActive = appointment.IsActive,
+                BusinessIsActive = business.IsActive,
                 Notification = new AppointmentReminderNotification(
                     reminder.Id,
                     reminder.Id.ToString("N"),
@@ -81,7 +82,9 @@ public sealed class AppointmentReminderDispatcher : IAppointmentReminderDispatch
                     reminder.Type)
             })
             .SingleAsync(cancellationToken);
-        if (notification.Status is not (AppointmentStatus.Pending or AppointmentStatus.Approved))
+        if (!notification.AppointmentIsActive ||
+            !notification.BusinessIsActive ||
+            notification.Status is not (AppointmentStatus.Pending or AppointmentStatus.Approved))
         {
             reminder.Suppress(_timeProvider.GetUtcNow().UtcDateTime);
             await _context.SaveChangesAsync(cancellationToken);

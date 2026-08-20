@@ -14,7 +14,7 @@ import { customerApi } from '@/services/api/customer-api';
 import { formatDateTime } from '@/utils/formatters';
 
 type ConversationsScreenProps = {
-  audience?: 'customer' | 'team';
+  audience?: 'customer' | 'employee' | 'owner';
 };
 
 export function ConversationsScreen({ audience = 'customer' }: ConversationsScreenProps) {
@@ -71,7 +71,9 @@ export function ConversationsScreen({ audience = 'customer' }: ConversationsScre
                 pathname:
                   audience === 'customer'
                     ? '/customer/messages/[conversationId]'
-                    : '/employee/messages/[conversationId]',
+                    : audience === 'owner'
+                      ? '/owner/messages/[conversationId]'
+                      : '/employee/messages/[conversationId]',
                 params: { conversationId: conversation.conversationId },
               })
             }

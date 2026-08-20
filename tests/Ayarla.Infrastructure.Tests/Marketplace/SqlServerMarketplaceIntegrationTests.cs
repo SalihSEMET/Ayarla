@@ -232,6 +232,15 @@ public sealed class SqlServerMarketplaceIntegrationTests
         await manager.ReplaceOpeningHoursAsync(request);
         Assert.Equal(7, await context.BusinessOpeningHours.CountAsync(item =>
             item.Business.TenantId == tenantId));
+        var profile = await manager.GetProfileAsync();
+        Assert.Equal(tenantId, await context.Businesses
+            .Where(business => business.Id == profile.BusinessId)
+            .Select(business => business.TenantId)
+            .SingleAsync());
+        Assert.Equal(7, profile.OpeningHours.Count);
+        Assert.Equal(
+            Enum.GetValues<DayOfWeek>(),
+            profile.OpeningHours.Select(day => day.DayOfWeek).ToArray());
     }
 
     private static async Task AssertSpatialIndexExistsAsync(string connectionString)

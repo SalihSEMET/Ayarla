@@ -17,6 +17,40 @@ public sealed class BusinessProfileManager : IBusinessProfileManager
         _timeProvider = timeProvider;
     }
 
+    public async Task<BusinessProfileDto> GetProfileAsync()
+    {
+        var tenantId = _context.TenantId
+            ?? throw new UnauthorizedAccessException("A tenant context is required.");
+        var business = await _context.Businesses
+            .AsNoTracking()
+            .Where(item => item.TenantId == tenantId)
+            .Select(item => new BusinessProfileDto
+            {
+                BusinessId = item.Id,
+                BusinessName = item.Name,
+                Category = item.Category,
+                City = item.City,
+                District = item.District,
+                Neighborhood = item.Neighborhood,
+                Street = item.Street,
+                AddressDetail = item.AddressDetail,
+                TimeZoneId = item.TimeZoneId,
+                OpeningHours = item.OpeningHours
+                    .OrderBy(hour => hour.DayOfWeek)
+                    .Select(hour => new BusinessOpeningHourInputDto
+                    {
+                        DayOfWeek = hour.DayOfWeek,
+                        OpensAt = hour.OpensAt,
+                        ClosesAt = hour.ClosesAt,
+                        IsClosed = hour.IsClosed,
+                        IsOpen24Hours = hour.IsOpen24Hours
+                    })
+                    .ToList()
+            })
+            .SingleOrDefaultAsync();
+        return business ?? throw new KeyNotFoundException("Business not found.");
+    }
+
     public async Task ReplaceOpeningHoursAsync(UpdateBusinessOpeningHoursDto request)
     {
         ValidateRequest(request);

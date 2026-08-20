@@ -309,3 +309,54 @@ export type AttendanceShift = {
   checkedOutAtUtc: IsoDateTime | null;
   isOpen: boolean;
 };
+
+export type AttendanceQrCode = {
+  token: string;
+  expiresAtUtc: IsoDateTime;
+  refreshAfterSeconds: number;
+};
+
+export type DashboardStats = {
+  totalRevenue: number;
+  totalAppointments: number;
+  completedAppointments: number;
+  canceledAppointments: number;
+};
+
+export type EmployeePerformance = {
+  employeeName: string;
+  appointmentCount: number;
+  revenueGenerated: number;
+};
+
+export type Employee = EmployeeProfile;
+
+export type EmployeeSchedule = {
+  id: Guid;
+  employeeId: Guid;
+  workDate: string;
+  startsAt: string;
+  endsAt: string;
+  notes: string | null;
+};
+
+export type BusinessOpeningHourInput = {
+  dayOfWeek: number;
+  opensAt: string | null;
+  closesAt: string | null;
+  isClosed: boolean;
+  isOpen24Hours: boolean;
+};
+
+export type BusinessProfile = {
+  businessId: Guid;
+  businessName: string;
+  category: string;
+  city: string;
+  district: string;
+  neighborhood: string;
+  street: string;
+  addressDetail: string;
+  timeZoneId: string;
+  openingHours: BusinessOpeningHourInput[];
+};

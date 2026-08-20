@@ -5,8 +5,10 @@ using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Ayarla.Infrastructure.Services;
-using Ayarla.Infrastructure.Tests.Scheduling;
+using Ayarla.Infrastructure.Tests;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using NetTopologySuite.Geometries;
 using EmployeeServiceEntity = Ayarla.Domain.Entities.Tenant.EmployeeService;
 
@@ -39,6 +41,84 @@ public sealed class SqlServerMarketplaceIntegrationTests
         }
     }
 
+    [SqlServerFact]
+    public async Task Spatial_migration_preserves_legacy_business_coordinates_and_rating()
+    {
+        var serverConnectionString = Environment.GetEnvironmentVariable(ConnectionStringVariable)
+            ?? throw new InvalidOperationException(
+                $"{ConnectionStringVariable} was removed after test discovery.");
+        var databaseConnectionString = CreateIsolatedDatabaseConnectionString(serverConnectionString);
+
+        try
+        {
+            await using var context = CreateContext(databaseConnectionString, null);
+            var migrator = context.GetService<IMigrator>();
+            await migrator.MigrateAsync("20260819215927_AddConcurrencySafeBookingCore");
+
+            var tenantId = Guid.CreateVersion7();
+            var ownerId = Guid.CreateVersion7();
+            var businessId = Guid.CreateVersion7();
+            var createdAt = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var latitude = 40.991234;
+            var longitude = 29.027654;
+            var averageRating = 4.75;
+            var tenantName = "Legacy Tenant";
+            var tenantSlug = $"legacy-{Guid.CreateVersion7():N}";
+            var firstName = "Legacy";
+            var lastName = "Owner";
+            var email = $"legacy-{Guid.CreateVersion7():N}@ayarla.test";
+            var passwordHash = "integration-test";
+            var businessName = "Legacy Business";
+            var category = "Personal Care";
+            var city = "Istanbul";
+            var district = "Kadikoy";
+            var neighborhood = "Caferaga";
+            var street = "Legacy Street";
+            var addressDetail = "1";
+            var timeZoneId = "Europe/Istanbul";
+
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO [dbo].[Tenants]
+                    ([Id], [Name], [Slug], [SubscriptionPlan], [CreatedAt], [UpdatedAt], [IsActive])
+                VALUES
+                    ({tenantId}, {tenantName}, {tenantSlug}, {0}, {createdAt}, {null}, {true});
+
+                INSERT INTO [dbo].[Users]
+                    ([Id], [FirstName], [LastName], [Email], [PasswordHash], [NormalizedEmail],
+                     [CreatedAt], [UpdatedAt], [IsActive])
+                VALUES
+                    ({ownerId}, {firstName}, {lastName}, {email}, {passwordHash}, {email.ToUpperInvariant()},
+                     {createdAt}, {null}, {true});
+
+                INSERT INTO [dbo].[Businesses]
+                    ([Id], [TenantId], [OwnerId], [Name], [Category], [Latitude], [Longitude],
+                     [City], [District], [Neighborhood], [Street], [AddressDetail], [TimeZoneId],
+                     [LogoUrl], [AvarageRating], [SubscriptionPlan], [CreatedAt], [UpdatedAt], [IsActive])
+                VALUES
+                    ({businessId}, {tenantId}, {ownerId}, {businessName}, {category}, {latitude}, {longitude},
+                     {city}, {district}, {neighborhood}, {street}, {addressDetail}, {timeZoneId},
+                     {null}, {averageRating}, {0}, {createdAt}, {null}, {true});
+                """);
+
+            await migrator.MigrateAsync();
+
+            var business = await context.Businesses
+                .AsNoTracking()
+                .SingleAsync(item => item.Id == businessId);
+            Assert.Equal(latitude, business.Location.Y, 6);
+            Assert.Equal(longitude, business.Location.X, 6);
+            Assert.Equal(4326, business.Location.SRID);
+            Assert.Equal(averageRating, business.AverageRating, 6);
+            Assert.Equal(0, business.ReviewCount);
+            await AssertSpatialIndexExistsAsync(databaseConnectionString);
+        }
+        finally
+        {
+            await using var cleanup = CreateContext(databaseConnectionString, null);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
     private static async Task<MarketplaceScenario> InitializeScenarioAsync(string connectionString)
     {
         await using var context = CreateContext(connectionString, null);
@@ -46,6 +126,7 @@ public sealed class SqlServerMarketplaceIntegrationTests
 
         var owner = CreateUser("marketplace-owner@ayarla.test");
         var employeeUser = CreateUser("marketplace-employee@ayarla.test");
+        var otherEmployeeUser = CreateUser("marketplace-other-employee@ayarla.test");
         var openTenant = Tenant.Create("Open Tenant", $"open-{Guid.CreateVersion7():N}");
         var closedTenant = Tenant.Create("Closed Tenant", $"closed-{Guid.CreateVersion7():N}");
         var farTenant = Tenant.Create("Far Tenant", $"far-{Guid.CreateVersion7():N}");
@@ -74,6 +155,7 @@ public sealed class SqlServerMarketplaceIntegrationTests
             averageRating: 5,
             reviewCount: 50);
         var employee = Employee.Create(openTenant.Id, employeeUser.Id, "Senior Barber");
+        var otherEmployee = Employee.Create(closedTenant.Id, otherEmployeeUser.Id, "Stylist");
         var approvedService = EmployeeServiceEntity.CreateApproved(
             openTenant.Id,
             employee.Id,
@@ -87,10 +169,18 @@ public sealed class SqlServerMarketplaceIntegrationTests
             "Beard Trim",
             20,
             5);
+        var otherService = EmployeeServiceEntity.CreateApproved(
+            closedTenant.Id,
+            otherEmployee.Id,
+            "Hair Styling",
+            45,
+            5,
+            900m);
 
         context.AddRange(
             owner,
             employeeUser,
+            otherEmployeeUser,
             openTenant,
             closedTenant,
             farTenant,
@@ -98,8 +188,10 @@ public sealed class SqlServerMarketplaceIntegrationTests
             closedBusiness,
             farBusiness,
             employee,
+            otherEmployee,
             approvedService,
-            pendingService);
+            pendingService,
+            otherService);
         await context.SaveChangesAsync();
 
         return new MarketplaceScenario(

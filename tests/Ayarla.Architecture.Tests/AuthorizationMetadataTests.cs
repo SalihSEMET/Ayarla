@@ -78,6 +78,9 @@ public class AuthorizationMetadataTests
     public void Public_marketplace_entry_points_are_rate_limited()
     {
         AssertRateLimited(typeof(DiscoveryController));
+        AssertRateLimited(
+            typeof(AppointmentController).GetMethod(nameof(AppointmentController.GetAvailableSlots))!);
+        AssertRateLimited(typeof(ReviewController).GetMethod(nameof(ReviewController.GetReviews))!);
     }
 
     [Fact]
@@ -94,6 +97,8 @@ public class AuthorizationMetadataTests
         Assert.Null(typeof(Ayarla.Application.DTOs.Appointment.CreateAppointmentDto)
             .GetProperty("TenantId"));
         Assert.Null(typeof(Ayarla.Application.DTOs.Review.CreateReviewDto)
+            .GetProperty("TenantId"));
+        Assert.Null(typeof(Ayarla.Application.DTOs.Discovery.PublicBusinessDto)
             .GetProperty("TenantId"));
     }
 

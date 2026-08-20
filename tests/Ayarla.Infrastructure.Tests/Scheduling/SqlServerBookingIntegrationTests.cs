@@ -6,6 +6,7 @@ using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Ayarla.Infrastructure.Services;
+using Ayarla.Infrastructure.Tests;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Geometries;
@@ -31,6 +32,7 @@ public sealed class SqlServerBookingIntegrationTests
             var scenario = await InitializeScenarioAsync(databaseConnectionString);
 
             await AssertTenantIsolationAsync(databaseConnectionString, scenario);
+            await AssertBusinessBoundaryAsync(databaseConnectionString, scenario);
             await AssertConcurrentBookingAsync(databaseConnectionString, scenario);
         }
         finally
@@ -116,10 +118,35 @@ public sealed class SqlServerBookingIntegrationTests
             firstTenant.Id,
             secondTenant.Id,
             firstBusiness.Id,
+            secondBusiness.Id,
             firstEmployee.Id,
             service.Id,
             firstCustomer.Id,
             secondCustomer.Id);
+    }
+
+    private static async Task AssertBusinessBoundaryAsync(
+        string connectionString,
+        BookingScenario scenario)
+    {
+        await using var context = CreateContext(connectionString, null);
+        var manager = new AppointmentManager(context, new FixedTimeProvider(Now));
+        var mismatchedRequest = new CreateAppointmentDto
+        {
+            BusinessId = scenario.SecondBusinessId,
+            EmployeeId = scenario.EmployeeId,
+            EmployeeServiceId = scenario.ServiceId,
+            StartAt = new DateTimeOffset(2030, 1, 2, 7, 0, 0, TimeSpan.Zero)
+        };
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            manager.CreateAppointmentAsync(scenario.FirstCustomerId, mismatchedRequest));
+
+        await using var verification = CreateContext(connectionString, null);
+        Assert.Empty(await verification.Appointments
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .ToListAsync());
     }
 
     private static async Task AssertTenantIsolationAsync(
@@ -244,6 +271,7 @@ public sealed class SqlServerBookingIntegrationTests
         Guid FirstTenantId,
         Guid SecondTenantId,
         Guid FirstBusinessId,
+        Guid SecondBusinessId,
         Guid EmployeeId,
         Guid ServiceId,
         Guid FirstCustomerId,
@@ -271,17 +299,5 @@ public sealed class SqlServerBookingIntegrationTests
         }
 
         public override DateTimeOffset GetUtcNow() => _utcNow;
-    }
-}
-
-public sealed class SqlServerFactAttribute : FactAttribute
-{
-    public SqlServerFactAttribute()
-    {
-        if (string.IsNullOrWhiteSpace(
-                Environment.GetEnvironmentVariable("AYARLA_TEST_SQLSERVER")))
-        {
-            Skip = "Set AYARLA_TEST_SQLSERVER to run the SQL Server integration test.";
-        }
     }
 }

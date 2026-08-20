@@ -4,6 +4,7 @@ using Ayarla.Application.Interfaces.Services;
 using Ayarla.WebAPI.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 
 namespace Ayarla.WebAPI.Controllers;
@@ -18,6 +19,7 @@ public class AppointmentController : ControllerBase
         _appointmentManager = appointmentManager;
     }
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Discovery)]
     [HttpGet("available-slots")]
     public async Task<IActionResult> GetAvailableSlots(
         [FromQuery] Guid businessId,

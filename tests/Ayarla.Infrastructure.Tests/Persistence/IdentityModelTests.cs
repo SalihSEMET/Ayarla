@@ -60,7 +60,7 @@ public class IdentityModelTests
             .Where(entity => typeof(ITenantOwned).IsAssignableFrom(entity.ClrType))
             .ToList();
 
-        Assert.Equal(9, operationalEntities.Count);
+        Assert.Equal(10, operationalEntities.Count);
         Assert.All(operationalEntities, entity =>
         {
             Assert.Equal("ops", entity.GetSchema());
@@ -225,6 +225,30 @@ public class IdentityModelTests
             foreignKey.PrincipalEntityType.ClrType == typeof(Conversation) &&
             foreignKey.Properties.Select(property => property.Name)
                 .SequenceEqual(["TenantId", "ConversationId"]));
+    }
+
+    [Fact]
+    public void Reminder_model_is_concurrency_safe_tenant_owned_and_idempotent()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var reminder = designTimeModel.FindEntityType(typeof(AppointmentReminder));
+
+        Assert.NotNull(reminder);
+        Assert.Contains(reminder.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AppointmentReminders_Status");
+        Assert.Contains(reminder.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AppointmentReminders_DeliveryState");
+        Assert.True(reminder.FindProperty(nameof(AppointmentReminder.RowVersion))?.IsConcurrencyToken);
+
+        var appointmentIndex = Assert.Single(reminder.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "AppointmentId", "Type"]));
+        Assert.True(appointmentIndex.IsUnique);
+        Assert.Contains(reminder.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(Appointment) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "AppointmentId"]));
     }
 
     private static AppDbContext CreateContext(Guid? tenantId = null)

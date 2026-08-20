@@ -71,6 +71,13 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
+    public void Appointment_reminder_history_and_realtime_hub_require_customer_policy()
+    {
+        AssertPolicy(typeof(NotificationController), AuthorizationPolicies.Customer);
+        AssertPolicy(typeof(NotificationHub), AuthorizationPolicies.Customer);
+    }
+
+    [Fact]
     public void Customer_write_endpoints_require_customer_policy()
     {
         var bookAppointment = typeof(AppointmentController)

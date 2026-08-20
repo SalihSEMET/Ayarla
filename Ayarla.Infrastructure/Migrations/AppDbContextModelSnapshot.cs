@@ -424,6 +424,80 @@ namespace Ayarla.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.AppointmentReminder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("BackgroundJobId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeliveredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("DueAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastAttemptAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("RecipientUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientUserId", "DeliveredAtUtc");
+
+                    b.HasIndex("Status", "BackgroundJobId", "DueAtUtc");
+
+                    b.HasIndex("TenantId", "AppointmentId", "Type")
+                        .IsUnique();
+
+                    b.ToTable("AppointmentReminders", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_AppointmentReminders_DeliveryState", "([Status] = 3 AND [DeliveredAtUtc] IS NOT NULL) OR ([Status] <> 3 AND [DeliveredAtUtc] IS NULL)");
+
+                            t.HasCheckConstraint("CK_AppointmentReminders_Status", "[Status] IN (1, 2, 3, 4, 5) AND [AttemptCount] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.AttendanceScan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -896,6 +970,34 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.AppointmentReminder", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "RecipientUser")
+                        .WithMany("AppointmentReminders")
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany("AppointmentReminders")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Tenant.Appointment", "Appointment")
+                        .WithMany("Reminders")
+                        .HasForeignKey("TenantId", "AppointmentId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Appointment");
+
+                    b.Navigation("RecipientUser");
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.AttendanceScan", b =>
                 {
                     b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
@@ -1090,6 +1192,8 @@ namespace Ayarla.Infrastructure.Migrations
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.AppUser", b =>
                 {
+                    b.Navigation("AppointmentReminders");
+
                     b.Navigation("CustomerAppointments");
 
                     b.Navigation("CustomerConversations");
@@ -1114,6 +1218,8 @@ namespace Ayarla.Infrastructure.Migrations
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.Tenant", b =>
                 {
+                    b.Navigation("AppointmentReminders");
+
                     b.Navigation("Appointments");
 
                     b.Navigation("AttendanceScans");
@@ -1139,6 +1245,8 @@ namespace Ayarla.Infrastructure.Migrations
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Appointment", b =>
                 {
+                    b.Navigation("Reminders");
+
                     b.Navigation("Reviews");
                 });
 

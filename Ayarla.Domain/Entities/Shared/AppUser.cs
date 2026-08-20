@@ -18,4 +18,5 @@ public class AppUser : BaseEntity
     public ICollection<Employee> EmployeeProfiles { get; set; } = new List<Employee>();
     public ICollection<Conversation> CustomerConversations { get; set; } = new List<Conversation>();
     public ICollection<ChatMessage> SentChatMessages { get; set; } = new List<ChatMessage>();
+    public ICollection<AppointmentReminder> AppointmentReminders { get; set; } = new List<AppointmentReminder>();
 }

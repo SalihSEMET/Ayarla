@@ -1,6 +1,7 @@
 using Ayarla.Application.DTOs.Appointment;
 using Ayarla.Application.DTOs.Review;
 using Ayarla.Application.Interfaces;
+using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Domain.Enums;
@@ -130,7 +131,10 @@ public sealed class SqlServerBookingIntegrationTests
         BookingScenario scenario)
     {
         await using var context = CreateContext(connectionString, null);
-        var manager = new AppointmentManager(context, new FixedTimeProvider(Now));
+        var manager = new AppointmentManager(
+            context,
+            new FixedTimeProvider(Now),
+            new RecordingReminderScheduleService());
         var mismatchedRequest = new CreateAppointmentDto
         {
             BusinessId = scenario.SecondBusinessId,
@@ -173,8 +177,14 @@ public sealed class SqlServerBookingIntegrationTests
     {
         await using var firstContext = CreateContext(connectionString, null);
         await using var secondContext = CreateContext(connectionString, null);
-        var firstManager = new AppointmentManager(firstContext, new FixedTimeProvider(Now));
-        var secondManager = new AppointmentManager(secondContext, new FixedTimeProvider(Now));
+        var firstManager = new AppointmentManager(
+            firstContext,
+            new FixedTimeProvider(Now),
+            new RecordingReminderScheduleService());
+        var secondManager = new AppointmentManager(
+            secondContext,
+            new FixedTimeProvider(Now),
+            new RecordingReminderScheduleService());
         var request = new CreateAppointmentDto
         {
             BusinessId = scenario.FirstBusinessId,
@@ -202,6 +212,17 @@ public sealed class SqlServerBookingIntegrationTests
         Assert.Equal(DateTimeKind.Utc, appointment.StartAtUtc.Kind);
         Assert.Equal(DateTimeKind.Utc, appointment.EndAtUtc.Kind);
         Assert.Equal(DateTimeKind.Utc, appointment.ReservedUntilUtc.Kind);
+        var reminders = await verification.AppointmentReminders
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(reminder => reminder.AppointmentId == appointment.Id)
+            .OrderBy(reminder => reminder.DueAtUtc)
+            .ToListAsync();
+        Assert.Equal(2, reminders.Count);
+        Assert.Equal(
+            [AppointmentReminderType.OneDayBefore, AppointmentReminderType.TwoHoursBefore],
+            reminders.Select(reminder => reminder.Type).ToArray());
+        Assert.All(reminders, reminder => Assert.Equal(appointment.CustomerId, reminder.RecipientUserId));
 
         appointment.TransitionTo(AppointmentStatus.Approved, Now.UtcDateTime);
         appointment.TransitionTo(AppointmentStatus.Completed, Now.AddMinutes(1).UtcDateTime);
@@ -299,5 +320,21 @@ public sealed class SqlServerBookingIntegrationTests
         }
 
         public override DateTimeOffset GetUtcNow() => _utcNow;
+    }
+
+    private sealed class RecordingReminderScheduleService : IAppointmentReminderScheduleService
+    {
+        public List<Guid> ReminderIds { get; } = [];
+
+        public Task TryScheduleAsync(
+            IReadOnlyCollection<Guid> reminderIds,
+            CancellationToken cancellationToken = default)
+        {
+            ReminderIds.AddRange(reminderIds);
+            return Task.CompletedTask;
+        }
+
+        public Task ReconcileAsync(CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 }

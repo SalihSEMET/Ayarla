@@ -24,6 +24,10 @@ using Ayarla.Infrastructure.Attendance;
 using Ayarla.WebAPI.Hubs;
 using Ayarla.WebAPI.Realtime;
 using Microsoft.AspNetCore.SignalR;
+using Ayarla.Application.Interfaces.Notifications;
+using Ayarla.WebAPI.BackgroundJobs;
+using Hangfire;
+using Hangfire.SqlServer;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -82,6 +86,30 @@ builder.Services.AddScoped<IAnalyticsManager, AnalyticsManager>();
 builder.Services.AddScoped<IReviewManager, ReviewManager>();
 builder.Services.AddScoped<IAttendanceManager, AttendanceManager>();
 builder.Services.AddScoped<IChatManager, ChatManager>();
+builder.Services.AddScoped<IAppointmentReminderScheduleService, AppointmentReminderScheduleService>();
+builder.Services.AddScoped<IAppointmentReminderDispatcher, AppointmentReminderDispatcher>();
+builder.Services.AddScoped<IAppointmentReminderQueryService, AppointmentReminderQueryService>();
+builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
+builder.Services.AddSingleton<IReminderNotificationGateway, SignalRReminderNotificationGateway>();
+
+builder.Services.AddHangfire(configuration => configuration
+    .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+    .UseSimpleAssemblyNameTypeSerializer()
+    .UseRecommendedSerializerSettings()
+    .UseSqlServerStorage(connectionString, new SqlServerStorageOptions
+    {
+        SchemaName = "jobs",
+        CommandBatchMaxTimeout = TimeSpan.FromMinutes(5),
+        SlidingInvisibilityTimeout = TimeSpan.FromMinutes(5),
+        QueuePollInterval = TimeSpan.Zero,
+        UseRecommendedIsolationLevel = true,
+        DisableGlobalLocks = true,
+        TryAutoDetectSchemaDependentOptions = false
+    }));
+builder.Services.AddHangfireServer(options =>
+{
+    options.WorkerCount = Math.Clamp(Environment.ProcessorCount, 1, 4);
+});
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
@@ -229,5 +257,25 @@ app.MapHub<AttendanceQrHub>(
 app.MapHub<ChatHub>(
     "/hubs/chat",
     options => options.CloseOnAuthenticationExpiration = true);
+app.MapHub<NotificationHub>(
+    "/hubs/notifications",
+    options => options.CloseOnAuthenticationExpiration = true);
+app.MapHangfireDashboard(
+        "/ops/jobs",
+        new DashboardOptions
+        {
+            Authorization = [new PlatformAdminDashboardAuthorizationFilter()]
+        })
+    .RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
+
+using (var scope = app.Services.CreateScope())
+{
+    var recurringJobs = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
+    recurringJobs.AddOrUpdate<IAppointmentReminderScheduleService>(
+        "appointment-reminder-reconciliation",
+        service => service.ReconcileAsync(CancellationToken.None),
+        "*/5 * * * *",
+        new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+}
 
 app.Run();

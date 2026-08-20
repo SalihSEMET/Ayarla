@@ -47,7 +47,9 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Ayarla, mesai QR kodunu okutabilmek için kameraya erişir."
+          "cameraPermission": "Ayarla, mesai QR kodunu okutabilmek için kameraya erişir.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       [

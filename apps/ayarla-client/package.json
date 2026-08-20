@@ -12,6 +12,7 @@
     "expo-camera": "~57.0.4",
     "expo-constants": "~57.0.13",
     "expo-crypto": "~57.0.1",
+    "expo-dev-client": "~57.0.14",
     "expo-device": "~57.0.1",
     "expo-font": "~57.0.1",
     "expo-glass-effect": "~57.0.1",
@@ -53,14 +54,17 @@
   },
   "scripts": {
     "start": "expo start",
+    "start:dev-client": "expo start --dev-client",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
     "export:web": "expo export --platform web",
+    "export:native": "expo export --platform all",
     "lint": "expo lint --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "verify": "expo install --check && tsc --noEmit && expo lint --max-warnings 0 && jest --runInBand"
   },
   "jest": {
     "preset": "jest-expo",

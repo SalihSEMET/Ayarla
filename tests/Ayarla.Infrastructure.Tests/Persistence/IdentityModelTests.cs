@@ -60,7 +60,7 @@ public class IdentityModelTests
             .Where(entity => typeof(ITenantOwned).IsAssignableFrom(entity.ClrType))
             .ToList();
 
-        Assert.Equal(7, operationalEntities.Count);
+        Assert.Equal(9, operationalEntities.Count);
         Assert.All(operationalEntities, entity =>
         {
             Assert.Equal("ops", entity.GetSchema());
@@ -197,6 +197,34 @@ public class IdentityModelTests
             index.Properties.Select(property => property.Name)
                 .SequenceEqual(["TenantId", "EmployeeId", "TokenId"]));
         Assert.True(tokenIndex.IsUnique);
+    }
+
+    [Fact]
+    public void Chat_model_enforces_tenant_conversations_and_idempotent_messages()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var conversation = designTimeModel.FindEntityType(typeof(Conversation));
+        var message = designTimeModel.FindEntityType(typeof(ChatMessage));
+
+        Assert.NotNull(conversation);
+        Assert.NotNull(message);
+        Assert.Contains(message.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_ChatMessages_Body");
+
+        var customerIndex = Assert.Single(conversation.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "CustomerId"]));
+        Assert.True(customerIndex.IsUnique);
+
+        var idempotencyIndex = Assert.Single(message.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "ConversationId", "ClientMessageId"]));
+        Assert.True(idempotencyIndex.IsUnique);
+        Assert.Contains(message.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(Conversation) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "ConversationId"]));
     }
 
     private static AppDbContext CreateContext(Guid? tenantId = null)

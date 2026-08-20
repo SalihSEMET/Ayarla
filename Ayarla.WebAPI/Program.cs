@@ -23,6 +23,7 @@ using System.Threading.RateLimiting;
 using Ayarla.Infrastructure.Attendance;
 using Ayarla.WebAPI.Hubs;
 using Ayarla.WebAPI.Realtime;
+using Microsoft.AspNetCore.SignalR;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -60,6 +61,7 @@ builder.Services.AddSingleton(attendanceQrOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IAttendanceQrTokenProvider, HmacAttendanceQrTokenProvider>();
 builder.Services.AddSingleton<AttendanceQrSubscriptionRegistry>();
+builder.Services.AddSingleton<IUserIdProvider, SubjectUserIdProvider>();
 builder.Services.AddHostedService<AttendanceQrBroadcastService>();
 builder.Services.AddScoped<ITenantService, CurrentTenantService>();
 builder.Services.AddScoped<IJwtProvider, JwtProvider>();
@@ -79,6 +81,7 @@ builder.Services.AddScoped<IDashboardManager, DashboardManager>();
 builder.Services.AddScoped<IAnalyticsManager, AnalyticsManager>();
 builder.Services.AddScoped<IReviewManager, ReviewManager>();
 builder.Services.AddScoped<IAttendanceManager, AttendanceManager>();
+builder.Services.AddScoped<IChatManager, ChatManager>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
@@ -222,6 +225,9 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHub<AttendanceQrHub>(
     "/hubs/attendance-qr",
+    options => options.CloseOnAuthenticationExpiration = true);
+app.MapHub<ChatHub>(
+    "/hubs/chat",
     options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

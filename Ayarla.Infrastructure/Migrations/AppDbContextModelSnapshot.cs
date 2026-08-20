@@ -513,6 +513,94 @@ namespace Ayarla.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.ChatMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("ClientMessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("SenderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("SentAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderId");
+
+                    b.HasIndex("TenantId", "ConversationId", "ClientMessageId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "ConversationId", "SentAtUtc");
+
+                    b.ToTable("ChatMessages", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_ChatMessages_Body", "LEN([Body]) BETWEEN 1 AND 2000");
+                        });
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Conversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastMessageAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("TenantId", "CustomerId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "LastMessageAtUtc");
+
+                    b.ToTable("Conversations", "ops");
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Employee", b =>
                 {
                     b.Property<Guid>("Id")
@@ -857,6 +945,53 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.ChatMessage", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "Sender")
+                        .WithMany("SentChatMessages")
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany("ChatMessages")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Tenant.Conversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("TenantId", "ConversationId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
+
+                    b.Navigation("Sender");
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Conversation", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "Customer")
+                        .WithMany("CustomerConversations")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany("Conversations")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Employee", b =>
                 {
                     b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
@@ -957,6 +1092,8 @@ namespace Ayarla.Infrastructure.Migrations
                 {
                     b.Navigation("CustomerAppointments");
 
+                    b.Navigation("CustomerConversations");
+
                     b.Navigation("CustomerReviews");
 
                     b.Navigation("EmployeeProfiles");
@@ -964,6 +1101,8 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("OwnedBusinesses");
 
                     b.Navigation("RoleAssignments");
+
+                    b.Navigation("SentChatMessages");
 
                     b.Navigation("Sessions");
                 });
@@ -982,6 +1121,10 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("AttendanceShifts");
 
                     b.Navigation("Businesses");
+
+                    b.Navigation("ChatMessages");
+
+                    b.Navigation("Conversations");
 
                     b.Navigation("EmployeeSchedules");
 
@@ -1002,6 +1145,11 @@ namespace Ayarla.Infrastructure.Migrations
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.AttendanceShift", b =>
                 {
                     b.Navigation("Scans");
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Conversation", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Employee", b =>

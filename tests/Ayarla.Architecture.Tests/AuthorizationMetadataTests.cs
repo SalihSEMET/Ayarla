@@ -1,6 +1,7 @@
 using Ayarla.Application.DTOs.Dashboard;
 using Ayarla.WebAPI.Authorization;
 using Ayarla.WebAPI.Controllers;
+using Ayarla.WebAPI.Hubs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -51,6 +52,22 @@ public class AuthorizationMetadataTests
         AssertPolicy(
             typeof(AttendanceController).GetMethod(nameof(AttendanceController.GetMyShifts))!,
             AuthorizationPolicies.Employee);
+    }
+
+    [Fact]
+    public void Chat_requires_authentication_and_customer_policy_to_start_conversations()
+    {
+        Assert.NotEmpty(typeof(ChatController)
+            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true));
+        Assert.NotEmpty(typeof(ChatHub)
+            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true));
+        AssertPolicy(
+            typeof(ChatController).GetMethod(nameof(ChatController.StartConversation))!,
+            AuthorizationPolicies.Customer);
+        Assert.Null(typeof(Ayarla.Application.DTOs.Chat.CreateConversationDto)
+            .GetProperty("TenantId"));
+        Assert.Null(typeof(Ayarla.Application.DTOs.Chat.SendChatMessageDto)
+            .GetProperty("TenantId"));
     }
 
     [Fact]

@@ -30,6 +30,8 @@ public class AppDbContext : DbContext
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<AttendanceShift> AttendanceShifts => Set<AttendanceShift>();
     public DbSet<AttendanceScan> AttendanceScans => Set<AttendanceScan>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -197,11 +199,19 @@ public class AppDbContext : DbContext
             table => table.HasCheckConstraint(
                 "CK_AttendanceScans_Action",
                 "[Action] IN (1, 2)"));
+        modelBuilder.Entity<Conversation>().ToTable("Conversations", "ops");
+        modelBuilder.Entity<ChatMessage>().ToTable(
+            "ChatMessages",
+            "ops",
+            table => table.HasCheckConstraint(
+                "CK_ChatMessages_Body",
+                "LEN([Body]) BETWEEN 1 AND 2000"));
 
         modelBuilder.Entity<Employee>().HasAlternateKey(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<EmployeeService>().HasAlternateKey(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Appointment>().HasAlternateKey(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<AttendanceShift>().HasAlternateKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Conversation>().HasAlternateKey(x => new { x.TenantId, x.Id });
 
         modelBuilder.Entity<Employee>()
             .HasOne(x => x.Tenant)
@@ -230,6 +240,14 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AttendanceScan>()
             .HasOne(x => x.Tenant)
             .WithMany(x => x.AttendanceScans)
+            .HasForeignKey(x => x.TenantId);
+        modelBuilder.Entity<Conversation>()
+            .HasOne(x => x.Tenant)
+            .WithMany(x => x.Conversations)
+            .HasForeignKey(x => x.TenantId);
+        modelBuilder.Entity<ChatMessage>()
+            .HasOne(x => x.Tenant)
+            .WithMany(x => x.ChatMessages)
             .HasForeignKey(x => x.TenantId);
 
         modelBuilder.Entity<EmployeeService>()
@@ -289,6 +307,19 @@ public class AppDbContext : DbContext
             .WithMany(x => x.AttendanceScans)
             .HasForeignKey(x => new { x.TenantId, x.EmployeeId })
             .HasPrincipalKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Conversation>()
+            .HasOne(x => x.Customer)
+            .WithMany(x => x.CustomerConversations)
+            .HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<ChatMessage>()
+            .HasOne(x => x.Conversation)
+            .WithMany(x => x.Messages)
+            .HasForeignKey(x => new { x.TenantId, x.ConversationId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<ChatMessage>()
+            .HasOne(x => x.Sender)
+            .WithMany(x => x.SentChatMessages)
+            .HasForeignKey(x => x.SenderId);
 
         modelBuilder.Entity<Employee>().Property(x => x.Title).HasMaxLength(150);
         modelBuilder.Entity<Employee>().HasIndex(x => new { x.TenantId, x.UserId }).IsUnique();
@@ -325,6 +356,23 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AttendanceScan>()
             .HasIndex(x => new { x.TenantId, x.EmployeeId, x.TokenId })
             .IsUnique();
+        modelBuilder.Entity<Conversation>()
+            .Property(x => x.LastMessageAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<Conversation>()
+            .HasIndex(x => new { x.TenantId, x.CustomerId })
+            .IsUnique();
+        modelBuilder.Entity<Conversation>()
+            .HasIndex(x => new { x.TenantId, x.LastMessageAtUtc });
+        modelBuilder.Entity<ChatMessage>().Property(x => x.Body).HasMaxLength(2000);
+        modelBuilder.Entity<ChatMessage>()
+            .Property(x => x.SentAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<ChatMessage>()
+            .HasIndex(x => new { x.TenantId, x.ConversationId, x.SentAtUtc });
+        modelBuilder.Entity<ChatMessage>()
+            .HasIndex(x => new { x.TenantId, x.ConversationId, x.ClientMessageId })
+            .IsUnique();
 
         modelBuilder.Entity<Employee>().HasQueryFilter(
             x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
@@ -339,6 +387,10 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AttendanceShift>().HasQueryFilter(
             x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
         modelBuilder.Entity<AttendanceScan>().HasQueryFilter(
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
+        modelBuilder.Entity<Conversation>().HasQueryFilter(
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
+        modelBuilder.Entity<ChatMessage>().HasQueryFilter(
             x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
     }
 

@@ -1,0 +1,21 @@
+using Ayarla.Application.DTOs.Chat;
+using Ayarla.Application.Models.Chat;
+
+namespace Ayarla.Application.Interfaces.Services;
+
+public interface IChatManager
+{
+    Task<ConversationDto> StartConversationAsync(Guid customerId, Guid businessId);
+    Task<IReadOnlyList<ConversationDto>> GetConversationsAsync(ChatActor actor);
+    Task EnsureConversationAccessAsync(ChatActor actor, Guid conversationId);
+    Task<IReadOnlyList<ChatMessageDto>> GetMessagesAsync(
+        ChatActor actor,
+        Guid conversationId,
+        DateTimeOffset? beforeUtc,
+        int pageSize);
+    Task<ChatMessageDto> SendMessageAsync(
+        ChatActor actor,
+        Guid conversationId,
+        Guid clientMessageId,
+        string body);
+}

@@ -1,0 +1,236 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+
+import { AppButton } from '@/components/ui/app-button';
+import { AppCard } from '@/components/ui/app-card';
+import { AppScreen } from '@/components/ui/app-screen';
+import { AppText } from '@/components/ui/app-text';
+import { AppTopBar } from '@/components/ui/app-top-bar';
+import { ErrorState, LoadingState } from '@/components/ui/async-state';
+import { SectionHeading } from '@/components/ui/section-heading';
+import { spacing } from '@/constants/theme';
+import { ApiError } from '@/services/api/api-client';
+import { customerApi } from '@/services/api/customer-api';
+import { formatCurrency, formatDateTime } from '@/utils/formatters';
+
+const dayNames = [
+  'Pazar',
+  'Pazartesi',
+  'Salı',
+  'Çarşamba',
+  'Perşembe',
+  'Cuma',
+  'Cumartesi',
+];
+
+export function BusinessDetailScreen() {
+  const { businessId } = useLocalSearchParams<{ businessId: string }>();
+  const router = useRouter();
+  const business = useQuery({
+    enabled: Boolean(businessId),
+    queryFn: () => customerApi.getBusiness(businessId),
+    queryKey: ['business', businessId],
+  });
+  const reviews = useQuery({
+    enabled: Boolean(businessId),
+    queryFn: () => customerApi.getReviews(businessId),
+    queryKey: ['business', businessId, 'reviews'],
+  });
+  const conversation = useMutation({
+    mutationFn: () => customerApi.startConversation(businessId),
+    onSuccess: (result) => {
+      router.push({
+        pathname: '/customer/messages/[conversationId]',
+        params: { conversationId: result.conversationId },
+      });
+    },
+  });
+
+  if (business.isPending) {
+    return (
+      <AppScreen>
+        <LoadingState label="İşletme hazırlanıyor…" />
+      </AppScreen>
+    );
+  }
+
+  if (business.isError) {
+    return (
+      <AppScreen>
+        <ErrorState
+          message={business.error instanceof ApiError ? business.error.message : undefined}
+          onRetry={() => void business.refetch()}
+        />
+      </AppScreen>
+    );
+  }
+
+  const detail = business.data;
+  const conversationError =
+    conversation.error instanceof ApiError ? conversation.error.message : null;
+
+  return (
+    <AppScreen>
+      <AppTopBar
+        actions={<AppButton label="Geri" onPress={() => router.back()} variant="ghost" />}
+        eyebrow={detail.category}
+        title={detail.businessName}
+      />
+
+      <View style={styles.hero}>
+        <SectionHeading
+          description={`${detail.neighborhood}, ${detail.district}, ${detail.city}`}
+          title={detail.businessName}
+        />
+        <View style={styles.metaRow}>
+          <AppText variant="bodyStrong">★ {detail.averageRating.toFixed(1)}</AppText>
+          <AppText muted variant="caption">
+            {detail.reviewCount} değerlendirme
+          </AppText>
+          <AppText
+            style={{ color: detail.isOpenNow ? undefined : '#C63D4A' }}
+            variant="caption">
+            {detail.isOpenNow ? 'Şu an açık' : 'Şu an kapalı'}
+          </AppText>
+        </View>
+        <AppText muted>
+          {detail.street} {detail.addressDetail}
+        </AppText>
+        <AppButton
+          label="İşletmeye mesaj gönder"
+          loading={conversation.isPending}
+          onPress={() => conversation.mutate()}
+          variant="secondary"
+        />
+        {conversationError ? (
+          <AppText style={styles.error} variant="caption">
+            {conversationError}
+          </AppText>
+        ) : null}
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeading
+          description="Bir çalışan ve hizmet seçerek uygun saatleri görüntüle."
+          title="Hizmetler"
+        />
+        {detail.employees.map((employee) => (
+          <AppCard key={employee.id} style={styles.employeeCard}>
+            <View style={styles.employeeHeading}>
+              <View style={styles.grow}>
+                <AppText variant="heading">
+                  {employee.firstName} {employee.lastName}
+                </AppText>
+                <AppText muted variant="caption">
+                  {employee.title}
+                </AppText>
+              </View>
+            </View>
+            {employee.services.length === 0 ? (
+              <AppText muted>Bu çalışan için aktif hizmet bulunmuyor.</AppText>
+            ) : null}
+            {employee.services.map((service) => (
+              <View key={service.id} style={styles.serviceRow}>
+                <View style={styles.grow}>
+                  <AppText variant="bodyStrong">{service.serviceName}</AppText>
+                  <AppText muted variant="caption">
+                    {service.durationInMinutes} dk · {formatCurrency(service.price)}
+                  </AppText>
+                </View>
+                <AppButton
+                  label="Saat seç"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/customer/business/[businessId]/book',
+                      params: {
+                        businessId: detail.businessId,
+                        employeeId: employee.id,
+                        serviceId: service.id,
+                      },
+                    })
+                  }
+                  variant="ghost"
+                />
+              </View>
+            ))}
+          </AppCard>
+        ))}
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeading title="Çalışma saatleri" />
+        <AppCard style={styles.hoursCard}>
+          {detail.openingHours.map((hour) => (
+            <View key={hour.dayOfWeek} style={styles.hoursRow}>
+              <AppText variant="bodyStrong">{dayNames[hour.dayOfWeek]}</AppText>
+              <AppText muted>
+                {hour.isClosed
+                  ? 'Kapalı'
+                  : hour.isOpen24Hours
+                    ? '24 saat açık'
+                    : `${hour.opensAt?.slice(0, 5)} – ${hour.closesAt?.slice(0, 5)}`}
+              </AppText>
+            </View>
+          ))}
+        </AppCard>
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeading title="Değerlendirmeler" />
+        {reviews.isPending ? <LoadingState label="Değerlendirmeler yükleniyor…" /> : null}
+        {reviews.isError ? (
+          <ErrorState
+            message={reviews.error instanceof ApiError ? reviews.error.message : undefined}
+            onRetry={() => void reviews.refetch()}
+          />
+        ) : null}
+        {reviews.data?.length === 0 ? (
+          <AppText muted>Henüz değerlendirme yapılmamış.</AppText>
+        ) : null}
+        {reviews.data?.map((review) => (
+          <AppCard key={review.id} style={styles.reviewCard}>
+            <View style={styles.reviewHeader}>
+              <AppText variant="bodyStrong">{review.customerName}</AppText>
+              <AppText variant="bodyStrong">{'★'.repeat(review.rating)}</AppText>
+            </View>
+            {review.comment ? <AppText>{review.comment}</AppText> : null}
+            <AppText muted variant="caption">
+              {formatDateTime(review.createdAt)}
+            </AppText>
+          </AppCard>
+        ))}
+      </View>
+    </AppScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  employeeCard: { gap: spacing.lg },
+  employeeHeading: { flexDirection: 'row', gap: spacing.sm },
+  error: { color: '#C63D4A' },
+  grow: { flex: 1, gap: spacing.xxs },
+  hero: { gap: spacing.md, paddingBottom: spacing.xl, paddingTop: spacing.xxl },
+  hoursCard: { gap: spacing.sm },
+  hoursRow: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    justifyContent: 'space-between',
+  },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  reviewCard: { gap: spacing.sm },
+  reviewHeader: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    justifyContent: 'space-between',
+  },
+  section: { gap: spacing.md, paddingBottom: spacing.xl },
+  serviceRow: {
+    alignItems: 'center',
+    borderTopColor: '#DEE5E1',
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.md,
+    paddingTop: spacing.md,
+  },
+});

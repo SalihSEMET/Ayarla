@@ -29,6 +29,8 @@ using Ayarla.WebAPI.BackgroundJobs;
 using Hangfire;
 using Hangfire.SqlServer;
 
+const string clientCorsPolicy = "ClientApplications";
+
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
@@ -77,6 +79,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IBusinessService, BusinessService>();
 builder.Services.AddScoped<IBusinessProfileManager, BusinessProfileManager>();
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
+builder.Services.AddScoped<IEmployeePortalService, EmployeePortalService>();
 builder.Services.AddScoped<IEmployeeServiceManager, EmployeeServiceManager>();
 builder.Services.AddScoped<IEmployeeScheduleManager, EmployeeScheduleManager>();
 builder.Services.AddScoped<IDiscoveryManager, DiscoveryManager>();
@@ -89,6 +92,7 @@ builder.Services.AddScoped<IChatManager, ChatManager>();
 builder.Services.AddScoped<IAppointmentReminderScheduleService, AppointmentReminderScheduleService>();
 builder.Services.AddScoped<IAppointmentReminderDispatcher, AppointmentReminderDispatcher>();
 builder.Services.AddScoped<IAppointmentReminderQueryService, AppointmentReminderQueryService>();
+builder.Services.AddScoped<IPlatformAdminService, PlatformAdminService>();
 builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
 builder.Services.AddSingleton<IReminderNotificationGateway, SignalRReminderNotificationGateway>();
 
@@ -191,6 +195,31 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
+var allowedClientOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>()?
+    .Where(origin => Uri.TryCreate(origin, UriKind.Absolute, out _))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray() ?? [];
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(clientCorsPolicy, policy =>
+    {
+        policy.AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials();
+
+        if (allowedClientOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedClientOrigins);
+        }
+        else
+        {
+            policy.SetIsOriginAllowed(_ => false);
+        }
+    });
+});
+
 builder.Services.AddControllers();
 builder.Services.AddSignalR(options =>
 {
@@ -246,6 +275,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseCors(clientCorsPolicy);
 app.UseRateLimiter();
 app.UseAuthentication(); 
 app.UseAuthorization(); 

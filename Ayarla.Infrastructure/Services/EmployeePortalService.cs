@@ -1,0 +1,152 @@
+using Ayarla.Application.DTOs.Dashboard;
+using Ayarla.Application.DTOs.Employee;
+using Ayarla.Application.DTOs.EmployeeService;
+using Ayarla.Application.Interfaces.Services;
+using Ayarla.Infrastructure.Persistence.Contexts;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ayarla.Infrastructure.Services;
+
+public sealed class EmployeePortalService : IEmployeePortalService
+{
+    private readonly AppDbContext _context;
+
+    public EmployeePortalService(AppDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<EmployeeDto> GetProfileAsync(Guid userId)
+    {
+        var employee = await GetEmployeeQuery(userId)
+            .Select(item => new EmployeeDto
+            {
+                Id = item.Id,
+                UserId = item.UserId,
+                FirstName = item.User.FirstName,
+                LastName = item.User.LastName,
+                Title = item.Title,
+                Email = item.User.Email,
+                IsActive = item.IsActive,
+                CreatedAt = item.CreatedAt
+            })
+            .SingleOrDefaultAsync();
+        return employee ?? throw new UnauthorizedAccessException(
+            "An active employee profile is required.");
+    }
+
+    public async Task<IReadOnlyList<TenantAppointmentDto>> GetAppointmentsAsync(
+        Guid userId,
+        DateOnly? localDate)
+    {
+        var employeeId = await GetRequiredEmployeeIdAsync(userId);
+        var query = _context.Appointments
+            .AsNoTracking()
+            .Where(appointment => appointment.EmployeeId == employeeId);
+        if (localDate.HasValue)
+        {
+            var (startUtc, endUtc) = await GetUtcDateRangeAsync(localDate.Value);
+            query = query.Where(appointment =>
+                appointment.StartAtUtc < endUtc &&
+                appointment.EndAtUtc > startUtc);
+        }
+
+        return await query
+            .OrderBy(appointment => appointment.StartAtUtc)
+            .Select(appointment => new TenantAppointmentDto
+            {
+                Id = appointment.Id,
+                CustomerName = appointment.Customer.FirstName + " " +
+                    appointment.Customer.LastName,
+                EmployeeName = appointment.Employee.User.FirstName + " " +
+                    appointment.Employee.User.LastName,
+                ServiceName = appointment.EmployeeService.ServiceName,
+                StartAtUtc = appointment.StartAtUtc,
+                EndAtUtc = appointment.EndAtUtc,
+                Status = (int)appointment.Status,
+                TotalPrice = appointment.TotalPrice,
+                CustomerNote = appointment.CustomerNote
+            })
+            .ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<EmployeeServiceDto>> GetServicesAsync(Guid userId)
+    {
+        var employeeId = await GetRequiredEmployeeIdAsync(userId);
+        return await _context.EmployeeServices
+            .AsNoTracking()
+            .Where(service => service.EmployeeId == employeeId)
+            .OrderBy(service => service.ServiceName)
+            .Select(service => new EmployeeServiceDto
+            {
+                Id = service.Id,
+                EmployeeId = service.EmployeeId,
+                ServiceName = service.ServiceName,
+                ProposedDurationInMinutes = service.ProposedDurationInMinutes,
+                ProposedBufferInMinutes = service.ProposedBufferInMinutes,
+                DurationInMinutes = service.DurationInMinutes,
+                BufferInMinutes = service.BufferInMinutes,
+                Price = service.Price,
+                ApprovalStatus = service.ApprovalStatus,
+                RejectionReason = service.RejectionReason,
+                IsActive = service.IsActive
+            })
+            .ToListAsync();
+    }
+
+    private IQueryable<Ayarla.Domain.Entities.Tenant.Employee> GetEmployeeQuery(Guid userId)
+    {
+        if (userId == Guid.Empty)
+        {
+            throw new ArgumentException("User ID is required.", nameof(userId));
+        }
+        EnsureTenantContext();
+        return _context.Employees
+            .AsNoTracking()
+            .Where(employee => employee.UserId == userId);
+    }
+
+    private async Task<Guid> GetRequiredEmployeeIdAsync(Guid userId)
+    {
+        var employeeId = await GetEmployeeQuery(userId)
+            .Select(employee => employee.Id)
+            .SingleOrDefaultAsync();
+        return employeeId == Guid.Empty
+            ? throw new UnauthorizedAccessException("An active employee profile is required.")
+            : employeeId;
+    }
+
+    private async Task<(DateTime StartUtc, DateTime EndUtc)> GetUtcDateRangeAsync(
+        DateOnly localDate)
+    {
+        var tenantId = EnsureTenantContext();
+        var timeZoneId = await _context.Businesses
+            .Where(business => business.TenantId == tenantId)
+            .Select(business => business.TimeZoneId)
+            .SingleAsync();
+        TimeZoneInfo timeZone;
+        try
+        {
+            timeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        }
+        catch (Exception exception) when (
+            exception is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            throw new InvalidOperationException("The business time zone is invalid.", exception);
+        }
+
+        var localStart = DateTime.SpecifyKind(
+            localDate.ToDateTime(TimeOnly.MinValue),
+            DateTimeKind.Unspecified);
+        var localEnd = DateTime.SpecifyKind(
+            localDate.AddDays(1).ToDateTime(TimeOnly.MinValue),
+            DateTimeKind.Unspecified);
+        return (
+            TimeZoneInfo.ConvertTimeToUtc(localStart, timeZone),
+            TimeZoneInfo.ConvertTimeToUtc(localEnd, timeZone));
+    }
+
+    private Guid EnsureTenantContext() =>
+        _context.TenantId ?? throw new UnauthorizedAccessException(
+            "A tenant context is required for employee operations.");
+}

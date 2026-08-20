@@ -1,0 +1,404 @@
+export type Guid = string;
+export type IsoDateTime = string;
+
+export type UserRole = 'SuperAdmin' | 'BusinessOwner' | 'Employee' | 'Customer';
+
+export type TenantAccess = {
+  tenantId: Guid;
+  tenantName: string;
+  roles: UserRole[];
+};
+
+export type AuthResponse = {
+  accessToken: string;
+  refreshToken: string;
+  accessTokenExpiresAtUtc: IsoDateTime;
+  refreshTokenExpiresAtUtc: IsoDateTime;
+  userId: Guid;
+  email: string;
+  tenantId: Guid | null;
+  roles: UserRole[];
+  tenants: TenantAccess[];
+};
+
+export type LoginRequest = {
+  email: string;
+  password: string;
+  tenantId?: Guid;
+};
+
+export type RegisterCustomerRequest = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+};
+
+export type RegisterBusinessRequest = {
+  ownerFirstName: string;
+  ownerLastName: string;
+  ownerEmail: string;
+  ownerPassword: string;
+  businessName: string;
+  category: string;
+  latitude: number;
+  longitude: number;
+  city: string;
+  district: string;
+  neighborhood: string;
+  street: string;
+  addressDetail: string;
+  timeZoneId: string;
+};
+
+export type ApiMessage = {
+  message: string;
+};
+
+export type PagedResult<T> = {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+};
+
+export enum BusinessSortOption {
+  Recommended = 1,
+  Distance = 2,
+  Rating = 3,
+  Name = 4,
+}
+
+export type BusinessSearchRequest = {
+  search?: string;
+  category?: string;
+  city?: string;
+  district?: string;
+  latitude?: number;
+  longitude?: number;
+  radiusKilometers?: number;
+  openNow?: boolean;
+  sort?: BusinessSortOption;
+  page?: number;
+  pageSize?: number;
+};
+
+export type PublicBusiness = {
+  businessId: Guid;
+  businessName: string;
+  category: string;
+  city: string;
+  district: string;
+  neighborhood: string;
+  logoUrl: string | null;
+  latitude: number;
+  longitude: number;
+  averageRating: number;
+  reviewCount: number;
+  distanceKilometers: number | null;
+  isOpenNow: boolean;
+};
+
+export type PublicBusinessOpeningHour = {
+  dayOfWeek: number;
+  opensAt: string | null;
+  closesAt: string | null;
+  isClosed: boolean;
+  isOpen24Hours: boolean;
+};
+
+export type PublicService = {
+  id: Guid;
+  employeeId: Guid;
+  serviceName: string;
+  durationInMinutes: number;
+  bufferInMinutes: number;
+  price: number;
+};
+
+export type PublicEmployee = {
+  id: Guid;
+  firstName: string;
+  lastName: string;
+  title: string;
+  services: PublicService[];
+};
+
+export type PublicBusinessDetail = {
+  businessId: Guid;
+  businessName: string;
+  category: string;
+  city: string;
+  district: string;
+  neighborhood: string;
+  street: string;
+  addressDetail: string;
+  timeZoneId: string;
+  logoUrl: string | null;
+  latitude: number;
+  longitude: number;
+  averageRating: number;
+  reviewCount: number;
+  isOpenNow: boolean;
+  openingHours: PublicBusinessOpeningHour[];
+  employees: PublicEmployee[];
+};
+
+export type AvailableAppointmentSlot = {
+  startAtUtc: IsoDateTime;
+  endAtUtc: IsoDateTime;
+};
+
+export type CreateAppointmentRequest = {
+  businessId: Guid;
+  employeeId: Guid;
+  employeeServiceId: Guid;
+  startAt: IsoDateTime;
+  customerNote?: string;
+};
+
+export type CreateAppointmentResponse = ApiMessage & {
+  appointmentId: Guid;
+};
+
+export enum AppointmentStatus {
+  Pending = 1,
+  Approved = 2,
+  Completed = 3,
+  Canceled = 4,
+  NoShow = 5,
+}
+
+export type CustomerAppointment = {
+  appointmentId: Guid;
+  businessId: Guid;
+  businessName: string;
+  employeeId: Guid;
+  employeeName: string;
+  employeeServiceId: Guid;
+  serviceName: string;
+  startAtUtc: IsoDateTime;
+  endAtUtc: IsoDateTime;
+  status: AppointmentStatus;
+  totalPrice: number;
+  customerNote: string | null;
+  canCancel: boolean;
+  canReview: boolean;
+};
+
+export type Review = {
+  id: Guid;
+  customerName: string;
+  rating: number;
+  comment: string | null;
+  createdAt: IsoDateTime;
+};
+
+export type CreateReviewRequest = {
+  businessId: Guid;
+  appointmentId: Guid;
+  rating: number;
+  comment?: string;
+};
+
+export type Conversation = {
+  conversationId: Guid;
+  businessId: Guid;
+  businessName: string;
+  customerId: Guid;
+  customerName: string;
+  lastMessageAtUtc: IsoDateTime | null;
+};
+
+export type ChatMessage = {
+  messageId: Guid;
+  conversationId: Guid;
+  clientMessageId: Guid;
+  senderId: Guid;
+  senderName: string;
+  body: string;
+  sentAtUtc: IsoDateTime;
+  isReplay: boolean;
+};
+
+export enum AppointmentReminderType {
+  OneDayBefore = 1,
+  TwoHoursBefore = 2,
+}
+
+export enum ReminderDeliveryStatus {
+  Pending = 1,
+  Processing = 2,
+  Delivered = 3,
+  Failed = 4,
+  Suppressed = 5,
+}
+
+export type AppointmentReminder = {
+  reminderId: Guid;
+  appointmentId: Guid;
+  businessId: Guid;
+  businessName: string;
+  appointmentStartAtUtc: IsoDateTime;
+  type: AppointmentReminderType;
+  status: ReminderDeliveryStatus;
+  deliveredAtUtc: IsoDateTime | null;
+};
+
+export type AppointmentReminderNotification = {
+  reminderId: Guid;
+  idempotencyKey: string;
+  recipientUserId: Guid;
+  appointmentId: Guid;
+  businessId: Guid;
+  businessName: string;
+  appointmentStartAtUtc: IsoDateTime;
+  type: AppointmentReminderType;
+};
+
+export type EmployeeProfile = {
+  id: Guid;
+  userId: Guid;
+  firstName: string;
+  lastName: string;
+  title: string;
+  email: string;
+  isActive: boolean;
+  createdAt: IsoDateTime;
+};
+
+export enum ServiceApprovalStatus {
+  Pending = 1,
+  Approved = 2,
+  Rejected = 3,
+}
+
+export type EmployeeService = {
+  id: Guid;
+  employeeId: Guid;
+  serviceName: string;
+  proposedDurationInMinutes: number;
+  proposedBufferInMinutes: number;
+  durationInMinutes: number | null;
+  bufferInMinutes: number | null;
+  price: number | null;
+  approvalStatus: ServiceApprovalStatus;
+  rejectionReason: string | null;
+  isActive: boolean;
+};
+
+export type TenantAppointment = {
+  id: Guid;
+  customerName: string;
+  employeeName: string;
+  serviceName: string;
+  startAtUtc: IsoDateTime;
+  endAtUtc: IsoDateTime;
+  status: AppointmentStatus;
+  totalPrice: number;
+  customerNote: string | null;
+};
+
+export enum AttendanceAction {
+  CheckIn = 1,
+  CheckOut = 2,
+}
+
+export type AttendanceScanResult = {
+  shiftId: Guid;
+  action: AttendanceAction;
+  checkedInAtUtc: IsoDateTime;
+  checkedOutAtUtc: IsoDateTime | null;
+};
+
+export type AttendanceShift = {
+  shiftId: Guid;
+  employeeId: Guid;
+  employeeName: string;
+  checkedInAtUtc: IsoDateTime;
+  checkedOutAtUtc: IsoDateTime | null;
+  isOpen: boolean;
+};
+
+export type AttendanceQrCode = {
+  token: string;
+  expiresAtUtc: IsoDateTime;
+  refreshAfterSeconds: number;
+};
+
+export type DashboardStats = {
+  totalRevenue: number;
+  totalAppointments: number;
+  completedAppointments: number;
+  canceledAppointments: number;
+};
+
+export type EmployeePerformance = {
+  employeeName: string;
+  appointmentCount: number;
+  revenueGenerated: number;
+};
+
+export type Employee = EmployeeProfile;
+
+export type EmployeeSchedule = {
+  id: Guid;
+  employeeId: Guid;
+  workDate: string;
+  startsAt: string;
+  endsAt: string;
+  notes: string | null;
+};
+
+export type BusinessOpeningHourInput = {
+  dayOfWeek: number;
+  opensAt: string | null;
+  closesAt: string | null;
+  isClosed: boolean;
+  isOpen24Hours: boolean;
+};
+
+export type BusinessProfile = {
+  businessId: Guid;
+  businessName: string;
+  category: string;
+  city: string;
+  district: string;
+  neighborhood: string;
+  street: string;
+  addressDetail: string;
+  timeZoneId: string;
+  openingHours: BusinessOpeningHourInput[];
+};
+
+export type PlatformSummary = {
+  activeBusinesses: number;
+  activeUsers: number;
+  totalAppointments: number;
+  completedAppointments: number;
+  pendingAppointments: number;
+  failedReminders: number;
+  completedTransactionVolume: number;
+};
+
+export enum SubscriptionPlan {
+  Basic = 1,
+  Pro = 2,
+  Enterprise = 3,
+}
+
+export type PlatformBusiness = {
+  businessId: Guid;
+  tenantId: Guid;
+  businessName: string;
+  category: string;
+  city: string;
+  district: string;
+  ownerEmail: string;
+  subscriptionPlan: SubscriptionPlan;
+  employeeCount: number;
+  appointmentCount: number;
+  completedRevenue: number;
+  createdAtUtc: IsoDateTime;
+};

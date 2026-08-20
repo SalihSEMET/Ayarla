@@ -1,0 +1,46 @@
+import { apiRequest } from './api-client';
+import type {
+  AuthResponse,
+  LoginRequest,
+  RegisterBusinessRequest,
+  RegisterCustomerRequest,
+} from './contracts';
+
+export const authApi = {
+  login: (request: LoginRequest) =>
+    apiRequest<AuthResponse>('/api/auth/login', {
+      body: request,
+      method: 'POST',
+    }),
+
+  registerCustomer: (request: RegisterCustomerRequest) =>
+    apiRequest<AuthResponse>('/api/auth/register', {
+      body: request,
+      method: 'POST',
+    }),
+
+  registerBusiness: (request: RegisterBusinessRequest) =>
+    apiRequest<AuthResponse>('/api/business/register', {
+      body: request,
+      method: 'POST',
+    }),
+
+  refresh: (refreshToken: string) =>
+    apiRequest<AuthResponse>('/api/auth/refresh', {
+      body: { refreshToken },
+      method: 'POST',
+    }),
+
+  revoke: (refreshToken: string) =>
+    apiRequest<void>('/api/auth/revoke', {
+      body: { refreshToken },
+      method: 'POST',
+    }),
+
+  selectTenant: (accessToken: string, tenantId: string) =>
+    apiRequest<AuthResponse>('/api/auth/select-tenant', {
+      accessToken,
+      body: { tenantId },
+      method: 'POST',
+    }),
+};

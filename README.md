@@ -99,6 +99,19 @@ Faz 4, gerçek zamanlı işletme operasyonları ile dayanıklı arka plan işler
 
 Hub event'leri, REST sözleşmeleri, token güvenliği ve background-job işletim modeli [Faz 4 realtime operations dokümanında](docs/phase-4-realtime-operations.md) açıklanmıştır.
 
+## Phase 5 Universal Expo Client
+
+Faz 5, `apps/ayarla-client` altında Expo SDK 57 ve Expo Router ile tek kod tabanından Web, Android ve iOS istemcilerini tamamlar.
+
+- Müşteri; GPS destekli keşif, işletme/hizmet detayı, uygun saat seçimi, rezervasyon, iptal, değerlendirme, mesaj ve hatırlatma geçmişini kullanır.
+- Çalışan; günlük programını görür, kamerayla dinamik QR okutur, mesai kayıtlarını izler, hizmet önerir ve müşterilerle mesajlaşır.
+- İşletme yöneticisi; analitik ve randevu durumlarını, çalışan/takvim/hizmet operasyonlarını, canlı QR ekranını, çalışma saatlerini ve mesai raporunu yönetir.
+- Süper Admin; gerçek platform ve işletme hacmini salt okunur gözlemler. Ödeme altyapısı bulunmadığı için tahmini komisyon üretilmez.
+- SignalR sohbet, QR ve reminder bağlantıları otomatik reconnect ve REST fallback ile çalışır. Refresh token Android/iOS'ta SecureStore'da; web'de HttpOnly cookie desteği gelene kadar yalnız bellekte tutulur.
+- EAS `development`, `preview`, `preview-simulator` ve `production` profilleri hazırdır. Preview Android profili doğrudan kurulabilen APK üretir; iOS fiziksel dağıtımı Apple Developer credentials gerektirir.
+
+Kurulum, cihaz bağlantısı, build profilleri ve bilinen bildirim sınırı [Faz 5 istemci dokümanında](docs/phase-5-universal-client.md) açıklanmıştır.
+
 ### Database setup
 
 Yerel sırları yapılandırdıktan sonra temiz geliştirme veritabanını oluşturun:

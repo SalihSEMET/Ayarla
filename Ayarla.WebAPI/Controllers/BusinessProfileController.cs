@@ -18,6 +18,10 @@ public sealed class BusinessProfileController : ControllerBase
         _profileManager = profileManager;
     }
 
+    [HttpGet("profile")]
+    public async Task<ActionResult<BusinessProfileDto>> GetProfile() =>
+        Ok(await _profileManager.GetProfileAsync());
+
     [HttpPut("opening-hours")]
     public async Task<IActionResult> ReplaceOpeningHours(
         [FromBody] UpdateBusinessOpeningHoursDto request)

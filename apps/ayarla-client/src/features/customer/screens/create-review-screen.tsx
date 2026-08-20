@@ -1,0 +1,151 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { AppButton } from '@/components/ui/app-button';
+import { AppCard } from '@/components/ui/app-card';
+import { AppScreen } from '@/components/ui/app-screen';
+import { AppText } from '@/components/ui/app-text';
+import { AppTextField } from '@/components/ui/app-text-field';
+import { AppTopBar } from '@/components/ui/app-top-bar';
+import { ErrorState, LoadingState } from '@/components/ui/async-state';
+import { SectionHeading } from '@/components/ui/section-heading';
+import { radii, spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/use-app-theme';
+import { ApiError } from '@/services/api/api-client';
+import { customerApi } from '@/services/api/customer-api';
+
+export function CreateReviewScreen() {
+  const { appointmentId } = useLocalSearchParams<{ appointmentId: string }>();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const theme = useAppTheme();
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const appointments = useQuery({
+    queryFn: customerApi.getAppointments,
+    queryKey: ['customer', 'appointments'],
+  });
+  const appointment = appointments.data?.find(
+    (item) => item.appointmentId === appointmentId,
+  );
+  const review = useMutation({
+    mutationFn: () => {
+      if (!appointment) throw new Error('Randevu bulunamadı.');
+      return customerApi.createReview({
+        appointmentId,
+        businessId: appointment.businessId,
+        comment: comment.trim() || undefined,
+        rating,
+      });
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['customer', 'appointments'] }),
+        appointment
+          ? queryClient.invalidateQueries({
+              queryKey: ['business', appointment.businessId, 'reviews'],
+            })
+          : Promise.resolve(),
+      ]);
+      router.replace('/customer/appointments');
+    },
+  });
+
+  if (appointments.isPending) {
+    return (
+      <AppScreen>
+        <LoadingState label="Randevu yükleniyor…" />
+      </AppScreen>
+    );
+  }
+  if (appointments.isError || !appointment || !appointment.canReview) {
+    return (
+      <AppScreen>
+        <ErrorState
+          message={
+            appointments.error instanceof ApiError
+              ? appointments.error.message
+              : 'Bu randevu değerlendirilemiyor veya daha önce değerlendirilmiş.'
+          }
+          onRetry={() => void appointments.refetch()}
+        />
+      </AppScreen>
+    );
+  }
+
+  const reviewError = review.error instanceof Error ? review.error.message : null;
+
+  return (
+    <AppScreen contentStyle={styles.content}>
+      <AppTopBar
+        actions={<AppButton label="Geri" onPress={() => router.back()} variant="ghost" />}
+        eyebrow="Değerlendirme"
+        title={appointment.businessName}
+      />
+      <View style={styles.hero}>
+        <SectionHeading
+          description={`${appointment.serviceName} deneyimini birkaç saniyede paylaş.`}
+          title="Hizmet nasıldı?"
+        />
+      </View>
+      <AppCard style={styles.form}>
+        <View style={styles.ratingRow}>
+          {[1, 2, 3, 4, 5].map((value) => (
+            <Pressable
+              accessibilityLabel={`${value} yıldız`}
+              accessibilityRole="button"
+              key={value}
+              onPress={() => setRating(value)}
+              style={[
+                styles.rating,
+                {
+                  backgroundColor: rating === value ? theme.warningSoft : theme.surface,
+                  borderColor: rating === value ? theme.warning : theme.border,
+                },
+              ]}>
+              <AppText variant="heading">{value} ★</AppText>
+            </Pressable>
+          ))}
+        </View>
+        <AppTextField
+          label="Yorumun (isteğe bağlı)"
+          multiline
+          numberOfLines={4}
+          onChangeText={setComment}
+          placeholder="Deneyimini diğer müşterilerle paylaş."
+          style={styles.comment}
+          value={comment}
+        />
+        {reviewError ? (
+          <AppText style={{ color: theme.danger }} variant="caption">
+            {reviewError}
+          </AppText>
+        ) : null}
+        <AppButton
+          fullWidth
+          label="Değerlendirmeyi gönder"
+          loading={review.isPending}
+          onPress={() => review.mutate()}
+        />
+      </AppCard>
+    </AppScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  comment: { minHeight: 120, textAlignVertical: 'top' },
+  content: { maxWidth: 720 },
+  form: { gap: spacing.lg },
+  hero: { paddingBottom: spacing.xl, paddingTop: spacing.xxl },
+  rating: {
+    alignItems: 'center',
+    borderRadius: radii.md,
+    borderWidth: 1,
+    minWidth: 72,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  ratingRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+});

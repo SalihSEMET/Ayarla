@@ -133,6 +133,80 @@ public sealed class AppointmentManager : IAppointmentManager
         return appointment.Id;
     }
 
+    public async Task<IReadOnlyList<CustomerAppointmentDto>> GetCustomerAppointmentsAsync(
+        Guid customerId)
+    {
+        if (customerId == Guid.Empty)
+        {
+            throw new ArgumentException("Customer ID is required.", nameof(customerId));
+        }
+
+        var appointments =
+            from appointment in _context.Appointments.IgnoreQueryFilters().AsNoTracking()
+            join business in _context.Businesses.AsNoTracking()
+                on appointment.TenantId equals business.TenantId
+            where appointment.CustomerId == customerId && appointment.IsActive
+            orderby appointment.StartAtUtc descending
+            select new CustomerAppointmentDto
+            {
+                AppointmentId = appointment.Id,
+                BusinessId = business.Id,
+                BusinessName = business.Name,
+                EmployeeId = appointment.EmployeeId,
+                EmployeeName = appointment.Employee.User.FirstName + " " +
+                    appointment.Employee.User.LastName,
+                EmployeeServiceId = appointment.EmployeeServiceId,
+                ServiceName = appointment.EmployeeService.ServiceName,
+                StartAtUtc = new DateTimeOffset(appointment.StartAtUtc),
+                EndAtUtc = new DateTimeOffset(appointment.EndAtUtc),
+                Status = appointment.Status,
+                TotalPrice = appointment.TotalPrice,
+                CustomerNote = appointment.CustomerNote,
+                CanCancel = appointment.Status == AppointmentStatus.Pending ||
+                    appointment.Status == AppointmentStatus.Approved,
+                CanReview = appointment.Status == AppointmentStatus.Completed &&
+                    !appointment.Reviews.Any(review => review.CustomerId == customerId)
+            };
+
+        return await appointments.ToListAsync();
+    }
+
+    public async Task CancelCustomerAppointmentAsync(Guid customerId, Guid appointmentId)
+    {
+        if (customerId == Guid.Empty || appointmentId == Guid.Empty)
+        {
+            throw new ArgumentException("Customer and appointment identifiers are required.");
+        }
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+        var appointment = await _context.Appointments
+            .IgnoreQueryFilters()
+            .SingleOrDefaultAsync(item =>
+                item.Id == appointmentId &&
+                item.CustomerId == customerId &&
+                item.IsActive)
+            ?? throw new KeyNotFoundException("Appointment not found.");
+        var changedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        appointment.TransitionTo(AppointmentStatus.Canceled, changedAtUtc);
+
+        var reminders = await _context.AppointmentReminders
+            .IgnoreQueryFilters()
+            .Where(reminder =>
+                reminder.TenantId == appointment.TenantId &&
+                reminder.AppointmentId == appointment.Id &&
+                reminder.Status != ReminderDeliveryStatus.Delivered &&
+                reminder.Status != ReminderDeliveryStatus.Suppressed)
+            .ToListAsync();
+        foreach (var reminder in reminders)
+        {
+            reminder.Suppress(changedAtUtc);
+        }
+
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
     private async Task<IReadOnlyList<AppointmentSlot>> CalculateAvailableSlotsAsync(
         Guid tenantId,
         Guid employeeId,

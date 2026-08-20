@@ -10,4 +10,6 @@ public interface IAppointmentManager
         Guid serviceId,
         DateOnly date);
     Task<Guid> CreateAppointmentAsync(Guid customerId, CreateAppointmentDto request);
+    Task<IReadOnlyList<CustomerAppointmentDto>> GetCustomerAppointmentsAsync(Guid customerId);
+    Task CancelCustomerAppointmentAsync(Guid customerId, Guid appointmentId);
 }

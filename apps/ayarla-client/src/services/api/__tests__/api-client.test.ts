@@ -1,0 +1,57 @@
+import { apiRequest, ApiError } from '../api-client';
+
+const fetchMock = jest.fn();
+
+function response(
+  status: number,
+  payload?: unknown,
+): Pick<Response, 'headers' | 'ok' | 'status' | 'text'> {
+  return {
+    headers: new Headers(
+      payload === undefined ? undefined : { 'content-type': 'application/json' },
+    ),
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => (payload === undefined ? '' : JSON.stringify(payload)),
+  };
+}
+
+describe('apiRequest', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    globalThis.fetch = fetchMock;
+  });
+
+  it('serializes JSON and attaches the bearer token', async () => {
+    fetchMock.mockResolvedValue(response(200, { id: 'appointment-1' }));
+
+    const result = await apiRequest<{ id: string }>('/api/example', {
+      accessToken: 'access-token',
+      body: { value: 42 },
+      method: 'POST',
+    });
+
+    expect(result).toEqual({ id: 'appointment-1' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://localhost:7181/api/example',
+      expect.objectContaining({
+        body: JSON.stringify({ value: 42 }),
+        method: 'POST',
+      }),
+    );
+    const headers = fetchMock.mock.calls[0]?.[1]?.headers as Headers;
+    expect(headers.get('Authorization')).toBe('Bearer access-token');
+  });
+
+  it('maps API messages to typed errors', async () => {
+    fetchMock.mockResolvedValue(response(403, { message: 'Access denied.' }));
+
+    await expect(apiRequest('/api/example')).rejects.toEqual(
+      expect.objectContaining<ApiError>({
+        message: 'Access denied.',
+        name: 'ApiError',
+        status: 403,
+      }),
+    );
+  });
+});

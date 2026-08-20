@@ -1,3 +1,4 @@
+using System.Data;
 using Ayarla.Application.DTOs.Review;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Tenant;
@@ -10,33 +11,62 @@ namespace Ayarla.Infrastructure.Services;
 public sealed class ReviewManager : IReviewManager
 {
     private readonly AppDbContext _context;
+    private readonly TimeProvider _timeProvider;
 
-    public ReviewManager(AppDbContext context)
+    public ReviewManager(AppDbContext context, TimeProvider timeProvider)
     {
         _context = context;
+        _timeProvider = timeProvider;
     }
 
     public async Task<bool> CreateReviewAsync(Guid customerId, CreateReviewDto request)
     {
+        if (customerId == Guid.Empty)
+        {
+            throw new ArgumentException("Customer ID is required.", nameof(customerId));
+        }
+
+        if (request.BusinessId == Guid.Empty)
+        {
+            throw new ArgumentException("Business ID is required.", nameof(request.BusinessId));
+        }
+
         if (request.Rating is < 1 or > 5)
         {
             throw new ArgumentOutOfRangeException(nameof(request.Rating), "Rating must be between 1 and 5.");
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+        var changedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var lockedBusinesses = await _context.Businesses
+            .Where(business => business.Id == request.BusinessId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(
+                business => business.UpdatedAt,
+                changedAtUtc));
+        if (lockedBusinesses != 1)
+        {
+            throw new KeyNotFoundException("Business not found.");
+        }
+
+        var tenantId = await _context.Businesses
+            .AsNoTracking()
+            .Where(business => business.Id == request.BusinessId)
+            .Select(business => business.TenantId)
+            .SingleAsync();
         var appointment = await _context.Appointments
             .IgnoreQueryFilters()
             .SingleOrDefaultAsync(item =>
-                item.TenantId == request.TenantId &&
+                item.TenantId == tenantId &&
                 item.Id == request.AppointmentId &&
                 item.CustomerId == customerId &&
                 item.Status == AppointmentStatus.Completed)
             ?? throw new InvalidOperationException(
                 "A completed appointment belonging to this customer is required.");
-
         var alreadyReviewed = await _context.Reviews
             .IgnoreQueryFilters()
             .AnyAsync(review =>
-                review.TenantId == request.TenantId &&
+                review.TenantId == tenantId &&
                 review.AppointmentId == request.AppointmentId);
         if (alreadyReviewed)
         {
@@ -45,7 +75,7 @@ public sealed class ReviewManager : IReviewManager
 
         _context.Reviews.Add(new Review
         {
-            TenantId = request.TenantId,
+            TenantId = tenantId,
             AppointmentId = appointment.Id,
             CustomerId = customerId,
             EmployeeId = appointment.EmployeeId,
@@ -54,23 +84,40 @@ public sealed class ReviewManager : IReviewManager
         });
         await _context.SaveChangesAsync();
 
-        var averageRating = await _context.Reviews
+        var ratingSummary = await _context.Reviews
             .IgnoreQueryFilters()
-            .Where(review => review.TenantId == request.TenantId && review.IsActive)
-            .AverageAsync(review => (double)review.Rating);
-        var reviewCount = await _context.Reviews
-            .IgnoreQueryFilters()
-            .CountAsync(review => review.TenantId == request.TenantId && review.IsActive);
-        var business = await _context.Businesses.SingleAsync(item => item.TenantId == request.TenantId);
-        business.AverageRating = averageRating;
-        business.ReviewCount = reviewCount;
-        business.UpdatedAt = DateTime.UtcNow;
-        await _context.SaveChangesAsync();
+            .Where(review => review.TenantId == tenantId && review.IsActive)
+            .GroupBy(_ => 1)
+            .Select(group => new
+            {
+                Average = group.Average(review => (double)review.Rating),
+                Count = group.Count()
+            })
+            .SingleAsync();
+        await _context.Businesses
+            .Where(business => business.Id == request.BusinessId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(business => business.AverageRating, ratingSummary.Average)
+                .SetProperty(business => business.ReviewCount, ratingSummary.Count)
+                .SetProperty(business => business.UpdatedAt, changedAtUtc));
+        await transaction.CommitAsync();
         return true;
     }
 
-    public Task<List<ReviewDto>> GetTenantReviewsAsync(Guid tenantId) =>
-        _context.Reviews
+    public async Task<List<ReviewDto>> GetBusinessReviewsAsync(Guid businessId)
+    {
+        if (businessId == Guid.Empty)
+        {
+            throw new ArgumentException("Business ID is required.", nameof(businessId));
+        }
+
+        var tenantId = await _context.Businesses
+            .AsNoTracking()
+            .Where(business => business.Id == businessId)
+            .Select(business => (Guid?)business.TenantId)
+            .SingleOrDefaultAsync()
+            ?? throw new KeyNotFoundException("Business not found.");
+        return await _context.Reviews
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(review => review.TenantId == tenantId && review.IsActive)
@@ -84,4 +131,5 @@ public sealed class ReviewManager : IReviewManager
                 CreatedAt = review.CreatedAt
             })
             .ToListAsync();
+    }
 }

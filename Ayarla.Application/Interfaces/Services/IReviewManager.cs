@@ -5,5 +5,5 @@ namespace Ayarla.Application.Interfaces.Services;
 public interface IReviewManager
 {
     Task<bool> CreateReviewAsync(Guid customerId, CreateReviewDto request);
-    Task<List<ReviewDto>> GetTenantReviewsAsync(Guid tenantId);
+    Task<List<ReviewDto>> GetBusinessReviewsAsync(Guid businessId);
 }

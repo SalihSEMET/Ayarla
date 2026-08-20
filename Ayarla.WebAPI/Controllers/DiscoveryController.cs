@@ -33,25 +33,12 @@ public class DiscoveryController : ControllerBase
         }
     }
 
-    [HttpGet("business/{tenantId:guid}/employees")]
-    public async Task<IActionResult> GetBusinessEmployees(Guid tenantId)
+    [HttpGet("businesses/{businessId:guid}")]
+    public async Task<IActionResult> GetBusinessDetail(Guid businessId)
     {
         try
         {
-            return Ok(await _discoveryManager.GetEmployeesByTenantAsync(tenantId));
-        }
-        catch (Exception exception)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
-    }
-
-    [HttpGet("business/{tenantId:guid}/services")]
-    public async Task<IActionResult> GetBusinessServices(Guid tenantId)
-    {
-        try
-        {
-            return Ok(await _discoveryManager.GetServicesByTenantAsync(tenantId));
+            return Ok(await _discoveryManager.GetBusinessDetailAsync(businessId));
         }
         catch (Exception exception)
         {

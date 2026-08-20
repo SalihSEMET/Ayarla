@@ -91,6 +91,10 @@ public class AuthorizationMetadataTests
             actionParameters,
             parameter => string.Equals(parameter.Name, "tenantId", StringComparison.OrdinalIgnoreCase));
         Assert.Null(typeof(UpdateAppointmentStatusDto).GetProperty("TenantId"));
+        Assert.Null(typeof(Ayarla.Application.DTOs.Appointment.CreateAppointmentDto)
+            .GetProperty("TenantId"));
+        Assert.Null(typeof(Ayarla.Application.DTOs.Review.CreateReviewDto)
+            .GetProperty("TenantId"));
     }
 
     private static void AssertAnonymous(System.Reflection.MemberInfo member)

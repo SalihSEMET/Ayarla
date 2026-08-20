@@ -2,11 +2,13 @@ using Ayarla.Application.DTOs.Business;
 using Ayarla.Application.DTOs.Discovery;
 using Ayarla.Application.Interfaces;
 using Ayarla.Domain.Entities.Shared;
+using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Ayarla.Infrastructure.Services;
 using Ayarla.Infrastructure.Tests.Scheduling;
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Geometries;
+using EmployeeServiceEntity = Ayarla.Domain.Entities.Tenant.EmployeeService;
 
 namespace Ayarla.Infrastructure.Tests.Marketplace;
 
@@ -43,6 +45,7 @@ public sealed class SqlServerMarketplaceIntegrationTests
         await context.Database.MigrateAsync();
 
         var owner = CreateUser("marketplace-owner@ayarla.test");
+        var employeeUser = CreateUser("marketplace-employee@ayarla.test");
         var openTenant = Tenant.Create("Open Tenant", $"open-{Guid.CreateVersion7():N}");
         var closedTenant = Tenant.Create("Closed Tenant", $"closed-{Guid.CreateVersion7():N}");
         var farTenant = Tenant.Create("Far Tenant", $"far-{Guid.CreateVersion7():N}");
@@ -70,15 +73,33 @@ public sealed class SqlServerMarketplaceIntegrationTests
             latitude: 41.1000,
             averageRating: 5,
             reviewCount: 50);
+        var employee = Employee.Create(openTenant.Id, employeeUser.Id, "Senior Barber");
+        var approvedService = EmployeeServiceEntity.CreateApproved(
+            openTenant.Id,
+            employee.Id,
+            "Haircut",
+            30,
+            10,
+            750m);
+        var pendingService = EmployeeServiceEntity.Propose(
+            openTenant.Id,
+            employee.Id,
+            "Beard Trim",
+            20,
+            5);
 
         context.AddRange(
             owner,
+            employeeUser,
             openTenant,
             closedTenant,
             farTenant,
             openBusiness,
             closedBusiness,
-            farBusiness);
+            farBusiness,
+            employee,
+            approvedService,
+            pendingService);
         await context.SaveChangesAsync();
 
         return new MarketplaceScenario(
@@ -86,7 +107,9 @@ public sealed class SqlServerMarketplaceIntegrationTests
             closedTenant.Id,
             farTenant.Id,
             openBusiness.Id,
-            closedBusiness.Id);
+            closedBusiness.Id,
+            employee.Id,
+            approvedService.Id);
     }
 
     private static async Task ConfigureOpeningHoursAsync(
@@ -171,6 +194,16 @@ public sealed class SqlServerMarketplaceIntegrationTests
         var highestRated = Assert.Single(ratingResult.Items);
         Assert.Equal(scenario.ClosedBusinessId, highestRated.BusinessId);
         Assert.False(highestRated.IsOpenNow);
+
+        var detail = await manager.GetBusinessDetailAsync(scenario.OpenBusinessId);
+        Assert.Equal(scenario.OpenBusinessId, detail.BusinessId);
+        Assert.Equal(7, detail.OpeningHours.Count);
+        Assert.True(detail.IsOpenNow);
+        var employee = Assert.Single(detail.Employees);
+        Assert.Equal(scenario.EmployeeId, employee.Id);
+        var service = Assert.Single(employee.Services);
+        Assert.Equal(scenario.ApprovedServiceId, service.Id);
+        Assert.Equal(10, service.BufferInMinutes);
     }
 
     private static UpdateBusinessOpeningHoursDto CreateWeek(
@@ -248,7 +281,9 @@ public sealed class SqlServerMarketplaceIntegrationTests
         Guid ClosedTenantId,
         Guid FarTenantId,
         Guid OpenBusinessId,
-        Guid ClosedBusinessId);
+        Guid ClosedBusinessId,
+        Guid EmployeeId,
+        Guid ApprovedServiceId);
 
     private sealed class TestTenantService : ITenantService
     {

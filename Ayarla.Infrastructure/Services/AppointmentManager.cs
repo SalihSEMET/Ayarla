@@ -25,15 +25,16 @@ public sealed class AppointmentManager : IAppointmentManager
     }
 
     public async Task<List<AvailableAppointmentSlotDto>> GetAvailableTimeSlotsAsync(
-        Guid tenantId,
+        Guid businessId,
         Guid employeeId,
         Guid serviceId,
         DateOnly date)
     {
-        var service = await GetBookableServiceAsync(tenantId, employeeId, serviceId);
-        var timeZone = await GetBusinessTimeZoneAsync(tenantId);
+        var business = await GetBusinessReferenceAsync(businessId);
+        var service = await GetBookableServiceAsync(business.TenantId, employeeId, serviceId);
+        var timeZone = ResolveTimeZone(business.TimeZoneId);
         var slots = await CalculateAvailableSlotsAsync(
-            tenantId,
+            business.TenantId,
             employeeId,
             service,
             date,
@@ -58,11 +59,12 @@ public sealed class AppointmentManager : IAppointmentManager
 
         await using var transaction = await _context.Database.BeginTransactionAsync(
             IsolationLevel.ReadCommitted);
+        var business = await GetBusinessReferenceAsync(request.BusinessId);
 
         var lockedEmployees = await _context.Employees
             .IgnoreQueryFilters()
             .Where(employee =>
-                employee.TenantId == request.TenantId &&
+                employee.TenantId == business.TenantId &&
                 employee.Id == request.EmployeeId &&
                 employee.IsActive)
             .ExecuteUpdateAsync(setters => setters.SetProperty(
@@ -74,14 +76,14 @@ public sealed class AppointmentManager : IAppointmentManager
         }
 
         var service = await GetBookableServiceAsync(
-            request.TenantId,
+            business.TenantId,
             request.EmployeeId,
             request.EmployeeServiceId);
-        var timeZone = await GetBusinessTimeZoneAsync(request.TenantId);
+        var timeZone = ResolveTimeZone(business.TimeZoneId);
         var localStart = TimeZoneInfo.ConvertTimeFromUtc(startAtUtc, timeZone);
         var localDate = DateOnly.FromDateTime(localStart);
         var availableSlots = await CalculateAvailableSlotsAsync(
-            request.TenantId,
+            business.TenantId,
             request.EmployeeId,
             service,
             localDate,
@@ -93,7 +95,7 @@ public sealed class AppointmentManager : IAppointmentManager
         }
 
         var appointment = Appointment.Create(
-            request.TenantId,
+            business.TenantId,
             customerId,
             request.EmployeeId,
             request.EmployeeServiceId,
@@ -176,15 +178,23 @@ public sealed class AppointmentManager : IAppointmentManager
                 service.ApprovalStatus == ServiceApprovalStatus.Approved)
         ?? throw new KeyNotFoundException("An active, approved service was not found.");
 
-    private async Task<TimeZoneInfo> GetBusinessTimeZoneAsync(Guid tenantId)
+    private async Task<BusinessReference> GetBusinessReferenceAsync(Guid businessId)
     {
-        var timeZoneId = await _context.Businesses
+        if (businessId == Guid.Empty)
+        {
+            throw new ArgumentException("Business ID is required.", nameof(businessId));
+        }
+
+        return await _context.Businesses
             .AsNoTracking()
-            .Where(business => business.TenantId == tenantId)
-            .Select(business => business.TimeZoneId)
+            .Where(business => business.Id == businessId)
+            .Select(business => new BusinessReference(business.TenantId, business.TimeZoneId))
             .SingleOrDefaultAsync()
             ?? throw new KeyNotFoundException("Business not found.");
+    }
 
+    private static TimeZoneInfo ResolveTimeZone(string timeZoneId)
+    {
         try
         {
             return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
@@ -218,4 +228,6 @@ public sealed class AppointmentManager : IAppointmentManager
 
         return TimeZoneInfo.ConvertTimeToUtc(local, timeZone);
     }
+
+    private sealed record BusinessReference(Guid TenantId, string TimeZoneId);
 }

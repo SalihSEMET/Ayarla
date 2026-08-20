@@ -41,7 +41,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
             var openingHours = await GetOpeningHoursAsync(candidates.Select(item => item.BusinessId));
             var openCandidates = candidates
                 .Where(candidate => IsOpenAt(
-                    candidate,
+                    candidate.TimeZoneId,
                     openingHours.GetValueOrDefault(candidate.BusinessId) ?? [],
                     atUtc))
                 .ToList();
@@ -65,18 +65,51 @@ public sealed class DiscoveryManager : IDiscoveryManager
             .Select(candidate => ToDto(
                 candidate,
                 IsOpenAt(
-                    candidate,
+                    candidate.TimeZoneId,
                     hoursOnPage.GetValueOrDefault(candidate.BusinessId) ?? [],
                     atUtc)))
             .ToList();
         return CreatePage(items, request, count);
     }
 
-    public Task<List<PublicEmployeeDto>> GetEmployeesByTenantAsync(Guid tenantId) =>
-        _context.Employees
+    public async Task<PublicBusinessDetailDto> GetBusinessDetailAsync(Guid businessId)
+    {
+        if (businessId == Guid.Empty)
+        {
+            throw new ArgumentException("Business ID is required.", nameof(businessId));
+        }
+
+        var business = await _context.Businesses
+            .AsNoTracking()
+            .Where(item => item.Id == businessId)
+            .Select(item => new BusinessDetailCandidate
+            {
+                BusinessId = item.Id,
+                TenantId = item.TenantId,
+                BusinessName = item.Name,
+                Category = item.Category,
+                City = item.City,
+                District = item.District,
+                Neighborhood = item.Neighborhood,
+                Street = item.Street,
+                AddressDetail = item.AddressDetail,
+                TimeZoneId = item.TimeZoneId,
+                LogoUrl = item.LogoUrl,
+                Location = item.Location,
+                AverageRating = item.AverageRating,
+                ReviewCount = item.ReviewCount
+            })
+            .SingleOrDefaultAsync()
+            ?? throw new KeyNotFoundException("Business not found.");
+        var openingHours = await _context.BusinessOpeningHours
+            .AsNoTracking()
+            .Where(item => item.BusinessId == business.BusinessId)
+            .OrderBy(item => item.DayOfWeek)
+            .ToListAsync();
+        var employees = await _context.Employees
             .IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(employee => employee.TenantId == tenantId && employee.IsActive)
+            .Where(employee => employee.TenantId == business.TenantId && employee.IsActive)
             .OrderBy(employee => employee.User.FirstName)
             .ThenBy(employee => employee.User.LastName)
             .Select(employee => new PublicEmployeeDto
@@ -87,24 +120,67 @@ public sealed class DiscoveryManager : IDiscoveryManager
                 Title = employee.Title
             })
             .ToListAsync();
-
-    public Task<List<PublicServiceDto>> GetServicesByTenantAsync(Guid tenantId) =>
-        _context.EmployeeServices
+        var services = await _context.EmployeeServices
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(service =>
-                service.TenantId == tenantId &&
+                service.TenantId == business.TenantId &&
                 service.IsActive &&
                 service.ApprovalStatus == ServiceApprovalStatus.Approved)
-            .OrderBy(service => service.ServiceName)
+            .OrderBy(service => service.EmployeeId)
+            .ThenBy(service => service.ServiceName)
             .Select(service => new PublicServiceDto
             {
                 Id = service.Id,
+                EmployeeId = service.EmployeeId,
                 ServiceName = service.ServiceName,
                 DurationInMinutes = service.DurationInMinutes!.Value,
+                BufferInMinutes = service.BufferInMinutes!.Value,
                 Price = service.Price!.Value
             })
             .ToListAsync();
+        var servicesByEmployee = services
+            .GroupBy(service => service.EmployeeId)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<PublicServiceDto>)group.ToList());
+        foreach (var employee in employees)
+        {
+            employee.Services = servicesByEmployee.GetValueOrDefault(employee.Id) ?? [];
+        }
+
+        var hoursByDay = openingHours.ToDictionary(item => item.DayOfWeek);
+        var publicHours = Enum.GetValues<DayOfWeek>()
+            .Select(day => hoursByDay.TryGetValue(day, out var hours)
+                ? ToDto(hours)
+                : new PublicBusinessOpeningHourDto
+                {
+                    DayOfWeek = day,
+                    IsClosed = true
+                })
+            .ToList();
+
+        return new PublicBusinessDetailDto
+        {
+            BusinessId = business.BusinessId,
+            BusinessName = business.BusinessName,
+            Category = business.Category,
+            City = business.City,
+            District = business.District,
+            Neighborhood = business.Neighborhood,
+            Street = business.Street,
+            AddressDetail = business.AddressDetail,
+            TimeZoneId = business.TimeZoneId,
+            LogoUrl = business.LogoUrl,
+            Latitude = business.Location.Y,
+            Longitude = business.Location.X,
+            AverageRating = business.AverageRating,
+            ReviewCount = business.ReviewCount,
+            IsOpenNow = IsOpenAt(business.TimeZoneId, openingHours, _timeProvider.GetUtcNow()),
+            OpeningHours = publicHours,
+            Employees = employees
+        };
+    }
 
     private static IQueryable<Business> ApplyFilters(
         IQueryable<Business> query,
@@ -157,7 +233,6 @@ public sealed class DiscoveryManager : IDiscoveryManager
             return query.Select(business => new BusinessCandidate
             {
                 BusinessId = business.Id,
-                TenantId = business.TenantId,
                 BusinessName = business.Name,
                 Category = business.Category,
                 City = business.City,
@@ -174,7 +249,6 @@ public sealed class DiscoveryManager : IDiscoveryManager
         return query.Select(business => new BusinessCandidate
         {
             BusinessId = business.Id,
-            TenantId = business.TenantId,
             BusinessName = business.Name,
             Category = business.Category,
             City = business.City,
@@ -247,14 +321,14 @@ public sealed class DiscoveryManager : IDiscoveryManager
         };
 
     private static bool IsOpenAt(
-        BusinessCandidate business,
+        string timeZoneId,
         IReadOnlyList<BusinessOpeningHour> openingHours,
         DateTimeOffset atUtc)
     {
         TimeZoneInfo timeZone;
         try
         {
-            timeZone = TimeZoneInfo.FindSystemTimeZoneById(business.TimeZoneId);
+            timeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
         }
         catch (TimeZoneNotFoundException)
         {
@@ -271,7 +345,6 @@ public sealed class DiscoveryManager : IDiscoveryManager
     private static PublicBusinessDto ToDto(BusinessCandidate candidate, bool isOpenNow) => new()
     {
         BusinessId = candidate.BusinessId,
-        TenantId = candidate.TenantId,
         BusinessName = candidate.BusinessName,
         Category = candidate.Category,
         City = candidate.City,
@@ -286,6 +359,15 @@ public sealed class DiscoveryManager : IDiscoveryManager
             ? Math.Round(candidate.DistanceMeters.Value / 1000, 2)
             : null,
         IsOpenNow = isOpenNow
+    };
+
+    private static PublicBusinessOpeningHourDto ToDto(BusinessOpeningHour openingHour) => new()
+    {
+        DayOfWeek = openingHour.DayOfWeek,
+        OpensAt = openingHour.OpensAt,
+        ClosesAt = openingHour.ClosesAt,
+        IsClosed = openingHour.IsClosed,
+        IsOpen24Hours = openingHour.IsOpen24Hours
     };
 
     private static PagedResultDto<PublicBusinessDto> CreatePage(
@@ -356,7 +438,6 @@ public sealed class DiscoveryManager : IDiscoveryManager
     private sealed class BusinessCandidate
     {
         public Guid BusinessId { get; init; }
-        public Guid TenantId { get; init; }
         public string BusinessName { get; init; } = string.Empty;
         public string Category { get; init; } = string.Empty;
         public string City { get; init; } = string.Empty;
@@ -368,5 +449,23 @@ public sealed class DiscoveryManager : IDiscoveryManager
         public double AverageRating { get; init; }
         public int ReviewCount { get; init; }
         public double? DistanceMeters { get; init; }
+    }
+
+    private sealed class BusinessDetailCandidate
+    {
+        public Guid BusinessId { get; init; }
+        public Guid TenantId { get; init; }
+        public string BusinessName { get; init; } = string.Empty;
+        public string Category { get; init; } = string.Empty;
+        public string City { get; init; } = string.Empty;
+        public string District { get; init; } = string.Empty;
+        public string Neighborhood { get; init; } = string.Empty;
+        public string Street { get; init; } = string.Empty;
+        public string AddressDetail { get; init; } = string.Empty;
+        public string TimeZoneId { get; init; } = string.Empty;
+        public string? LogoUrl { get; init; }
+        public Point Location { get; init; } = null!;
+        public double AverageRating { get; init; }
+        public int ReviewCount { get; init; }
     }
 }

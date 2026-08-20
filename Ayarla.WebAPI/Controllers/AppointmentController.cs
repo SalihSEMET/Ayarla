@@ -20,14 +20,18 @@ public class AppointmentController : ControllerBase
     [AllowAnonymous]
     [HttpGet("available-slots")]
     public async Task<IActionResult> GetAvailableSlots(
-        [FromQuery] Guid tenantId,
+        [FromQuery] Guid businessId,
         [FromQuery] Guid employeeId,
         [FromQuery] Guid serviceId,
         [FromQuery] DateOnly date)
     {
         try
         {
-            var slots = await _appointmentManager.GetAvailableTimeSlotsAsync(tenantId,employeeId,serviceId,date);
+            var slots = await _appointmentManager.GetAvailableTimeSlotsAsync(
+                businessId,
+                employeeId,
+                serviceId,
+                date);
             return Ok(slots);
         }
         catch (Exception ex)

@@ -37,6 +37,23 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
+    public void Attendance_qr_and_reports_require_owner_while_scans_require_employee()
+    {
+        AssertPolicy(
+            typeof(AttendanceController).GetMethod(nameof(AttendanceController.GetQrCode))!,
+            AuthorizationPolicies.BusinessOwner);
+        AssertPolicy(
+            typeof(AttendanceController).GetMethod(nameof(AttendanceController.GetTenantShifts))!,
+            AuthorizationPolicies.BusinessOwner);
+        AssertPolicy(
+            typeof(AttendanceController).GetMethod(nameof(AttendanceController.Scan))!,
+            AuthorizationPolicies.Employee);
+        AssertPolicy(
+            typeof(AttendanceController).GetMethod(nameof(AttendanceController.GetMyShifts))!,
+            AuthorizationPolicies.Employee);
+    }
+
+    [Fact]
     public void Customer_write_endpoints_require_customer_policy()
     {
         var bookAppointment = typeof(AppointmentController)

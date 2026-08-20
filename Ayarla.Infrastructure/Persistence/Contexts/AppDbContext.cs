@@ -28,6 +28,8 @@ public class AppDbContext : DbContext
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<EmployeeSchedule> EmployeeSchedules => Set<EmployeeSchedule>();
     public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<AttendanceShift> AttendanceShifts => Set<AttendanceShift>();
+    public DbSet<AttendanceScan> AttendanceScans => Set<AttendanceScan>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -183,10 +185,23 @@ public class AppDbContext : DbContext
             });
         modelBuilder.Entity<EmployeeSchedule>().ToTable("EmployeeSchedules", "ops");
         modelBuilder.Entity<Review>().ToTable("Reviews", "ops");
+        modelBuilder.Entity<AttendanceShift>().ToTable(
+            "AttendanceShifts",
+            "ops",
+            table => table.HasCheckConstraint(
+                "CK_AttendanceShifts_TimeRange",
+                "[CheckedOutAtUtc] IS NULL OR [CheckedOutAtUtc] > [CheckedInAtUtc]"));
+        modelBuilder.Entity<AttendanceScan>().ToTable(
+            "AttendanceScans",
+            "ops",
+            table => table.HasCheckConstraint(
+                "CK_AttendanceScans_Action",
+                "[Action] IN (1, 2)"));
 
         modelBuilder.Entity<Employee>().HasAlternateKey(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<EmployeeService>().HasAlternateKey(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Appointment>().HasAlternateKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<AttendanceShift>().HasAlternateKey(x => new { x.TenantId, x.Id });
 
         modelBuilder.Entity<Employee>()
             .HasOne(x => x.Tenant)
@@ -207,6 +222,14 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Review>()
             .HasOne(x => x.Tenant)
             .WithMany(x => x.Reviews)
+            .HasForeignKey(x => x.TenantId);
+        modelBuilder.Entity<AttendanceShift>()
+            .HasOne(x => x.Tenant)
+            .WithMany(x => x.AttendanceShifts)
+            .HasForeignKey(x => x.TenantId);
+        modelBuilder.Entity<AttendanceScan>()
+            .HasOne(x => x.Tenant)
+            .WithMany(x => x.AttendanceScans)
             .HasForeignKey(x => x.TenantId);
 
         modelBuilder.Entity<EmployeeService>()
@@ -251,6 +274,21 @@ public class AppDbContext : DbContext
             .HasOne(x => x.Customer)
             .WithMany(x => x.CustomerReviews)
             .HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<AttendanceShift>()
+            .HasOne(x => x.Employee)
+            .WithMany(x => x.AttendanceShifts)
+            .HasForeignKey(x => new { x.TenantId, x.EmployeeId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<AttendanceScan>()
+            .HasOne(x => x.AttendanceShift)
+            .WithMany(x => x.Scans)
+            .HasForeignKey(x => new { x.TenantId, x.AttendanceShiftId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<AttendanceScan>()
+            .HasOne(x => x.Employee)
+            .WithMany(x => x.AttendanceScans)
+            .HasForeignKey(x => new { x.TenantId, x.EmployeeId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id });
 
         modelBuilder.Entity<Employee>().Property(x => x.Title).HasMaxLength(150);
         modelBuilder.Entity<Employee>().HasIndex(x => new { x.TenantId, x.UserId }).IsUnique();
@@ -269,6 +307,24 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartAtUtc });
         modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.CustomerId, x.StartAtUtc });
         modelBuilder.Entity<Review>().HasIndex(x => new { x.TenantId, x.AppointmentId }).IsUnique();
+        modelBuilder.Entity<AttendanceShift>()
+            .Property(x => x.CheckedInAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<AttendanceShift>()
+            .Property(x => x.CheckedOutAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<AttendanceScan>()
+            .Property(x => x.ScannedAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<AttendanceShift>()
+            .HasIndex(x => new { x.TenantId, x.EmployeeId })
+            .IsUnique()
+            .HasFilter("[CheckedOutAtUtc] IS NULL AND [IsActive] = 1");
+        modelBuilder.Entity<AttendanceShift>()
+            .HasIndex(x => new { x.TenantId, x.EmployeeId, x.CheckedInAtUtc });
+        modelBuilder.Entity<AttendanceScan>()
+            .HasIndex(x => new { x.TenantId, x.EmployeeId, x.TokenId })
+            .IsUnique();
 
         modelBuilder.Entity<Employee>().HasQueryFilter(
             x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
@@ -279,6 +335,10 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Appointment>().HasQueryFilter(
             x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
         modelBuilder.Entity<Review>().HasQueryFilter(
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
+        modelBuilder.Entity<AttendanceShift>().HasQueryFilter(
+            x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
+        modelBuilder.Entity<AttendanceScan>().HasQueryFilter(
             x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
     }
 

@@ -20,6 +20,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi;
 using System.Threading.RateLimiting;
+using Ayarla.Infrastructure.Attendance;
+using Ayarla.WebAPI.Hubs;
+using Ayarla.WebAPI.Realtime;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,6 +41,10 @@ if (string.IsNullOrWhiteSpace(jwtOptions.SecretKey) || Encoding.UTF8.GetByteCoun
     throw new InvalidOperationException(
         "JwtSettings:SecretKey is required and must contain at least 32 bytes. Configure it outside tracked settings files.");
 }
+
+var attendanceQrOptions = builder.Configuration
+    .GetSection(AttendanceQrOptions.SectionName)
+    .Get<AttendanceQrOptions>() ?? new AttendanceQrOptions();
 if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) || string.IsNullOrWhiteSpace(jwtOptions.Audience))
 {
     throw new InvalidOperationException("JwtSettings:Issuer and JwtSettings:Audience are required.");
@@ -49,7 +56,11 @@ if (jwtOptions.AccessTokenExpiryMinutes <= 0 || jwtOptions.RefreshTokenExpiryDay
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(jwtOptions);
+builder.Services.AddSingleton(attendanceQrOptions);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IAttendanceQrTokenProvider, HmacAttendanceQrTokenProvider>();
+builder.Services.AddSingleton<AttendanceQrSubscriptionRegistry>();
+builder.Services.AddHostedService<AttendanceQrBroadcastService>();
 builder.Services.AddScoped<ITenantService, CurrentTenantService>();
 builder.Services.AddScoped<IJwtProvider, JwtProvider>();
 builder.Services.AddScoped<IRefreshTokenProvider, RefreshTokenProvider>();
@@ -67,6 +78,7 @@ builder.Services.AddScoped<IAppointmentManager, AppointmentManager>();
 builder.Services.AddScoped<IDashboardManager, DashboardManager>();
 builder.Services.AddScoped<IAnalyticsManager, AnalyticsManager>();
 builder.Services.AddScoped<IReviewManager, ReviewManager>();
+builder.Services.AddScoped<IAttendanceManager, AttendanceManager>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
@@ -90,6 +102,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             NameClaimType = JwtRegisteredClaimNames.Sub,
             RoleClaimType = ClaimTypes.Role,
             ClockSkew = TimeSpan.FromSeconds(30)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -135,6 +161,10 @@ builder.Services.AddRateLimiter(options =>
 });
 
 builder.Services.AddControllers();
+builder.Services.AddSignalR(options =>
+{
+    options.MaximumReceiveMessageSize = 32 * 1024;
+});
 builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer((document, context, cancellationToken) =>
@@ -190,5 +220,8 @@ app.UseAuthentication();
 app.UseAuthorization(); 
 
 app.MapControllers();
+app.MapHub<AttendanceQrHub>(
+    "/hubs/attendance-qr",
+    options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

@@ -60,7 +60,7 @@ public class IdentityModelTests
             .Where(entity => typeof(ITenantOwned).IsAssignableFrom(entity.ClrType))
             .ToList();
 
-        Assert.Equal(5, operationalEntities.Count);
+        Assert.Equal(7, operationalEntities.Count);
         Assert.All(operationalEntities, entity =>
         {
             Assert.Equal("ops", entity.GetSchema());
@@ -170,6 +170,33 @@ public class IdentityModelTests
             constraint.Name == "CK_BusinessOpeningHours_State");
         Assert.Contains(openingHour.GetCheckConstraints(), constraint =>
             constraint.Name == "CK_BusinessOpeningHours_DayOfWeek");
+    }
+
+    [Fact]
+    public void Attendance_model_enforces_open_shift_and_token_redemption_invariants()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var shift = designTimeModel.FindEntityType(typeof(AttendanceShift));
+        var scan = designTimeModel.FindEntityType(typeof(AttendanceScan));
+
+        Assert.NotNull(shift);
+        Assert.NotNull(scan);
+        Assert.Contains(shift.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AttendanceShifts_TimeRange");
+        Assert.Contains(scan.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AttendanceScans_Action");
+
+        var openShiftIndex = Assert.Single(shift.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeId"]));
+        Assert.True(openShiftIndex.IsUnique);
+        Assert.Equal("[CheckedOutAtUtc] IS NULL AND [IsActive] = 1", openShiftIndex.GetFilter());
+
+        var tokenIndex = Assert.Single(scan.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeId", "TokenId"]));
+        Assert.True(tokenIndex.IsUnique);
     }
 
     private static AppDbContext CreateContext(Guid? tenantId = null)

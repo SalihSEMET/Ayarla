@@ -1,10 +1,10 @@
 using Ayarla.Application.DTOs.Discovery;
+using Ayarla.Application.DTOs.Common;
 
 namespace Ayarla.Application.Interfaces.Services;
 
 public interface IDiscoveryManager
 {
-    Task<List<PublicBusinessDto>> GetAllBusinessesAsync(string? city =null);
-    Task<List<PublicEmployeeDto>> GetEmployeesByTenantAsync(Guid tenantId);
-    Task<List<PublicServiceDto>> GetServicesByTenantAsync(Guid tenantId);
+    Task<PagedResultDto<PublicBusinessDto>> SearchBusinessesAsync(BusinessSearchRequestDto request);
+    Task<PublicBusinessDetailDto> GetBusinessDetailAsync(Guid businessId);
 }

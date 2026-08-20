@@ -1,11 +1,15 @@
 using Ayarla.Application.DTOs.Appointment;
+using Ayarla.Application.DTOs.Review;
 using Ayarla.Application.Interfaces;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
+using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Ayarla.Infrastructure.Services;
+using Ayarla.Infrastructure.Tests;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using NetTopologySuite.Geometries;
 using EmployeeServiceEntity = Ayarla.Domain.Entities.Tenant.EmployeeService;
 
 namespace Ayarla.Infrastructure.Tests.Scheduling;
@@ -28,6 +32,7 @@ public sealed class SqlServerBookingIntegrationTests
             var scenario = await InitializeScenarioAsync(databaseConnectionString);
 
             await AssertTenantIsolationAsync(databaseConnectionString, scenario);
+            await AssertBusinessBoundaryAsync(databaseConnectionString, scenario);
             await AssertConcurrentBookingAsync(databaseConnectionString, scenario);
         }
         finally
@@ -64,6 +69,34 @@ public sealed class SqlServerBookingIntegrationTests
             new DateOnly(2030, 1, 2),
             new TimeOnly(10, 0),
             new TimeOnly(12, 0));
+        var firstBusiness = new Business
+        {
+            TenantId = firstTenant.Id,
+            OwnerId = owner.Id,
+            Name = "First Business",
+            Category = "Barber",
+            Location = new Point(29.03, 40.99) { SRID = 4326 },
+            City = "Istanbul",
+            District = "Kadikoy",
+            Neighborhood = "Caferaga",
+            Street = "Test Street",
+            AddressDetail = "1",
+            TimeZoneId = "Europe/Istanbul"
+        };
+        var secondBusiness = new Business
+        {
+            TenantId = secondTenant.Id,
+            OwnerId = owner.Id,
+            Name = "Second Business",
+            Category = "Salon",
+            Location = new Point(29.00, 41.04) { SRID = 4326 },
+            City = "Istanbul",
+            District = "Besiktas",
+            Neighborhood = "Sinanpasa",
+            Street = "Test Street",
+            AddressDetail = "2",
+            TimeZoneId = "Europe/Istanbul"
+        };
 
         context.AddRange(
             firstTenant,
@@ -73,32 +106,8 @@ public sealed class SqlServerBookingIntegrationTests
             secondEmployeeUser,
             firstCustomer,
             secondCustomer,
-            new Business
-            {
-                TenantId = firstTenant.Id,
-                OwnerId = owner.Id,
-                Name = "First Business",
-                Category = "Barber",
-                City = "Istanbul",
-                District = "Kadikoy",
-                Neighborhood = "Caferaga",
-                Street = "Test Street",
-                AddressDetail = "1",
-                TimeZoneId = "Europe/Istanbul"
-            },
-            new Business
-            {
-                TenantId = secondTenant.Id,
-                OwnerId = owner.Id,
-                Name = "Second Business",
-                Category = "Salon",
-                City = "Istanbul",
-                District = "Besiktas",
-                Neighborhood = "Sinanpasa",
-                Street = "Test Street",
-                AddressDetail = "2",
-                TimeZoneId = "Europe/Istanbul"
-            },
+            firstBusiness,
+            secondBusiness,
             firstEmployee,
             secondEmployee,
             service,
@@ -108,10 +117,36 @@ public sealed class SqlServerBookingIntegrationTests
         return new BookingScenario(
             firstTenant.Id,
             secondTenant.Id,
+            firstBusiness.Id,
+            secondBusiness.Id,
             firstEmployee.Id,
             service.Id,
             firstCustomer.Id,
             secondCustomer.Id);
+    }
+
+    private static async Task AssertBusinessBoundaryAsync(
+        string connectionString,
+        BookingScenario scenario)
+    {
+        await using var context = CreateContext(connectionString, null);
+        var manager = new AppointmentManager(context, new FixedTimeProvider(Now));
+        var mismatchedRequest = new CreateAppointmentDto
+        {
+            BusinessId = scenario.SecondBusinessId,
+            EmployeeId = scenario.EmployeeId,
+            EmployeeServiceId = scenario.ServiceId,
+            StartAt = new DateTimeOffset(2030, 1, 2, 7, 0, 0, TimeSpan.Zero)
+        };
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            manager.CreateAppointmentAsync(scenario.FirstCustomerId, mismatchedRequest));
+
+        await using var verification = CreateContext(connectionString, null);
+        Assert.Empty(await verification.Appointments
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .ToListAsync());
     }
 
     private static async Task AssertTenantIsolationAsync(
@@ -142,7 +177,7 @@ public sealed class SqlServerBookingIntegrationTests
         var secondManager = new AppointmentManager(secondContext, new FixedTimeProvider(Now));
         var request = new CreateAppointmentDto
         {
-            TenantId = scenario.FirstTenantId,
+            BusinessId = scenario.FirstBusinessId,
             EmployeeId = scenario.EmployeeId,
             EmployeeServiceId = scenario.ServiceId,
             StartAt = new DateTimeOffset(2030, 1, 2, 7, 0, 0, TimeSpan.Zero)
@@ -158,7 +193,6 @@ public sealed class SqlServerBookingIntegrationTests
         await using var verification = CreateContext(connectionString, null);
         var appointments = await verification.Appointments
             .IgnoreQueryFilters()
-            .AsNoTracking()
             .Where(appointment =>
                 appointment.TenantId == scenario.FirstTenantId &&
                 appointment.EmployeeId == scenario.EmployeeId)
@@ -168,6 +202,27 @@ public sealed class SqlServerBookingIntegrationTests
         Assert.Equal(DateTimeKind.Utc, appointment.StartAtUtc.Kind);
         Assert.Equal(DateTimeKind.Utc, appointment.EndAtUtc.Kind);
         Assert.Equal(DateTimeKind.Utc, appointment.ReservedUntilUtc.Kind);
+
+        appointment.TransitionTo(AppointmentStatus.Approved, Now.UtcDateTime);
+        appointment.TransitionTo(AppointmentStatus.Completed, Now.AddMinutes(1).UtcDateTime);
+        await verification.SaveChangesAsync();
+
+        await using var reviewContext = CreateContext(connectionString, null);
+        var reviewManager = new ReviewManager(reviewContext, new FixedTimeProvider(Now.AddMinutes(2)));
+        await reviewManager.CreateReviewAsync(appointment.CustomerId, new CreateReviewDto
+        {
+            BusinessId = scenario.FirstBusinessId,
+            AppointmentId = appointment.Id,
+            Rating = 5,
+            Comment = "Excellent"
+        });
+        var reviews = await reviewManager.GetBusinessReviewsAsync(scenario.FirstBusinessId);
+        Assert.Single(reviews);
+        var business = await reviewContext.Businesses
+            .AsNoTracking()
+            .SingleAsync(item => item.Id == scenario.FirstBusinessId);
+        Assert.Equal(5, business.AverageRating);
+        Assert.Equal(1, business.ReviewCount);
     }
 
     private static async Task<Exception?> TryBookAsync(
@@ -207,7 +262,7 @@ public sealed class SqlServerBookingIntegrationTests
     private static AppDbContext CreateContext(string connectionString, Guid? tenantId)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlServer(connectionString)
+            .UseSqlServer(connectionString, sqlServer => sqlServer.UseNetTopologySuite())
             .Options;
         return new AppDbContext(options, new TestTenantService(tenantId));
     }
@@ -215,6 +270,8 @@ public sealed class SqlServerBookingIntegrationTests
     private sealed record BookingScenario(
         Guid FirstTenantId,
         Guid SecondTenantId,
+        Guid FirstBusinessId,
+        Guid SecondBusinessId,
         Guid EmployeeId,
         Guid ServiceId,
         Guid FirstCustomerId,
@@ -242,17 +299,5 @@ public sealed class SqlServerBookingIntegrationTests
         }
 
         public override DateTimeOffset GetUtcNow() => _utcNow;
-    }
-}
-
-public sealed class SqlServerFactAttribute : FactAttribute
-{
-    public SqlServerFactAttribute()
-    {
-        if (string.IsNullOrWhiteSpace(
-                Environment.GetEnvironmentVariable("AYARLA_TEST_SQLSERVER")))
-        {
-            Skip = "Set AYARLA_TEST_SQLSERVER to run the SQL Server integration test.";
-        }
     }
 }

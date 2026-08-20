@@ -5,7 +5,7 @@ namespace Ayarla.Application.Interfaces.Services;
 public interface IAppointmentManager
 {
     Task<List<AvailableAppointmentSlotDto>> GetAvailableTimeSlotsAsync(
-        Guid tenantId,
+        Guid businessId,
         Guid employeeId,
         Guid serviceId,
         DateOnly date);

@@ -146,10 +146,38 @@ public class IdentityModelTests
         Assert.True(scheduleIndex.IsUnique);
     }
 
+    [Fact]
+    public void Marketplace_catalog_uses_geography_and_constrained_opening_hours()
+    {
+        using var context = CreateContext();
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var business = designTimeModel.FindEntityType(typeof(Business));
+        var openingHour = designTimeModel.FindEntityType(typeof(BusinessOpeningHour));
+
+        Assert.NotNull(business);
+        Assert.NotNull(openingHour);
+        Assert.Equal("geography", business.FindProperty(nameof(Business.Location))?.GetColumnType());
+        Assert.Null(business.FindProperty("AvarageRating"));
+        Assert.Contains(business.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Businesses_LocationSrid");
+        Assert.Contains(business.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Businesses_Rating");
+
+        var tenantIndex = Assert.Single(business.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name).SequenceEqual(["TenantId"]));
+        Assert.True(tenantIndex.IsUnique);
+        Assert.Contains(openingHour.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_BusinessOpeningHours_State");
+        Assert.Contains(openingHour.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_BusinessOpeningHours_DayOfWeek");
+    }
+
     private static AppDbContext CreateContext(Guid? tenantId = null)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlServer("Server=localhost;Database=AyarlaTests;Trusted_Connection=True;TrustServerCertificate=True")
+            .UseSqlServer(
+                "Server=localhost;Database=AyarlaTests;Trusted_Connection=True;TrustServerCertificate=True",
+                sqlServer => sqlServer.UseNetTopologySuite())
             .Options;
 
         return new AppDbContext(options, new TestTenantService(tenantId));

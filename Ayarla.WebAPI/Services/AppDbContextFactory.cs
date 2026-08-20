@@ -28,7 +28,7 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
         }
 
         var builder = new DbContextOptionsBuilder<AppDbContext>();
-        builder.UseSqlServer(connectionString);
+        builder.UseSqlServer(connectionString, sqlServer => sqlServer.UseNetTopologySuite());
 
         return new AppDbContext(builder.Options, new DesignTimeTenantService());
     }

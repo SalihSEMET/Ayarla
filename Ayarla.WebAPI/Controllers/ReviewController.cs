@@ -5,6 +5,7 @@ using Ayarla.WebAPI.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Ayarla.WebAPI.Controllers;
 
@@ -38,10 +39,11 @@ public class ReviewController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
-    [HttpGet("{tenantId}")]
+    [HttpGet("business/{businessId:guid}")]
     [AllowAnonymous]
-    public async Task<IActionResult> GetReviews(Guid tenantId)
+    [EnableRateLimiting(RateLimitPolicies.Discovery)]
+    public async Task<IActionResult> GetReviews(Guid businessId)
     {
-        return Ok(await _reviewManager.GetTenantReviewsAsync(tenantId));
+        return Ok(await _reviewManager.GetBusinessReviewsAsync(businessId));
     }
 }

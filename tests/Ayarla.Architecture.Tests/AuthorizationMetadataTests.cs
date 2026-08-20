@@ -11,6 +11,7 @@ public class AuthorizationMetadataTests
     [Theory]
     [InlineData(typeof(EmployeeController))]
     [InlineData(typeof(EmployeeScheduleController))]
+    [InlineData(typeof(BusinessProfileController))]
     [InlineData(typeof(DashboardController))]
     [InlineData(typeof(AnalyticsController))]
     public void Tenant_management_controllers_require_business_owner_policy(Type controllerType)
@@ -74,6 +75,15 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
+    public void Public_marketplace_entry_points_are_rate_limited()
+    {
+        AssertRateLimited(typeof(DiscoveryController));
+        AssertRateLimited(
+            typeof(AppointmentController).GetMethod(nameof(AppointmentController.GetAvailableSlots))!);
+        AssertRateLimited(typeof(ReviewController).GetMethod(nameof(ReviewController.GetReviews))!);
+    }
+
+    [Fact]
     public void Protected_management_contracts_do_not_accept_tenant_id()
     {
         var actionParameters = new[] { typeof(DashboardController), typeof(AnalyticsController) }
@@ -84,6 +94,12 @@ public class AuthorizationMetadataTests
             actionParameters,
             parameter => string.Equals(parameter.Name, "tenantId", StringComparison.OrdinalIgnoreCase));
         Assert.Null(typeof(UpdateAppointmentStatusDto).GetProperty("TenantId"));
+        Assert.Null(typeof(Ayarla.Application.DTOs.Appointment.CreateAppointmentDto)
+            .GetProperty("TenantId"));
+        Assert.Null(typeof(Ayarla.Application.DTOs.Review.CreateReviewDto)
+            .GetProperty("TenantId"));
+        Assert.Null(typeof(Ayarla.Application.DTOs.Discovery.PublicBusinessDto)
+            .GetProperty("TenantId"));
     }
 
     private static void AssertAnonymous(System.Reflection.MemberInfo member)

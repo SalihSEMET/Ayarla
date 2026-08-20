@@ -6,4 +6,5 @@ public class PublicEmployeeDto
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
+    public IReadOnlyList<PublicServiceDto> Services { get; set; } = [];
 }

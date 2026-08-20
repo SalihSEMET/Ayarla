@@ -4,7 +4,7 @@ namespace Ayarla.Application.DTOs.Appointment;
 
 public class CreateAppointmentDto
 {
-    public Guid TenantId { get; set; }
+    public Guid BusinessId { get; set; }
     public Guid EmployeeId { get; set; }
     public Guid EmployeeServiceId { get; set; }
     public DateTimeOffset StartAt { get; set; }

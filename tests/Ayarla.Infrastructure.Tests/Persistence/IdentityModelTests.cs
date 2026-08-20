@@ -60,7 +60,7 @@ public class IdentityModelTests
             .Where(entity => typeof(ITenantOwned).IsAssignableFrom(entity.ClrType))
             .ToList();
 
-        Assert.Equal(5, operationalEntities.Count);
+        Assert.Equal(10, operationalEntities.Count);
         Assert.All(operationalEntities, entity =>
         {
             Assert.Equal("ops", entity.GetSchema());
@@ -170,6 +170,85 @@ public class IdentityModelTests
             constraint.Name == "CK_BusinessOpeningHours_State");
         Assert.Contains(openingHour.GetCheckConstraints(), constraint =>
             constraint.Name == "CK_BusinessOpeningHours_DayOfWeek");
+    }
+
+    [Fact]
+    public void Attendance_model_enforces_open_shift_and_token_redemption_invariants()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var shift = designTimeModel.FindEntityType(typeof(AttendanceShift));
+        var scan = designTimeModel.FindEntityType(typeof(AttendanceScan));
+
+        Assert.NotNull(shift);
+        Assert.NotNull(scan);
+        Assert.Contains(shift.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AttendanceShifts_TimeRange");
+        Assert.Contains(scan.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AttendanceScans_Action");
+
+        var openShiftIndex = Assert.Single(shift.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeId"]));
+        Assert.True(openShiftIndex.IsUnique);
+        Assert.Equal("[CheckedOutAtUtc] IS NULL AND [IsActive] = 1", openShiftIndex.GetFilter());
+
+        var tokenIndex = Assert.Single(scan.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeId", "TokenId"]));
+        Assert.True(tokenIndex.IsUnique);
+    }
+
+    [Fact]
+    public void Chat_model_enforces_tenant_conversations_and_idempotent_messages()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var conversation = designTimeModel.FindEntityType(typeof(Conversation));
+        var message = designTimeModel.FindEntityType(typeof(ChatMessage));
+
+        Assert.NotNull(conversation);
+        Assert.NotNull(message);
+        Assert.Contains(message.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_ChatMessages_Body");
+
+        var customerIndex = Assert.Single(conversation.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "CustomerId"]));
+        Assert.True(customerIndex.IsUnique);
+
+        var idempotencyIndex = Assert.Single(message.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "ConversationId", "ClientMessageId"]));
+        Assert.True(idempotencyIndex.IsUnique);
+        Assert.Contains(message.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(Conversation) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "ConversationId"]));
+    }
+
+    [Fact]
+    public void Reminder_model_is_concurrency_safe_tenant_owned_and_idempotent()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var reminder = designTimeModel.FindEntityType(typeof(AppointmentReminder));
+
+        Assert.NotNull(reminder);
+        Assert.Contains(reminder.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AppointmentReminders_Status");
+        Assert.Contains(reminder.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AppointmentReminders_DeliveryState");
+        Assert.True(reminder.FindProperty(nameof(AppointmentReminder.RowVersion))?.IsConcurrencyToken);
+
+        var appointmentIndex = Assert.Single(reminder.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "AppointmentId", "Type"]));
+        Assert.True(appointmentIndex.IsUnique);
+        Assert.Contains(reminder.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(Appointment) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "AppointmentId"]));
     }
 
     private static AppDbContext CreateContext(Guid? tenantId = null)

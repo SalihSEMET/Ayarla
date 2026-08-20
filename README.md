@@ -13,13 +13,14 @@ Proje, yüksek trafikli pazar yeri aramalarını ve işletme verilerinin güvenl
 * **Veritabanı:** SQL Server & Entity Framework Core (Code-First)
 * **Frontend / Mobil:** React Native (Expo) - Tek kod tabanı ile Web, iOS ve Android.
 * **Gerçek Zamanlı İletişim:** SignalR
+* **Arka Plan İşleri:** Hangfire 1.8 ve SQL Server kalıcı job storage
 * **Kimlik Doğrulama:** Custom JWT & Refresh Token (ASP.NET Identity kullanılmadan, esnek rol/tenant tabanlı yetkilendirme)
 * **Kimlik Tanımlayıcılar:** Zaman sıralı UUIDv7 (`Guid.CreateVersion7`)
 
 ## ✨ Çekirdek Özellikler
 
 * **Güvenilir Tenant Bağlamı:** Tenant sınırı istek gövdesinden veya route değerinden değil, doğrulanmış JWT içindeki `tenant_id` claim'inden türetilir.
-* **TOTP Tabanlı Dinamik QR Mesai Sistemi:** Personel giriş/çıkış loglarını manipülasyondan koruyan, 30 saniyede bir şifrelenmiş zaman damgasıyla yenilenen SignalR destekli QR okuma sistemi.
+* **HMAC Tabanlı Dinamik QR Mesai Sistemi:** Personel giriş/çıkış loglarını manipülasyondan koruyan, 30 saniyede bir imzalı token ile yenilenen SignalR destekli QR okuma sistemi.
 * **Gelişmiş Çakışma Yönetimi:** Yüksek eşzamanlılıklı (High Concurrency) randevu taleplerinde çakışmaları önleyen kilit (lock) algoritmaları.
 * **Çalışan Otonomisi:** Personelin kendi slotlarını, molalarını ve hizmet sürelerini belirleyip yönetici onayına sunabildiği esnek takvim yapısı.
 
@@ -30,12 +31,14 @@ Secrets are intentionally excluded from tracked configuration files. Configure l
 ```bash
 dotnet user-secrets set --project Ayarla.WebAPI "ConnectionStrings:DefaultConnection" "<your-local-sql-server-connection-string>"
 dotnet user-secrets set --project Ayarla.WebAPI "JwtSettings:SecretKey" "<a-random-secret-of-at-least-32-bytes>"
+dotnet user-secrets set --project Ayarla.WebAPI "AttendanceQr:SigningKey" "<a-separate-random-secret-of-at-least-32-bytes>"
 ```
 
 For deployed environments, use the platform's secret manager or environment variables:
 
 - `ConnectionStrings__DefaultConnection`
 - `JwtSettings__SecretKey`
+- `AttendanceQr__SigningKey`
 
 Credentials that have ever been committed to source control must be treated as compromised and rotated before reuse.
 
@@ -82,6 +85,20 @@ Faz 3, ortak `dbo.Businesses` kataloğunu konum tabanlı müşteri keşfi ile re
 
 Arama parametreleri, çalışma saati semantiği, tenant sınırı ve test yaklaşımı [Faz 3 marketplace dokümanında](docs/phase-3-marketplace.md) açıklanmıştır.
 
+## Phase 4 Realtime Operations
+
+Faz 4, gerçek zamanlı işletme operasyonları ile dayanıklı arka plan işlerini tamamlar.
+
+- İşletme sahibi `/hubs/attendance-qr` üzerinden UTC 30 saniye sınırlarına hizalı, kısa ömürlü HMAC-SHA256 QR token'ları alır. Çalışan `POST /api/attendance/scan` ile check-in/check-out yapar; aynı token'ın çalışan tarafından yeniden kullanımı ve eşzamanlı çift tarama SQL Server kilidi ile engellenir.
+- İşletme sahibi ve çalışanlar vardiya raporlarına yalnız güvenilir JWT tenant bağlamıyla erişir. `ops.AttendanceShifts` aynı çalışan için yalnız bir açık vardiyaya izin verir.
+- Müşteri `BusinessId` ile konuşma başlatır. `/hubs/chat` ve `/api/chat` akışları her katılım/mesaj işleminde güncel müşteri veya tenant üyeliğini veritabanından yeniden doğrular.
+- Chat mesajları `ClientMessageId` ile idempotent'tir; reconnect/retry aynı mesajı ikinci kez yazmaz. Geçmiş kararlı cursor/sayfa sınırıyla okunur.
+- Rezervasyon transaction'ı uygun olduğunda 1 gün ve 2 saat önceki reminder kayıtlarını da oluşturur. Hangfire işleri SQL Server `jobs` şemasında saklanır; 5 dakikalık reconciler eksik schedule kayıtlarını onarır.
+- Reminder teslimi retry/idempotency state machine'iyle korunur. İptal veya devre dışı randevular `Suppressed` olur. Mevcut çalışan adaptör SignalR in-app teslimidir; SMS, APNs veya FCM sağlayıcısı `IReminderNotificationGateway` üzerinden credentials ile ayrıca bağlanabilir.
+- Hangfire dashboard yalnız `SuperAdmin` policy'siyle `/ops/jobs` altında açılır.
+
+Hub event'leri, REST sözleşmeleri, token güvenliği ve background-job işletim modeli [Faz 4 realtime operations dokümanında](docs/phase-4-realtime-operations.md) açıklanmıştır.
+
 ### Database setup
 
 Yerel sırları yapılandırdıktan sonra temiz geliştirme veritabanını oluşturun:
@@ -102,7 +119,7 @@ dotnet build Ayarla.slnx --configuration Release --no-restore --warnaserror
 dotnet test Ayarla.slnx --configuration Release --no-build --no-restore
 ```
 
-Gerçek SQL Server tenant izolasyonu, kilitleme, spatial sorgu ve migration yükseltme testleri bağlantı sağlandığında normal test paketine dahil edilir:
+Gerçek SQL Server tenant izolasyonu, kilitleme, spatial sorgu, QR replay, chat idempotency, reminder retry ve migration yükseltme testleri bağlantı sağlandığında normal test paketine dahil edilir:
 
 ```bash
 AYARLA_TEST_SQLSERVER="Server=localhost,1433;Database=master;User Id=sa;Password=<password>;TrustServerCertificate=True" \

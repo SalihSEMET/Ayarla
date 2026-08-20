@@ -20,6 +20,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi;
 using System.Threading.RateLimiting;
+using Ayarla.Infrastructure.Attendance;
+using Ayarla.WebAPI.Hubs;
+using Ayarla.WebAPI.Realtime;
+using Microsoft.AspNetCore.SignalR;
+using Ayarla.Application.Interfaces.Notifications;
+using Ayarla.WebAPI.BackgroundJobs;
+using Hangfire;
+using Hangfire.SqlServer;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,6 +46,10 @@ if (string.IsNullOrWhiteSpace(jwtOptions.SecretKey) || Encoding.UTF8.GetByteCoun
     throw new InvalidOperationException(
         "JwtSettings:SecretKey is required and must contain at least 32 bytes. Configure it outside tracked settings files.");
 }
+
+var attendanceQrOptions = builder.Configuration
+    .GetSection(AttendanceQrOptions.SectionName)
+    .Get<AttendanceQrOptions>() ?? new AttendanceQrOptions();
 if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) || string.IsNullOrWhiteSpace(jwtOptions.Audience))
 {
     throw new InvalidOperationException("JwtSettings:Issuer and JwtSettings:Audience are required.");
@@ -49,7 +61,12 @@ if (jwtOptions.AccessTokenExpiryMinutes <= 0 || jwtOptions.RefreshTokenExpiryDay
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(jwtOptions);
+builder.Services.AddSingleton(attendanceQrOptions);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IAttendanceQrTokenProvider, HmacAttendanceQrTokenProvider>();
+builder.Services.AddSingleton<AttendanceQrSubscriptionRegistry>();
+builder.Services.AddSingleton<IUserIdProvider, SubjectUserIdProvider>();
+builder.Services.AddHostedService<AttendanceQrBroadcastService>();
 builder.Services.AddScoped<ITenantService, CurrentTenantService>();
 builder.Services.AddScoped<IJwtProvider, JwtProvider>();
 builder.Services.AddScoped<IRefreshTokenProvider, RefreshTokenProvider>();
@@ -67,6 +84,32 @@ builder.Services.AddScoped<IAppointmentManager, AppointmentManager>();
 builder.Services.AddScoped<IDashboardManager, DashboardManager>();
 builder.Services.AddScoped<IAnalyticsManager, AnalyticsManager>();
 builder.Services.AddScoped<IReviewManager, ReviewManager>();
+builder.Services.AddScoped<IAttendanceManager, AttendanceManager>();
+builder.Services.AddScoped<IChatManager, ChatManager>();
+builder.Services.AddScoped<IAppointmentReminderScheduleService, AppointmentReminderScheduleService>();
+builder.Services.AddScoped<IAppointmentReminderDispatcher, AppointmentReminderDispatcher>();
+builder.Services.AddScoped<IAppointmentReminderQueryService, AppointmentReminderQueryService>();
+builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
+builder.Services.AddSingleton<IReminderNotificationGateway, SignalRReminderNotificationGateway>();
+
+builder.Services.AddHangfire(configuration => configuration
+    .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+    .UseSimpleAssemblyNameTypeSerializer()
+    .UseRecommendedSerializerSettings()
+    .UseSqlServerStorage(connectionString, new SqlServerStorageOptions
+    {
+        SchemaName = "jobs",
+        CommandBatchMaxTimeout = TimeSpan.FromMinutes(5),
+        SlidingInvisibilityTimeout = TimeSpan.FromMinutes(5),
+        QueuePollInterval = TimeSpan.Zero,
+        UseRecommendedIsolationLevel = true,
+        DisableGlobalLocks = true,
+        TryAutoDetectSchemaDependentOptions = false
+    }));
+builder.Services.AddHangfireServer(options =>
+{
+    options.WorkerCount = Math.Clamp(Environment.ProcessorCount, 1, 4);
+});
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
@@ -90,6 +133,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             NameClaimType = JwtRegisteredClaimNames.Sub,
             RoleClaimType = ClaimTypes.Role,
             ClockSkew = TimeSpan.FromSeconds(30)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -135,6 +192,10 @@ builder.Services.AddRateLimiter(options =>
 });
 
 builder.Services.AddControllers();
+builder.Services.AddSignalR(options =>
+{
+    options.MaximumReceiveMessageSize = 32 * 1024;
+});
 builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer((document, context, cancellationToken) =>
@@ -190,5 +251,31 @@ app.UseAuthentication();
 app.UseAuthorization(); 
 
 app.MapControllers();
+app.MapHub<AttendanceQrHub>(
+    "/hubs/attendance-qr",
+    options => options.CloseOnAuthenticationExpiration = true);
+app.MapHub<ChatHub>(
+    "/hubs/chat",
+    options => options.CloseOnAuthenticationExpiration = true);
+app.MapHub<NotificationHub>(
+    "/hubs/notifications",
+    options => options.CloseOnAuthenticationExpiration = true);
+app.MapHangfireDashboard(
+        "/ops/jobs",
+        new DashboardOptions
+        {
+            Authorization = [new PlatformAdminDashboardAuthorizationFilter()]
+        })
+    .RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
+
+using (var scope = app.Services.CreateScope())
+{
+    var recurringJobs = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
+    recurringJobs.AddOrUpdate<IAppointmentReminderScheduleService>(
+        "appointment-reminder-reconciliation",
+        service => service.ReconcileAsync(CancellationToken.None),
+        "*/5 * * * *",
+        new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+}
 
 app.Run();

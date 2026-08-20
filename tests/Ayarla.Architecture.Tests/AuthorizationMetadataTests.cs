@@ -1,6 +1,7 @@
 using Ayarla.Application.DTOs.Dashboard;
 using Ayarla.WebAPI.Authorization;
 using Ayarla.WebAPI.Controllers;
+using Ayarla.WebAPI.Hubs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -34,6 +35,46 @@ public class AuthorizationMetadataTests
         AssertPolicy(
             typeof(EmployeeServiceController).GetMethod(nameof(EmployeeServiceController.RejectService))!,
             AuthorizationPolicies.BusinessOwner);
+    }
+
+    [Fact]
+    public void Attendance_qr_and_reports_require_owner_while_scans_require_employee()
+    {
+        AssertPolicy(
+            typeof(AttendanceController).GetMethod(nameof(AttendanceController.GetQrCode))!,
+            AuthorizationPolicies.BusinessOwner);
+        AssertPolicy(
+            typeof(AttendanceController).GetMethod(nameof(AttendanceController.GetTenantShifts))!,
+            AuthorizationPolicies.BusinessOwner);
+        AssertPolicy(
+            typeof(AttendanceController).GetMethod(nameof(AttendanceController.Scan))!,
+            AuthorizationPolicies.Employee);
+        AssertPolicy(
+            typeof(AttendanceController).GetMethod(nameof(AttendanceController.GetMyShifts))!,
+            AuthorizationPolicies.Employee);
+    }
+
+    [Fact]
+    public void Chat_requires_authentication_and_customer_policy_to_start_conversations()
+    {
+        Assert.NotEmpty(typeof(ChatController)
+            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true));
+        Assert.NotEmpty(typeof(ChatHub)
+            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true));
+        AssertPolicy(
+            typeof(ChatController).GetMethod(nameof(ChatController.StartConversation))!,
+            AuthorizationPolicies.Customer);
+        Assert.Null(typeof(Ayarla.Application.DTOs.Chat.CreateConversationDto)
+            .GetProperty("TenantId"));
+        Assert.Null(typeof(Ayarla.Application.DTOs.Chat.SendChatMessageDto)
+            .GetProperty("TenantId"));
+    }
+
+    [Fact]
+    public void Appointment_reminder_history_and_realtime_hub_require_customer_policy()
+    {
+        AssertPolicy(typeof(NotificationController), AuthorizationPolicies.Customer);
+        AssertPolicy(typeof(NotificationHub), AuthorizationPolicies.Customer);
     }
 
     [Fact]

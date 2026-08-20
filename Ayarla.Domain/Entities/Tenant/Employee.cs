@@ -16,10 +16,13 @@ public class Employee : BaseEntity, ITenantOwned
     public AppUser User { get; private set; } = null!;
     public string Title { get; private set; } = string.Empty;
     public long BookingRevision { get; private set; }
+    public long AttendanceRevision { get; private set; }
     public ICollection<EmployeeService> Services { get; private set; } = new List<EmployeeService>();
     public ICollection<EmployeeSchedule> Schedules { get; private set; } = new List<EmployeeSchedule>();
     public ICollection<Appointment> Appointments { get; private set; } = new List<Appointment>();
     public ICollection<Review> Reviews { get; private set; } = new List<Review>();
+    public ICollection<AttendanceShift> AttendanceShifts { get; private set; } = new List<AttendanceShift>();
+    public ICollection<AttendanceScan> AttendanceScans { get; private set; } = new List<AttendanceScan>();
 
     public static Employee Create(Guid tenantId, Guid userId, string title)
     {

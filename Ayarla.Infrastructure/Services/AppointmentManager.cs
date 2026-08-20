@@ -1,6 +1,7 @@
 using System.Data;
 using Ayarla.Application.DTOs.Appointment;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Domain.Enums;
 using Ayarla.Domain.Scheduling;
@@ -17,11 +18,16 @@ public sealed class AppointmentManager : IAppointmentManager
 
     private readonly AppDbContext _context;
     private readonly TimeProvider _timeProvider;
+    private readonly IAppointmentReminderScheduleService _reminderScheduleService;
 
-    public AppointmentManager(AppDbContext context, TimeProvider timeProvider)
+    public AppointmentManager(
+        AppDbContext context,
+        TimeProvider timeProvider,
+        IAppointmentReminderScheduleService reminderScheduleService)
     {
         _context = context;
         _timeProvider = timeProvider;
+        _reminderScheduleService = reminderScheduleService;
     }
 
     public async Task<List<AvailableAppointmentSlotDto>> GetAvailableTimeSlotsAsync(
@@ -105,8 +111,25 @@ public sealed class AppointmentManager : IAppointmentManager
             service.Price!.Value,
             request.CustomerNote);
         _context.Appointments.Add(appointment);
+        var reminders = new[]
+            {
+                (AppointmentReminderType.OneDayBefore, startAtUtc.AddDays(-1)),
+                (AppointmentReminderType.TwoHoursBefore, startAtUtc.AddHours(-2))
+            }
+            .Where(definition => definition.Item2 > _timeProvider.GetUtcNow().UtcDateTime)
+            .Select(definition => AppointmentReminder.Create(
+                business.TenantId,
+                appointment.Id,
+                customerId,
+                definition.Item1,
+                definition.Item2,
+                startAtUtc))
+            .ToArray();
+        _context.AppointmentReminders.AddRange(reminders);
         await _context.SaveChangesAsync();
         await transaction.CommitAsync();
+        await _reminderScheduleService.TryScheduleAsync(
+            reminders.Select(reminder => reminder.Id).ToArray());
         return appointment.Id;
     }
 

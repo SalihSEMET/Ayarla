@@ -360,3 +360,34 @@ export type BusinessProfile = {
   timeZoneId: string;
   openingHours: BusinessOpeningHourInput[];
 };
+
+export type PlatformSummary = {
+  activeBusinesses: number;
+  activeUsers: number;
+  totalAppointments: number;
+  completedAppointments: number;
+  pendingAppointments: number;
+  failedReminders: number;
+  completedTransactionVolume: number;
+};
+
+export enum SubscriptionPlan {
+  Basic = 1,
+  Pro = 2,
+  Enterprise = 3,
+}
+
+export type PlatformBusiness = {
+  businessId: Guid;
+  tenantId: Guid;
+  businessName: string;
+  category: string;
+  city: string;
+  district: string;
+  ownerEmail: string;
+  subscriptionPlan: SubscriptionPlan;
+  employeeCount: number;
+  appointmentCount: number;
+  completedRevenue: number;
+  createdAtUtc: IsoDateTime;
+};

@@ -92,6 +92,7 @@ builder.Services.AddScoped<IChatManager, ChatManager>();
 builder.Services.AddScoped<IAppointmentReminderScheduleService, AppointmentReminderScheduleService>();
 builder.Services.AddScoped<IAppointmentReminderDispatcher, AppointmentReminderDispatcher>();
 builder.Services.AddScoped<IAppointmentReminderQueryService, AppointmentReminderQueryService>();
+builder.Services.AddScoped<IPlatformAdminService, PlatformAdminService>();
 builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
 builder.Services.AddSingleton<IReminderNotificationGateway, SignalRReminderNotificationGateway>();
 

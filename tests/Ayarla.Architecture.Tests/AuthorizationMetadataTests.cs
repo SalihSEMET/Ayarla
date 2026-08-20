@@ -84,6 +84,12 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
+    public void Platform_observability_requires_super_admin_policy()
+    {
+        AssertPolicy(typeof(PlatformAdminController), AuthorizationPolicies.PlatformAdmin);
+    }
+
+    [Fact]
     public void Customer_write_endpoints_require_customer_policy()
     {
         var bookAppointment = typeof(AppointmentController)

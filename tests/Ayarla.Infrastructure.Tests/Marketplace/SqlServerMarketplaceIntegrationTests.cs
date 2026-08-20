@@ -33,6 +33,7 @@ public sealed class SqlServerMarketplaceIntegrationTests
             await ConfigureOpeningHoursAsync(databaseConnectionString, scenario);
             await AssertSpatialIndexExistsAsync(databaseConnectionString);
             await AssertDiscoveryQueriesAsync(databaseConnectionString, scenario);
+            await AssertPlatformAdminQueriesAsync(databaseConnectionString, scenario);
         }
         finally
         {
@@ -305,6 +306,28 @@ public sealed class SqlServerMarketplaceIntegrationTests
         var service = Assert.Single(employee.Services);
         Assert.Equal(scenario.ApprovedServiceId, service.Id);
         Assert.Equal(10, service.BufferInMinutes);
+    }
+
+    private static async Task AssertPlatformAdminQueriesAsync(
+        string connectionString,
+        MarketplaceScenario scenario)
+    {
+        await using var context = CreateContext(connectionString, null);
+        var manager = new PlatformAdminService(context);
+
+        var summary = await manager.GetSummaryAsync();
+        Assert.Equal(3, summary.ActiveBusinesses);
+        Assert.Equal(3, summary.ActiveUsers);
+        Assert.Equal(0, summary.TotalAppointments);
+
+        var businesses = await manager.GetBusinessesAsync();
+        Assert.Equal(3, businesses.Count);
+        var openBusiness = Assert.Single(
+            businesses,
+            business => business.BusinessId == scenario.OpenBusinessId);
+        Assert.Equal(1, openBusiness.EmployeeCount);
+        Assert.Equal(0, openBusiness.AppointmentCount);
+        Assert.Equal("marketplace-owner@ayarla.test", openBusiness.OwnerEmail);
     }
 
     private static UpdateBusinessOpeningHoursDto CreateWeek(

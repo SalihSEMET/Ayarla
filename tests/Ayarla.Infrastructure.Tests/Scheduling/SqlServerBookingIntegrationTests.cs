@@ -6,6 +6,7 @@ using Ayarla.Infrastructure.Persistence.Contexts;
 using Ayarla.Infrastructure.Services;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using NetTopologySuite.Geometries;
 using EmployeeServiceEntity = Ayarla.Domain.Entities.Tenant.EmployeeService;
 
 namespace Ayarla.Infrastructure.Tests.Scheduling;
@@ -79,6 +80,7 @@ public sealed class SqlServerBookingIntegrationTests
                 OwnerId = owner.Id,
                 Name = "First Business",
                 Category = "Barber",
+                Location = new Point(29.03, 40.99) { SRID = 4326 },
                 City = "Istanbul",
                 District = "Kadikoy",
                 Neighborhood = "Caferaga",
@@ -92,6 +94,7 @@ public sealed class SqlServerBookingIntegrationTests
                 OwnerId = owner.Id,
                 Name = "Second Business",
                 Category = "Salon",
+                Location = new Point(29.00, 41.04) { SRID = 4326 },
                 City = "Istanbul",
                 District = "Besiktas",
                 Neighborhood = "Sinanpasa",
@@ -207,7 +210,7 @@ public sealed class SqlServerBookingIntegrationTests
     private static AppDbContext CreateContext(string connectionString, Guid? tenantId)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlServer(connectionString)
+            .UseSqlServer(connectionString, sqlServer => sqlServer.UseNetTopologySuite())
             .Options;
         return new AppDbContext(options, new TestTenantService(tenantId));
     }

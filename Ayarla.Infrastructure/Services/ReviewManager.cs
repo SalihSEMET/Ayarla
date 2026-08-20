@@ -58,8 +58,12 @@ public sealed class ReviewManager : IReviewManager
             .IgnoreQueryFilters()
             .Where(review => review.TenantId == request.TenantId && review.IsActive)
             .AverageAsync(review => (double)review.Rating);
+        var reviewCount = await _context.Reviews
+            .IgnoreQueryFilters()
+            .CountAsync(review => review.TenantId == request.TenantId && review.IsActive);
         var business = await _context.Businesses.SingleAsync(item => item.TenantId == request.TenantId);
-        business.AvarageRating = averageRating;
+        business.AverageRating = averageRating;
+        business.ReviewCount = reviewCount;
         business.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
         return true;

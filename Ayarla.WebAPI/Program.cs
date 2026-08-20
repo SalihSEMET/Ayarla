@@ -69,7 +69,7 @@ builder.Services.AddScoped<IReviewManager, ReviewManager>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
-    options.UseSqlServer(connectionString);
+    options.UseSqlServer(connectionString, sqlServer => sqlServer.UseNetTopologySuite());
 });
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

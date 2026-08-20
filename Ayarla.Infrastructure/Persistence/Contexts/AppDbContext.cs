@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
 
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<Business> Businesses => Set<Business>();
+    public DbSet<BusinessOpeningHour> BusinessOpeningHours => Set<BusinessOpeningHour>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<UserRoleAssignment> UserRoleAssignments => Set<UserRoleAssignment>();
     public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
@@ -40,7 +41,32 @@ public class AppDbContext : DbContext
 
     private static void ConfigurePlatformModel(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<Business>().ToTable("Businesses", "dbo");
+        modelBuilder.Entity<Business>().ToTable(
+            "Businesses",
+            "dbo",
+            table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_Businesses_Rating",
+                    "[AverageRating] BETWEEN 0 AND 5 AND [ReviewCount] >= 0");
+                table.HasCheckConstraint(
+                    "CK_Businesses_LocationSrid",
+                    "[Location].STSrid = 4326");
+            });
+        modelBuilder.Entity<BusinessOpeningHour>().ToTable(
+                "BusinessOpeningHours",
+                "dbo",
+            table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_BusinessOpeningHours_DayOfWeek",
+                    "[DayOfWeek] BETWEEN 0 AND 6");
+                table.HasCheckConstraint(
+                    "CK_BusinessOpeningHours_State",
+                    "([IsClosed] = 1 AND [IsOpen24Hours] = 0 AND [OpensAt] IS NULL AND [ClosesAt] IS NULL) OR " +
+                    "([IsClosed] = 0 AND [IsOpen24Hours] = 1 AND [OpensAt] IS NULL AND [ClosesAt] IS NULL) OR " +
+                    "([IsClosed] = 0 AND [IsOpen24Hours] = 0 AND [OpensAt] IS NOT NULL AND [ClosesAt] IS NOT NULL AND [OpensAt] <> [ClosesAt])");
+            });
         modelBuilder.Entity<AppUser>().ToTable("Users", "dbo");
         modelBuilder.Entity<Tenant>().ToTable("Tenants", "dbo");
         modelBuilder.Entity<UserRoleAssignment>().ToTable(
@@ -99,7 +125,26 @@ public class AppDbContext : DbContext
             .HasOne(x => x.Owner)
             .WithMany(x => x.OwnedBusinesses)
             .HasForeignKey(x => x.OwnerId);
+        modelBuilder.Entity<BusinessOpeningHour>()
+            .HasOne(x => x.Business)
+            .WithMany(x => x.OpeningHours)
+            .HasForeignKey(x => x.BusinessId);
+        modelBuilder.Entity<Business>().Property(x => x.Name).HasMaxLength(200);
+        modelBuilder.Entity<Business>().Property(x => x.Category).HasMaxLength(100);
+        modelBuilder.Entity<Business>().Property(x => x.Location).HasColumnType("geography");
+        modelBuilder.Entity<Business>().Property(x => x.City).HasMaxLength(100);
+        modelBuilder.Entity<Business>().Property(x => x.District).HasMaxLength(100);
+        modelBuilder.Entity<Business>().Property(x => x.Neighborhood).HasMaxLength(150);
+        modelBuilder.Entity<Business>().Property(x => x.Street).HasMaxLength(200);
+        modelBuilder.Entity<Business>().Property(x => x.AddressDetail).HasMaxLength(500);
         modelBuilder.Entity<Business>().Property(x => x.TimeZoneId).HasMaxLength(100);
+        modelBuilder.Entity<Business>().Property(x => x.LogoUrl).HasMaxLength(2048);
+        modelBuilder.Entity<Business>().HasIndex(x => x.TenantId).IsUnique();
+        modelBuilder.Entity<Business>()
+            .HasIndex(x => new { x.City, x.District, x.Category, x.AverageRating });
+        modelBuilder.Entity<BusinessOpeningHour>()
+            .HasIndex(x => new { x.BusinessId, x.DayOfWeek })
+            .IsUnique();
     }
 
     private void ConfigureOperationalModel(ModelBuilder modelBuilder)
@@ -254,6 +299,7 @@ public class AppDbContext : DbContext
         }
 
         modelBuilder.Entity<Business>().HasQueryFilter(x => x.IsActive);
+        modelBuilder.Entity<BusinessOpeningHour>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<AppUser>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<Tenant>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<UserRoleAssignment>().HasQueryFilter(x => x.IsActive);

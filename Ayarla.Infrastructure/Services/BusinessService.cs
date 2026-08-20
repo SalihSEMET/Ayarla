@@ -6,6 +6,7 @@ using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
+using NetTopologySuite.Geometries;
 
 namespace Ayarla.Infrastructure.Services;
 
@@ -86,8 +87,7 @@ public class BusinessService : IBusinessService
             OwnerId = user.Id,
             Name = request.BusinessName.Trim(),
             Category = request.Category.Trim(),
-            Latitude = request.Latitude,
-            Longitude = request.Longitude,
+            Location = new Point(request.Longitude, request.Latitude) { SRID = 4326 },
             City = request.City.Trim(),
             District = request.District.Trim(),
             Neighborhood = request.Neighborhood.Trim(),

@@ -1,5 +1,7 @@
 import { apiConfig } from './api-config';
 
+const apiRequestTimeoutMilliseconds = 15000;
+
 type QueryValue = boolean | number | string | null | undefined;
 
 export type ApiRequestOptions = Omit<RequestInit, 'body' | 'headers'> & {
@@ -61,8 +63,28 @@ export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
-  const { accessToken, body, headers: customHeaders, query, ...requestInit } = options;
+  const {
+    accessToken,
+    body,
+    headers: customHeaders,
+    query,
+    signal: externalSignal,
+    ...requestInit
+  } = options;
   const headers = new Headers(customHeaders);
+  const controller = new AbortController();
+  let timedOut = false;
+  const abortFromCaller = () => controller.abort(externalSignal?.reason);
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, apiRequestTimeoutMilliseconds);
+
+  if (externalSignal?.aborted) {
+    abortFromCaller();
+  } else {
+    externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
+  }
   headers.set('Accept', 'application/json');
 
   if (body !== undefined) {
@@ -79,13 +101,24 @@ export async function apiRequest<T>(
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'include',
       headers,
+      signal: controller.signal,
     });
   } catch (error) {
+    if (timedOut) {
+      throw new ApiError(
+        0,
+        'Sunucu zamanında yanıt vermedi. API servisinin çalıştığını kontrol edip tekrar dene.',
+      );
+    }
+
     throw new ApiError(
       0,
       'Sunucuya ulaşılamadı. İnternet bağlantını ve API adresini kontrol et.',
       { message: error instanceof Error ? error.message : undefined },
     );
+  } finally {
+    clearTimeout(timeout);
+    externalSignal?.removeEventListener('abort', abortFromCaller);
   }
 
   const payload = await parseResponse(response);

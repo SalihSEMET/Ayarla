@@ -59,6 +59,7 @@ export function RegisterBusinessScreen() {
   const [districts, setDistricts] = useState<SelectOption[]>([]);
   const [neighborhoods, setNeighborhoods] = useState<SelectOption[]>([]);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogReloadKey, setCatalogReloadKey] = useState(0);
   const [loadingProvinces, setLoadingProvinces] = useState(true);
   const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [loadingNeighborhoods, setLoadingNeighborhoods] = useState(false);
@@ -111,7 +112,7 @@ export function RegisterBusinessScreen() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [catalogReloadKey]);
 
   const selectProvince = async (provinceId: number) => {
     setValue('provinceId', provinceId, { shouldValidate: true });
@@ -315,7 +316,7 @@ export function RegisterBusinessScreen() {
             loading={loadingDistricts}
             onChange={(value) => void selectDistrict(value)}
             options={districts}
-            placeholder="Önce şehir seç"
+            placeholder={districts.length ? 'İlçe seç' : 'Önce şehir seç'}
             searchPlaceholder="İlçe ara..."
             value={field.value || null}
           />
@@ -334,7 +335,7 @@ export function RegisterBusinessScreen() {
               setValue('neighborhoodId', value, { shouldValidate: true })
             }
             options={neighborhoods}
-            placeholder="Önce ilçe seç"
+            placeholder={neighborhoods.length ? 'Mahalle seç' : 'Önce ilçe seç'}
             searchPlaceholder="Mahalle ara..."
             value={field.value || null}
           />
@@ -389,6 +390,18 @@ export function RegisterBusinessScreen() {
       </View>
 
       <FormError message={formError ?? apiError ?? catalogError} />
+      {catalogError ? (
+        <AppButton
+          fullWidth
+          label="Şehir listesini yeniden yükle"
+          onPress={() => {
+            setLoadingProvinces(true);
+            setCatalogError(null);
+            setCatalogReloadKey((current) => current + 1);
+          }}
+          variant="secondary"
+        />
+      ) : null}
       <AppButton
         disabled={Boolean(catalogError) || loadingProvinces}
         fullWidth

@@ -22,6 +22,10 @@ describe('apiRequest', () => {
     globalThis.fetch = fetchMock;
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('serializes JSON and attaches the bearer token', async () => {
     fetchMock.mockResolvedValue(response(200, { id: 'appointment-1' }));
 
@@ -53,5 +57,27 @@ describe('apiRequest', () => {
         status: 403,
       }),
     );
+  });
+
+  it('aborts an unreachable API request instead of loading forever', async () => {
+    jest.useFakeTimers();
+    fetchMock.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    );
+
+    const request = expect(apiRequest('/api/locations/provinces')).rejects.toEqual(
+      expect.objectContaining<ApiError>({
+        message:
+          'Sunucu zamanında yanıt vermedi. API servisinin çalıştığını kontrol edip tekrar dene.',
+        name: 'ApiError',
+        status: 0,
+      }),
+    );
+    await jest.advanceTimersByTimeAsync(15000);
+
+    await request;
   });
 });

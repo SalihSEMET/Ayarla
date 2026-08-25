@@ -27,10 +27,10 @@ export const queueApi = {
       method: 'PUT',
     }),
 
-  getPolicy: (employeeServiceId: string) =>
-    authenticatedRequest<QueuePolicy | null>(
+  getPolicy: async (employeeServiceId: string) =>
+    (await authenticatedRequest<QueuePolicy | null | undefined>(
       `/api/queue/policy/${employeeServiceId}`,
-    ),
+    )) ?? null,
 
   configurePolicy: (request: UpsertQueuePolicyRequest) =>
     authenticatedRequest<QueuePolicy>('/api/queue/policy', {

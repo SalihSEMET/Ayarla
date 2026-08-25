@@ -440,6 +440,12 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<DateTime>("ReservedUntilUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<DateTime>("StartAtUtc")
                         .HasColumnType("datetime2");
 

@@ -52,6 +52,9 @@ if (string.IsNullOrWhiteSpace(jwtOptions.SecretKey) || Encoding.UTF8.GetByteCoun
 var attendanceQrOptions = builder.Configuration
     .GetSection(AttendanceQrOptions.SectionName)
     .Get<AttendanceQrOptions>() ?? new AttendanceQrOptions();
+var noShowOptions = builder.Configuration
+    .GetSection(AppointmentNoShowOptions.SectionName)
+    .Get<AppointmentNoShowOptions>() ?? new AppointmentNoShowOptions();
 if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) || string.IsNullOrWhiteSpace(jwtOptions.Audience))
 {
     throw new InvalidOperationException("JwtSettings:Issuer and JwtSettings:Audience are required.");
@@ -60,10 +63,17 @@ if (jwtOptions.AccessTokenExpiryMinutes <= 0 || jwtOptions.RefreshTokenExpiryDay
 {
     throw new InvalidOperationException("JWT access and refresh token lifetimes must be positive.");
 }
+if (noShowOptions.GracePeriodMinutes is < 1 or > 240 ||
+    noShowOptions.BatchSize is < 1 or > 1000)
+{
+    throw new InvalidOperationException(
+        "No-show grace period must be 1-240 minutes and batch size must be 1-1000.");
+}
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(attendanceQrOptions);
+builder.Services.AddSingleton(noShowOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IAttendanceQrTokenProvider, HmacAttendanceQrTokenProvider>();
 builder.Services.AddSingleton<AttendanceQrSubscriptionRegistry>();
@@ -94,6 +104,7 @@ builder.Services.AddScoped<IAppointmentReminderDispatcher, AppointmentReminderDi
 builder.Services.AddScoped<IAppointmentReminderQueryService, AppointmentReminderQueryService>();
 builder.Services.AddScoped<IPlatformAdminService, PlatformAdminService>();
 builder.Services.AddScoped<IQueueManager, QueueManager>();
+builder.Services.AddScoped<IAppointmentNoShowService, AppointmentNoShowService>();
 builder.Services.AddScoped<IPushDeviceService, PushDeviceService>();
 builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
 builder.Services.AddSingleton<SignalRReminderNotificationGateway>();
@@ -319,6 +330,11 @@ using (var scope = app.Services.CreateScope())
     recurringJobs.AddOrUpdate<IAppointmentReminderScheduleService>(
         "appointment-reminder-reconciliation",
         service => service.ReconcileAsync(CancellationToken.None),
+        "*/5 * * * *",
+        new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    recurringJobs.AddOrUpdate<IAppointmentNoShowService>(
+        "appointment-no-show-automation",
+        service => service.ProcessOverdueAsync(CancellationToken.None),
         "*/5 * * * *",
         new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 }

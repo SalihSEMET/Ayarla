@@ -452,6 +452,7 @@ public class AppDbContext : DbContext
             .HasIndex(x => new { x.TenantId, x.EmployeeId, x.WorkDate, x.StartsAt })
             .IsUnique();
         modelBuilder.Entity<Appointment>().Property(x => x.TotalPrice).HasColumnType("decimal(18,2)");
+        modelBuilder.Entity<Appointment>().Property(x => x.RowVersion).IsRowVersion();
         modelBuilder.Entity<Appointment>().Property(x => x.CustomerNote).HasMaxLength(1000);
         modelBuilder.Entity<Appointment>().Property(x => x.StartAtUtc).HasConversion(utcDateTimeConverter);
         modelBuilder.Entity<Appointment>().Property(x => x.EndAtUtc).HasConversion(utcDateTimeConverter);

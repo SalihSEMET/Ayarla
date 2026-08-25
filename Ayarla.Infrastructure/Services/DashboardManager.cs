@@ -56,6 +56,20 @@ public sealed class DashboardManager : IDashboardManager
         appointment.TransitionTo(
             (AppointmentStatus)newStatus,
             _timeProvider.GetUtcNow().UtcDateTime);
+        if ((AppointmentStatus)newStatus is AppointmentStatus.Canceled or AppointmentStatus.NoShow)
+        {
+            var changedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+            var reminders = await _context.AppointmentReminders
+                .Where(reminder =>
+                    reminder.AppointmentId == appointment.Id &&
+                    reminder.Status != ReminderDeliveryStatus.Delivered &&
+                    reminder.Status != ReminderDeliveryStatus.Suppressed)
+                .ToListAsync();
+            foreach (var reminder in reminders)
+            {
+                reminder.Suppress(changedAtUtc);
+            }
+        }
         await _context.SaveChangesAsync();
         return true;
     }

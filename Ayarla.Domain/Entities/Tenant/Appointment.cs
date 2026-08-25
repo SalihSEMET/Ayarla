@@ -25,6 +25,7 @@ public class Appointment : BaseEntity, ITenantOwned
     public AppointmentStatus Status { get; private set; } = AppointmentStatus.Pending;
     public decimal TotalPrice { get; private set; }
     public string? CustomerNote { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
     public ICollection<Review> Reviews { get; private set; } = new List<Review>();
     public ICollection<AppointmentReminder> Reminders { get; private set; } = new List<AppointmentReminder>();
 

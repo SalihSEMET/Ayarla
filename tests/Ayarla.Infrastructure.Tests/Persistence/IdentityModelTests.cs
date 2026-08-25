@@ -162,6 +162,7 @@ public class IdentityModelTests
             constraint.Name == "CK_Appointments_Status");
         Assert.Contains(appointment.GetCheckConstraints(), constraint =>
             constraint.Name == "CK_Appointments_TotalPrice");
+        Assert.True(appointment.FindProperty(nameof(Appointment.RowVersion))?.IsConcurrencyToken);
         Assert.Contains(appointment.GetIndexes(), index =>
             index.Properties.Select(property => property.Name)
                 .SequenceEqual(["TenantId", "EmployeeId", "StartAtUtc"]));

@@ -1,0 +1,243 @@
+using Ayarla.Application.Interfaces;
+using Ayarla.Application.Interfaces.Notifications;
+using Ayarla.Application.Models.Notifications;
+using Ayarla.Domain.Entities.Shared;
+using Ayarla.Domain.Entities.Tenant;
+using Ayarla.Domain.Enums;
+using Ayarla.Infrastructure.Persistence.Contexts;
+using Ayarla.Infrastructure.Services;
+using Ayarla.Infrastructure.Tests;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using NetTopologySuite.Geometries;
+using EmployeeServiceEntity = Ayarla.Domain.Entities.Tenant.EmployeeService;
+
+namespace Ayarla.Infrastructure.Tests.Notifications;
+
+public sealed class SqlServerNoShowAutomationIntegrationTests
+{
+    private const string ConnectionStringVariable = "AYARLA_TEST_SQLSERVER";
+    private static readonly DateTimeOffset Now =
+        new(2030, 1, 2, 10, 0, 0, TimeSpan.Zero);
+
+    [SqlServerFact]
+    public async Task Only_overdue_approved_appointments_become_no_show_once()
+    {
+        var serverConnectionString = Environment.GetEnvironmentVariable(ConnectionStringVariable)
+            ?? throw new InvalidOperationException(
+                $"{ConnectionStringVariable} was removed after test discovery.");
+        var connectionString = CreateIsolatedDatabaseConnectionString(serverConnectionString);
+
+        try
+        {
+            var scenario = await InitializeScenarioAsync(connectionString);
+            var push = new RecordingPushGateway();
+            await using (var context = CreateContext(connectionString))
+            {
+                var service = new AppointmentNoShowService(
+                    context,
+                    new AppointmentNoShowOptions
+                    {
+                        GracePeriodMinutes = 15,
+                        BatchSize = 100
+                    },
+                    push,
+                    new FixedTimeProvider(Now),
+                    NullLogger<AppointmentNoShowService>.Instance);
+
+                Assert.Equal(1, await service.ProcessOverdueAsync());
+                Assert.Equal(0, await service.ProcessOverdueAsync());
+            }
+
+            var notification = Assert.Single(push.Notifications);
+            Assert.Equal(scenario.CustomerId, notification.RecipientUserId);
+            Assert.Equal("appointment-no-show", notification.Data["type"]);
+
+            await using var verification = CreateContext(connectionString);
+            var appointments = await verification.Appointments
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .ToDictionaryAsync(item => item.Id);
+            Assert.Equal(
+                AppointmentStatus.NoShow,
+                appointments[scenario.OverdueApprovedId].Status);
+            Assert.Equal(
+                AppointmentStatus.Approved,
+                appointments[scenario.FutureApprovedId].Status);
+            Assert.Equal(
+                AppointmentStatus.Pending,
+                appointments[scenario.OverduePendingId].Status);
+            var reminder = await verification.AppointmentReminders
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .SingleAsync(item => item.AppointmentId == scenario.OverdueApprovedId);
+            Assert.Equal(ReminderDeliveryStatus.Suppressed, reminder.Status);
+        }
+        finally
+        {
+            await using var cleanup = CreateContext(connectionString);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
+    private static async Task<NoShowScenario> InitializeScenarioAsync(string connectionString)
+    {
+        await using var context = CreateContext(connectionString);
+        await context.Database.MigrateAsync();
+        var tenant = Tenant.Create("No-show Tenant", $"no-show-{Guid.CreateVersion7():N}");
+        var owner = CreateUser("no-show-owner@ayarla.test");
+        var employeeUser = CreateUser("no-show-employee@ayarla.test");
+        var customer = CreateUser("no-show-customer@ayarla.test");
+        var employee = Employee.Create(tenant.Id, employeeUser.Id, "Barber");
+        var service = EmployeeServiceEntity.CreateApproved(
+            tenant.Id,
+            employee.Id,
+            "Haircut",
+            30,
+            0,
+            400m);
+        var business = new Business
+        {
+            TenantId = tenant.Id,
+            OwnerId = owner.Id,
+            Name = "No-show Business",
+            Category = "Barber",
+            Location = new Point(29.03, 40.99) { SRID = 4326 },
+            City = "Istanbul",
+            District = "Kadikoy",
+            Neighborhood = "Caferaga",
+            Street = "Test Street",
+            AddressDetail = "1",
+            TimeZoneId = "Europe/Istanbul"
+        };
+        var overdueStart = Now.UtcDateTime.AddMinutes(-20);
+        var overdueApproved = CreateAppointment(
+            tenant.Id,
+            customer.Id,
+            employee.Id,
+            service.Id,
+            overdueStart);
+        overdueApproved.TransitionTo(AppointmentStatus.Approved, overdueStart.AddMinutes(-10));
+        var futureApproved = CreateAppointment(
+            tenant.Id,
+            customer.Id,
+            employee.Id,
+            service.Id,
+            Now.UtcDateTime.AddMinutes(30));
+        futureApproved.TransitionTo(
+            AppointmentStatus.Approved,
+            Now.UtcDateTime.AddMinutes(-5));
+        var overduePending = CreateAppointment(
+            tenant.Id,
+            customer.Id,
+            employee.Id,
+            service.Id,
+            overdueStart.AddMinutes(-40));
+        var reminder = AppointmentReminder.Create(
+            tenant.Id,
+            overdueApproved.Id,
+            customer.Id,
+            AppointmentReminderType.TwoHoursBefore,
+            Now.UtcDateTime.AddMinutes(-30),
+            overdueStart);
+
+        context.AddRange(
+            tenant,
+            owner,
+            employeeUser,
+            customer,
+            employee,
+            service,
+            business,
+            overdueApproved,
+            futureApproved,
+            overduePending,
+            reminder);
+        await context.SaveChangesAsync();
+        return new NoShowScenario(
+            customer.Id,
+            overdueApproved.Id,
+            futureApproved.Id,
+            overduePending.Id);
+    }
+
+    private static Appointment CreateAppointment(
+        Guid tenantId,
+        Guid customerId,
+        Guid employeeId,
+        Guid serviceId,
+        DateTime startAtUtc) =>
+        Appointment.Create(
+            tenantId,
+            customerId,
+            employeeId,
+            serviceId,
+            startAtUtc,
+            startAtUtc.AddMinutes(30),
+            startAtUtc.AddMinutes(30),
+            400m,
+            null);
+
+    private static AppUser CreateUser(string email) => new()
+    {
+        FirstName = "No-show",
+        LastName = "Tester",
+        Email = email,
+        NormalizedEmail = email.ToUpperInvariant(),
+        PasswordHash = "integration-test"
+    };
+
+    private static string CreateIsolatedDatabaseConnectionString(string connectionString)
+    {
+        var builder = new SqlConnectionStringBuilder(connectionString)
+        {
+            InitialCatalog = $"Ayarla_NoShow_{Guid.NewGuid():N}"
+        };
+        return builder.ConnectionString;
+    }
+
+    private static AppDbContext CreateContext(string connectionString)
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer(connectionString, sqlServer => sqlServer.UseNetTopologySuite())
+            .Options;
+        return new AppDbContext(options, new TestTenantService());
+    }
+
+    private sealed record NoShowScenario(
+        Guid CustomerId,
+        Guid OverdueApprovedId,
+        Guid FutureApprovedId,
+        Guid OverduePendingId);
+
+    private sealed class RecordingPushGateway : IUserPushNotificationGateway
+    {
+        public List<UserPushNotification> Notifications { get; } = [];
+
+        public Task SendAsync(
+            UserPushNotification notification,
+            CancellationToken cancellationToken = default)
+        {
+            Notifications.Add(notification);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class TestTenantService : ITenantService
+    {
+        public Guid? GetTenantId() => null;
+    }
+
+    private sealed class FixedTimeProvider : TimeProvider
+    {
+        private readonly DateTimeOffset _utcNow;
+
+        public FixedTimeProvider(DateTimeOffset utcNow)
+        {
+            _utcNow = utcNow;
+        }
+
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+    }
+}

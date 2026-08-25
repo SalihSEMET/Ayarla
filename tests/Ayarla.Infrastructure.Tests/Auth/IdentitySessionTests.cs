@@ -68,6 +68,37 @@ public class IdentitySessionTests
     }
 
     [Fact]
+    public async Task Tenant_session_contains_only_global_and_selected_tenant_roles()
+    {
+        var user = CreateUser("multi-tenant@example.com");
+        var ownerTenantId = Guid.CreateVersion7();
+        var employeeTenantId = Guid.CreateVersion7();
+        var repository = new InMemoryIdentityRepository(user);
+        repository.RoleAssignments.Add(UserRoleAssignment.Create(user.Id, UserRole.Customer));
+        repository.RoleAssignments.Add(UserRoleAssignment.Create(
+            user.Id,
+            UserRole.BusinessOwner,
+            ownerTenantId));
+        repository.RoleAssignments.Add(UserRoleAssignment.Create(
+            user.Id,
+            UserRole.Employee,
+            employeeTenantId));
+        var jwtProvider = new CapturingJwtProvider(Now.UtcDateTime.AddMinutes(15));
+        var service = CreateAuthService(repository, jwtProvider);
+
+        var response = await service.CreateSessionAsync(user.Id, ownerTenantId);
+
+        Assert.Equal(ownerTenantId, jwtProvider.TenantId);
+        Assert.Equal(
+            [UserRole.BusinessOwner, UserRole.Customer],
+            jwtProvider.Roles.OrderBy(role => role).ToArray());
+        Assert.Equal(
+            [nameof(UserRole.BusinessOwner), nameof(UserRole.Customer)],
+            response.Roles);
+        Assert.DoesNotContain(nameof(UserRole.Employee), response.Roles);
+    }
+
+    [Fact]
     public async Task RefreshAsync_rotates_token_and_reuse_revokes_session_family()
     {
         var repository = new InMemoryIdentityRepository();

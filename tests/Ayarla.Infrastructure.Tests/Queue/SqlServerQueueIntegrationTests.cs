@@ -73,31 +73,50 @@ public sealed class SqlServerQueueIntegrationTests
                     staffContext,
                     new FixedTimeProvider(Now),
                     pushNotifications);
-                var called = await manager.CallNextAsync(
-                    scenario.CustomerIds[0],
+                Assert.NotNull(await manager.GetPolicyAsync(
+                    scenario.EmployeeUserId,
                     scenario.ServiceId,
-                    isOwner: true);
+                    isOwner: false));
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                    manager.GetPolicyAsync(
+                        scenario.EmployeeUserId,
+                        scenario.OtherServiceId,
+                        isOwner: false));
+                Assert.NotNull(await manager.GetPolicyAsync(
+                    scenario.OwnerId,
+                    scenario.OtherServiceId,
+                    isOwner: true));
+
+                var called = await manager.CallNextAsync(
+                    scenario.EmployeeUserId,
+                    scenario.ServiceId,
+                    isOwner: false);
                 Assert.Equal(2, called.QueueNumber);
                 Assert.True(called.CanStart);
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                    manager.CallNextAsync(
+                        scenario.EmployeeUserId,
+                        scenario.OtherServiceId,
+                        isOwner: false));
                 await Assert.ThrowsAsync<InvalidOperationException>(() =>
                     manager.CallNextAsync(
-                        scenario.CustomerIds[0],
+                        scenario.OwnerId,
                         scenario.ServiceId,
                         isOwner: true));
 
                 var serving = await manager.StartServiceAsync(
-                    scenario.CustomerIds[0],
+                    scenario.OwnerId,
                     called.Id,
                     isOwner: true);
                 Assert.True(serving.CanComplete);
                 var completed = await manager.CompleteServiceAsync(
-                    scenario.CustomerIds[0],
+                    scenario.OwnerId,
                     serving.Id,
                     isOwner: true);
                 Assert.False(completed.CanComplete);
 
                 var next = await manager.CallNextAsync(
-                    scenario.CustomerIds[0],
+                    scenario.OwnerId,
                     scenario.ServiceId,
                     isOwner: true);
                 Assert.Equal(3, next.QueueNumber);
@@ -106,10 +125,22 @@ public sealed class SqlServerQueueIntegrationTests
                     pushNotifications.Notifications,
                     notification => Assert.Equal("queue-called", notification.Data["type"]));
                 var staffEntries = await manager.GetStaffEntriesAsync(
-                    scenario.CustomerIds[0],
+                    scenario.OwnerId,
                     new DateOnly(2030, 1, 2),
                     isOwner: true);
                 Assert.Equal(3, staffEntries.Count);
+                var employeeEntries = await manager.GetStaffEntriesAsync(
+                    scenario.EmployeeUserId,
+                    new DateOnly(2030, 1, 2),
+                    isOwner: false);
+                Assert.Equal(3, employeeEntries.Count);
+                Assert.All(
+                    employeeEntries,
+                    entry => Assert.Equal(scenario.EmployeeId, entry.EmployeeId));
+                Assert.Empty(await manager.GetStaffEntriesAsync(
+                    scenario.OtherEmployeeUserId,
+                    new DateOnly(2030, 1, 2),
+                    isOwner: false));
             }
 
             await using var verification = CreateContext(connectionString, null);
@@ -137,10 +168,15 @@ public sealed class SqlServerQueueIntegrationTests
         var tenant = Tenant.Create("Queue Tenant", $"queue-{Guid.CreateVersion7():N}");
         var owner = CreateUser("queue-owner@ayarla.test");
         var employeeUser = CreateUser("queue-employee@ayarla.test");
+        var otherEmployeeUser = CreateUser("queue-other-employee@ayarla.test");
         var customers = Enumerable.Range(1, 3)
             .Select(index => CreateUser($"queue-customer-{index}@ayarla.test"))
             .ToArray();
         var employee = Employee.Create(tenant.Id, employeeUser.Id, "Barber");
+        var otherEmployee = Employee.Create(
+            tenant.Id,
+            otherEmployeeUser.Id,
+            "Nail technician");
         var service = EmployeeServiceEntity.CreateApproved(
             tenant.Id,
             employee.Id,
@@ -149,6 +185,18 @@ public sealed class SqlServerQueueIntegrationTests
             0,
             400m);
         var policy = EmployeeQueuePolicy.CreateDaily(tenant.Id, employee.Id, service.Id, 2);
+        var otherService = EmployeeServiceEntity.CreateApproved(
+            tenant.Id,
+            otherEmployee.Id,
+            "Manicure",
+            45,
+            0,
+            500m);
+        var otherPolicy = EmployeeQueuePolicy.CreateDaily(
+            tenant.Id,
+            otherEmployee.Id,
+            otherService.Id,
+            4);
         var business = new Business
         {
             TenantId = tenant.Id,
@@ -164,13 +212,29 @@ public sealed class SqlServerQueueIntegrationTests
             TimeZoneId = "Europe/Istanbul"
         };
 
-        context.AddRange(tenant, owner, employeeUser, employee, service, policy, business);
+        context.AddRange(
+            tenant,
+            owner,
+            employeeUser,
+            otherEmployeeUser,
+            employee,
+            otherEmployee,
+            service,
+            otherService,
+            policy,
+            otherPolicy,
+            business);
         context.AddRange(customers);
         await context.SaveChangesAsync();
         return new QueueScenario(
             tenant.Id,
             business.Id,
+            owner.Id,
+            employeeUser.Id,
+            employee.Id,
+            otherEmployeeUser.Id,
             service.Id,
+            otherService.Id,
             customers.Select(customer => customer.Id).ToArray());
     }
 
@@ -225,7 +289,12 @@ public sealed class SqlServerQueueIntegrationTests
     private sealed record QueueScenario(
         Guid TenantId,
         Guid BusinessId,
+        Guid OwnerId,
+        Guid EmployeeUserId,
+        Guid EmployeeId,
+        Guid OtherEmployeeUserId,
         Guid ServiceId,
+        Guid OtherServiceId,
         Guid[] CustomerIds);
 
     private sealed record JoinOutcome(

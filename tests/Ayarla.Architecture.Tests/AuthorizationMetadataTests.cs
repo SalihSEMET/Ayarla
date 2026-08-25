@@ -163,6 +163,7 @@ public class AuthorizationMetadataTests
         AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Refresh))!);
         AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Revoke))!);
         AssertAnonymous(typeof(BusinessController));
+        AssertAnonymous(typeof(LocationController));
         AssertAnonymous(typeof(DiscoveryController));
         AssertAnonymous(
             typeof(AppointmentController).GetMethod(nameof(AppointmentController.GetAvailableSlots))!);
@@ -175,6 +176,7 @@ public class AuthorizationMetadataTests
     {
         AssertRateLimited(typeof(AuthController));
         AssertRateLimited(typeof(BusinessController));
+        AssertRateLimited(typeof(LocationController));
     }
 
     [Fact]

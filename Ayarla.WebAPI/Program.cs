@@ -26,6 +26,7 @@ using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.WebAPI.BackgroundJobs;
 using Hangfire;
 using Hangfire.SqlServer;
+using Microsoft.AspNetCore.DataProtection;
 
 const string clientCorsPolicy = "ClientApplications";
 
@@ -53,6 +54,9 @@ var attendanceQrOptions = builder.Configuration
 var noShowOptions = builder.Configuration
     .GetSection(AppointmentNoShowOptions.SectionName)
     .Get<AppointmentNoShowOptions>() ?? new AppointmentNoShowOptions();
+var businessLocationOptions = builder.Configuration
+    .GetSection(BusinessLocationVerificationOptions.SectionName)
+    .Get<BusinessLocationVerificationOptions>() ?? new BusinessLocationVerificationOptions();
 if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) || string.IsNullOrWhiteSpace(jwtOptions.Audience))
 {
     throw new InvalidOperationException("JwtSettings:Issuer and JwtSettings:Audience are required.");
@@ -67,11 +71,21 @@ if (noShowOptions.GracePeriodMinutes is < 1 or > 240 ||
     throw new InvalidOperationException(
         "No-show grace period must be 1-240 minutes and batch size must be 1-1000.");
 }
+if (businessLocationOptions.TokenLifetimeMinutes is < 1 or > 60 ||
+    businessLocationOptions.MaxDeviceAccuracyMeters is < 10 or > 5000 ||
+    businessLocationOptions.MaxDeviceDistanceMeters is < 100 or > 20000)
+{
+    throw new InvalidOperationException(
+        "Business location verification settings are outside the supported limits.");
+}
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache();
+builder.Services.AddDataProtection().SetApplicationName("Ayarla");
 builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(attendanceQrOptions);
 builder.Services.AddSingleton(noShowOptions);
+builder.Services.AddSingleton(businessLocationOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IAttendanceQrTokenProvider, HmacAttendanceQrTokenProvider>();
 builder.Services.AddSingleton<AttendanceQrSubscriptionRegistry>();
@@ -104,6 +118,7 @@ builder.Services.AddScoped<IPlatformAdminService, PlatformAdminService>();
 builder.Services.AddScoped<IQueueManager, QueueManager>();
 builder.Services.AddScoped<IAppointmentNoShowService, AppointmentNoShowService>();
 builder.Services.AddScoped<IPushDeviceService, PushDeviceService>();
+builder.Services.AddScoped<IBusinessLocationVerificationService, BusinessLocationVerificationService>();
 builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
 builder.Services.AddSingleton<SignalRReminderNotificationGateway>();
 builder.Services.AddScoped<IReminderNotificationGateway, CompositeReminderNotificationGateway>();
@@ -116,6 +131,18 @@ builder.Services.AddHttpClient<IUserPushNotificationGateway, ExpoPushNotificatio
         client.DefaultRequestHeaders.Authorization =
             new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
     }
+});
+builder.Services.AddHttpClient<IBusinessAddressCatalog, TurkiyeAddressCatalogClient>(client =>
+{
+    client.BaseAddress = new Uri("https://api.turkiyeapi.dev/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddHttpClient<IAddressGeocoder, NominatimAddressGeocoder>(client =>
+{
+    client.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Ayarla/1.0");
+    client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("tr-TR");
 });
 
 builder.Services.AddHangfire(configuration => configuration

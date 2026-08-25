@@ -3,7 +3,9 @@ using Ayarla.Application.DTOs.Auth;
 using Ayarla.Application.DTOs.Business;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Repositories;
+using Ayarla.Application.Interfaces.Services;
 using Ayarla.Application.Models.Auth;
+using Ayarla.Application.Models.BusinessLocation;
 using Ayarla.Domain.Common;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
@@ -158,14 +160,21 @@ public class IdentitySessionTests
             new InMemoryRepository<Tenant>(),
             new InMemoryRepository<Business>(),
             new StubUnitOfWork(),
-            CreateAuthService(identityRepository));
+            CreateAuthService(identityRepository),
+            new StubBusinessLocationVerificationService());
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.RegisterBusinessAsync(new RegisterBusinessDto
             {
                 OwnerEmail = user.Email,
                 OwnerPassword = "StrongPassword123!",
-                BusinessName = "Admin Salon"
+                BusinessName = "Admin Salon",
+                ProvinceId = 34,
+                DistrictId = 1103,
+                NeighborhoodId = 40139,
+                Street = "Test Street",
+                AddressDetail = "No 1",
+                LocationVerificationToken = "verified-location-token"
             }));
 
         Assert.Equal(
@@ -313,6 +322,25 @@ public class IdentitySessionTests
         public void Dispose()
         {
         }
+    }
+
+    private sealed class StubBusinessLocationVerificationService
+        : IBusinessLocationVerificationService
+    {
+        public Task<Ayarla.Application.DTOs.BusinessLocation.BusinessLocationVerificationDto>
+            VerifyAsync(
+                Ayarla.Application.DTOs.BusinessLocation.VerifyBusinessLocationDto request,
+                CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public VerifiedBusinessLocation ReadVerifiedLocation(
+            string verificationToken,
+            int provinceId,
+            int districtId,
+            int neighborhoodId,
+            string street,
+            string addressDetail) =>
+            new("İstanbul", "Adalar", "Burgazada", 40.879, 29.07, "Europe/Istanbul");
     }
 
     private sealed class CapturingJwtProvider : IJwtProvider

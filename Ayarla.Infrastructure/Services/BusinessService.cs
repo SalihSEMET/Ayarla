@@ -17,23 +17,33 @@ public class BusinessService : IBusinessService
     private readonly IGenericRepository<Business> _businessRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuthService _authService;
+    private readonly IBusinessLocationVerificationService _locationVerification;
 
     public BusinessService(
         IIdentityRepository identityRepository,
         IGenericRepository<Tenant> tenantRepository,
         IGenericRepository<Business> businessRepository,
         IUnitOfWork unitOfWork,
-        IAuthService authService)
+        IAuthService authService,
+        IBusinessLocationVerificationService locationVerification)
     {
         _identityRepository = identityRepository;
         _tenantRepository = tenantRepository;
         _businessRepository = businessRepository;
         _unitOfWork = unitOfWork;
         _authService = authService;
+        _locationVerification = locationVerification;
     }
 
     public async Task<AuthResponseDto> RegisterBusinessAsync(RegisterBusinessDto request)
     {
+        var verifiedLocation = _locationVerification.ReadVerifiedLocation(
+            request.LocationVerificationToken,
+            request.ProvinceId,
+            request.DistrictId,
+            request.NeighborhoodId,
+            request.Street,
+            request.AddressDetail);
         var normalizedEmail = request.OwnerEmail.Trim().ToUpperInvariant();
         var user = await _identityRepository.FindUserByNormalizedEmailAsync(normalizedEmail);
         IReadOnlyList<UserRoleAssignment> existingAssignments = Array.Empty<UserRoleAssignment>();
@@ -63,8 +73,6 @@ public class BusinessService : IBusinessService
         var tenant = Tenant.Create(
             request.BusinessName,
             CreateTenantSlug(request.BusinessName));
-        var timeZone = ResolveTimeZone(request.TimeZoneId);
-
         if (user is null)
         {
             user = new AppUser
@@ -87,13 +95,15 @@ public class BusinessService : IBusinessService
             OwnerId = user.Id,
             Name = request.BusinessName.Trim(),
             Category = request.Category.Trim(),
-            Location = new Point(request.Longitude, request.Latitude) { SRID = 4326 },
-            City = request.City.Trim(),
-            District = request.District.Trim(),
-            Neighborhood = request.Neighborhood.Trim(),
+            Location = new Point(
+                verifiedLocation.Longitude,
+                verifiedLocation.Latitude) { SRID = 4326 },
+            City = verifiedLocation.City,
+            District = verifiedLocation.District,
+            Neighborhood = verifiedLocation.Neighborhood,
             Street = request.Street.Trim(),
             AddressDetail = request.AddressDetail.Trim(),
-            TimeZoneId = timeZone.Id
+            TimeZoneId = verifiedLocation.TimeZoneId
         };
 
         await _tenantRepository.AddAsync(tenant);
@@ -132,19 +142,4 @@ public class BusinessService : IBusinessService
         return $"{baseSlug}-{Guid.CreateVersion7():N}";
     }
 
-    private static TimeZoneInfo ResolveTimeZone(string timeZoneId)
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId.Trim());
-        }
-        catch (TimeZoneNotFoundException exception)
-        {
-            throw new ArgumentException("Business time zone is invalid.", nameof(timeZoneId), exception);
-        }
-        catch (InvalidTimeZoneException exception)
-        {
-            throw new ArgumentException("Business time zone is invalid.", nameof(timeZoneId), exception);
-        }
-    }
 }

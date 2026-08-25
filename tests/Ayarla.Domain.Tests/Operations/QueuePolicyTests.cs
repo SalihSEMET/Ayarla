@@ -59,4 +59,32 @@ public sealed class QueuePolicyTests
         Assert.Throws<InvalidOperationException>(() =>
             entry.Cancel(new DateTime(2030, 1, 2, 7, 6, 0, DateTimeKind.Utc)));
     }
+
+    [Fact]
+    public void Queue_entry_follows_call_start_complete_lifecycle()
+    {
+        var entry = QueueEntry.Create(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            new DateOnly(2030, 1, 2),
+            QueuePeriod.Daily,
+            1,
+            new DateTime(2030, 1, 2, 7, 0, 0, DateTimeKind.Utc));
+
+        entry.Call(new DateTime(2030, 1, 2, 7, 5, 0, DateTimeKind.Utc));
+        Assert.Equal(QueueEntryStatus.Called, entry.Status);
+        entry.StartService(new DateTime(2030, 1, 2, 7, 6, 0, DateTimeKind.Utc));
+        Assert.Equal(QueueEntryStatus.Serving, entry.Status);
+        entry.Complete(new DateTime(2030, 1, 2, 7, 30, 0, DateTimeKind.Utc));
+
+        Assert.Equal(QueueEntryStatus.Completed, entry.Status);
+        Assert.NotNull(entry.CalledAtUtc);
+        Assert.NotNull(entry.ServiceStartedAtUtc);
+        Assert.NotNull(entry.CompletedAtUtc);
+        Assert.Throws<InvalidOperationException>(() =>
+            entry.Call(new DateTime(2030, 1, 2, 7, 31, 0, DateTimeKind.Utc)));
+    }
 }

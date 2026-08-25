@@ -881,7 +881,13 @@ namespace Ayarla.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("NEWSEQUENTIALID()");
 
+                    b.Property<DateTime?>("CalledAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime>("CreatedAt")
@@ -920,6 +926,9 @@ namespace Ayarla.Infrastructure.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<DateTime?>("ServiceStartedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -949,6 +958,8 @@ namespace Ayarla.Infrastructure.Migrations
                     b.ToTable("QueueEntries", "ops", t =>
                         {
                             t.HasCheckConstraint("CK_QueueEntries_Cancellation", "([Status] = 5 AND [CancelledAtUtc] IS NOT NULL) OR ([Status] <> 5 AND [CancelledAtUtc] IS NULL)");
+
+                            t.HasCheckConstraint("CK_QueueEntries_Lifecycle", "([Status] = 1 AND [CalledAtUtc] IS NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 2 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 3 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 4 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NOT NULL) OR ([Status] IN (5, 6) AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL)");
 
                             t.HasCheckConstraint("CK_QueueEntries_Number", "[QueueNumber] > 0");
 

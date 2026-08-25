@@ -167,6 +167,7 @@ export function CustomerAppointmentsScreen() {
   const queues = useQuery({
     queryFn: queueApi.getMine,
     queryKey: ['customer', 'queues'],
+    refetchInterval: 10_000,
   });
   const cancel = useMutation({
     mutationFn: customerApi.cancelAppointment,

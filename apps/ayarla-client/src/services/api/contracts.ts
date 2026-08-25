@@ -187,7 +187,29 @@ export type QueueEntry = {
   peopleAhead: number;
   estimatedWaitMinutes: number;
   joinedAtUtc: IsoDateTime;
+  calledAtUtc: IsoDateTime | null;
+  serviceStartedAtUtc: IsoDateTime | null;
+  completedAtUtc: IsoDateTime | null;
   canCancel: boolean;
+};
+
+export type StaffQueueEntry = {
+  id: Guid;
+  employeeId: Guid;
+  employeeName: string;
+  employeeServiceId: Guid;
+  serviceName: string;
+  customerId: Guid;
+  customerName: string;
+  queueDate: string;
+  period: QueuePeriod;
+  queueNumber: number;
+  status: QueueEntryStatus;
+  joinedAtUtc: IsoDateTime;
+  calledAtUtc: IsoDateTime | null;
+  serviceStartedAtUtc: IsoDateTime | null;
+  canStart: boolean;
+  canComplete: boolean;
 };
 
 export type PublicEmployee = {

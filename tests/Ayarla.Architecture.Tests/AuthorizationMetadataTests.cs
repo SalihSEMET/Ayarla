@@ -124,6 +124,18 @@ public class AuthorizationMetadataTests
             typeof(QueueController).GetMethod(nameof(QueueController.DisablePolicy))!,
             AuthorizationPolicies.QueueStaff);
         AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.GetStaffEntries))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.CallNext))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.StartService))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.CompleteService))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
             typeof(QueueController).GetMethod(nameof(QueueController.Join))!,
             AuthorizationPolicies.Customer);
         AssertPolicy(

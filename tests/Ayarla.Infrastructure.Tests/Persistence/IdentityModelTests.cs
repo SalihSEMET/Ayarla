@@ -279,6 +279,8 @@ public class IdentityModelTests
         Assert.True(policyIndex.IsUnique);
         Assert.Contains(entry.GetCheckConstraints(), constraint =>
             constraint.Name == "CK_QueueEntries_Status");
+        Assert.Contains(entry.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_QueueEntries_Lifecycle");
         Assert.True(entry.FindProperty(nameof(QueueEntry.RowVersion))?.IsConcurrencyToken);
 
         var customerIndex = Assert.Single(entry.GetIndexes(), index =>

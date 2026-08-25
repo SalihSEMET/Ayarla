@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-stat
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
+import { QueueOperationsPanel } from '@/features/queue/components/queue-operations-panel';
 import { ApiError } from '@/services/api/api-client';
 import { AppointmentStatus } from '@/services/api/contracts';
 import { employeeApi } from '@/services/api/employee-api';
@@ -59,6 +60,7 @@ export function EmployeeTodayScreen() {
           />
         </View>
       </View>
+      <QueueOperationsPanel date={date} />
       {appointments.isPending ? <LoadingState label="Program yükleniyor…" /> : null}
       {appointments.isError ? (
         <ErrorState

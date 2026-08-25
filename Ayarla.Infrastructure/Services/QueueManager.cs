@@ -281,6 +281,98 @@ public sealed class QueueManager : IQueueManager
         await _context.SaveChangesAsync();
     }
 
+    public async Task<IReadOnlyList<StaffQueueEntryDto>> GetStaffEntriesAsync(
+        Guid userId,
+        DateOnly? localDate,
+        bool isOwner)
+    {
+        var tenantId = _context.TenantId
+            ?? throw new UnauthorizedAccessException("A tenant context is required.");
+        Guid? employeeId = null;
+        if (!isOwner)
+        {
+            employeeId = await _context.Employees
+                .Where(employee => employee.UserId == userId)
+                .Select(employee => (Guid?)employee.Id)
+                .SingleOrDefaultAsync()
+                ?? throw new UnauthorizedAccessException("An active employee profile is required.");
+        }
+
+        var queueDate = localDate ?? DateOnly.FromDateTime(
+            await GetTenantLocalNowAsync(tenantId));
+        return await QueryStaffEntries()
+            .Where(entry =>
+                entry.QueueDate == queueDate &&
+                (!employeeId.HasValue || entry.EmployeeId == employeeId.Value))
+            .OrderBy(entry => entry.EmployeeName)
+            .ThenBy(entry => entry.ServiceName)
+            .ThenBy(entry => entry.QueueNumber)
+            .ToListAsync();
+    }
+
+    public async Task<StaffQueueEntryDto> CallNextAsync(
+        Guid userId,
+        Guid employeeServiceId,
+        bool isOwner)
+    {
+        var service = await EnsureStaffCanManageServiceAsync(userId, employeeServiceId, isOwner);
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+        await LockEmployeeAsync(service.TenantId, service.EmployeeId);
+        var localNow = await GetTenantLocalNowAsync(service.TenantId);
+        var queueDate = DateOnly.FromDateTime(localNow);
+        var policy = await _context.EmployeeQueuePolicies
+            .SingleOrDefaultAsync(item => item.EmployeeServiceId == employeeServiceId)
+            ?? throw new InvalidOperationException("Queue is not enabled for this service.");
+        var period = policy.ResolvePeriod(TimeOnly.FromDateTime(localNow));
+        if (await _context.QueueEntries.AnyAsync(entry =>
+            entry.EmployeeServiceId == employeeServiceId &&
+            entry.QueueDate == queueDate &&
+            entry.Period == period &&
+            (entry.Status == QueueEntryStatus.Called ||
+             entry.Status == QueueEntryStatus.Serving)))
+        {
+            throw new InvalidOperationException(
+                "Finish the currently called customer before calling the next one.");
+        }
+
+        var next = await _context.QueueEntries
+            .Where(entry =>
+                entry.EmployeeServiceId == employeeServiceId &&
+                entry.QueueDate == queueDate &&
+                entry.Period == period &&
+                entry.Status == QueueEntryStatus.Waiting)
+            .OrderBy(entry => entry.QueueNumber)
+            .FirstOrDefaultAsync()
+            ?? throw new InvalidOperationException("There is no waiting customer in this queue.");
+        next.Call(_timeProvider.GetUtcNow().UtcDateTime);
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return await GetStaffEntryAsync(next.Id);
+    }
+
+    public async Task<StaffQueueEntryDto> StartServiceAsync(
+        Guid userId,
+        Guid queueEntryId,
+        bool isOwner)
+    {
+        var entry = await GetAuthorizedStaffEntryAsync(userId, queueEntryId, isOwner);
+        entry.StartService(_timeProvider.GetUtcNow().UtcDateTime);
+        await _context.SaveChangesAsync();
+        return await GetStaffEntryAsync(entry.Id);
+    }
+
+    public async Task<StaffQueueEntryDto> CompleteServiceAsync(
+        Guid userId,
+        Guid queueEntryId,
+        bool isOwner)
+    {
+        var entry = await GetAuthorizedStaffEntryAsync(userId, queueEntryId, isOwner);
+        entry.Complete(_timeProvider.GetUtcNow().UtcDateTime);
+        await _context.SaveChangesAsync();
+        return await GetStaffEntryAsync(entry.Id);
+    }
+
     private async Task<EmployeeServiceEntity> EnsureStaffCanManageServiceAsync(
         Guid userId,
         Guid employeeServiceId,
@@ -304,6 +396,25 @@ public sealed class QueueManager : IQueueManager
         }
 
         return service;
+    }
+
+    private async Task<QueueEntry> GetAuthorizedStaffEntryAsync(
+        Guid userId,
+        Guid queueEntryId,
+        bool isOwner)
+    {
+        var tenantId = _context.TenantId
+            ?? throw new UnauthorizedAccessException("A tenant context is required.");
+        var entry = await _context.QueueEntries
+            .Include(item => item.Employee)
+            .SingleOrDefaultAsync(item => item.Id == queueEntryId)
+            ?? throw new KeyNotFoundException("Queue entry not found.");
+        if (entry.TenantId != tenantId || (!isOwner && entry.Employee.UserId != userId))
+        {
+            throw new UnauthorizedAccessException("You cannot manage this queue entry.");
+        }
+
+        return entry;
     }
 
     private async Task<QueueReference> GetQueueReferenceAsync(
@@ -395,8 +506,45 @@ public sealed class QueueManager : IQueueManager
             QueueNumber = entry.QueueNumber,
             Status = entry.Status,
             JoinedAtUtc = new DateTimeOffset(entry.JoinedAtUtc),
+            CalledAtUtc = entry.CalledAtUtc.HasValue
+                ? new DateTimeOffset(entry.CalledAtUtc.Value)
+                : null,
+            ServiceStartedAtUtc = entry.ServiceStartedAtUtc.HasValue
+                ? new DateTimeOffset(entry.ServiceStartedAtUtc.Value)
+                : null,
+            CompletedAtUtc = entry.CompletedAtUtc.HasValue
+                ? new DateTimeOffset(entry.CompletedAtUtc.Value)
+                : null,
             CanCancel = entry.Status == QueueEntryStatus.Waiting
         };
+
+    private IQueryable<StaffQueueEntryDto> QueryStaffEntries() =>
+        _context.QueueEntries.AsNoTracking().Select(entry => new StaffQueueEntryDto
+        {
+            Id = entry.Id,
+            EmployeeId = entry.EmployeeId,
+            EmployeeName = entry.Employee.User.FirstName + " " + entry.Employee.User.LastName,
+            EmployeeServiceId = entry.EmployeeServiceId,
+            ServiceName = entry.EmployeeService.ServiceName,
+            CustomerId = entry.CustomerId,
+            CustomerName = entry.Customer.FirstName + " " + entry.Customer.LastName,
+            QueueDate = entry.QueueDate,
+            Period = entry.Period,
+            QueueNumber = entry.QueueNumber,
+            Status = entry.Status,
+            JoinedAtUtc = new DateTimeOffset(entry.JoinedAtUtc),
+            CalledAtUtc = entry.CalledAtUtc.HasValue
+                ? new DateTimeOffset(entry.CalledAtUtc.Value)
+                : null,
+            ServiceStartedAtUtc = entry.ServiceStartedAtUtc.HasValue
+                ? new DateTimeOffset(entry.ServiceStartedAtUtc.Value)
+                : null,
+            CanStart = entry.Status == QueueEntryStatus.Called,
+            CanComplete = entry.Status == QueueEntryStatus.Serving
+        });
+
+    private Task<StaffQueueEntryDto> GetStaffEntryAsync(Guid entryId) =>
+        QueryStaffEntries().SingleAsync(entry => entry.Id == entryId);
 
     private async Task<QueueEntryDto> GetEntryDtoAsync(Guid entryId, Guid customerId)
     {
@@ -432,6 +580,32 @@ public sealed class QueueManager : IQueueManager
     {
         var timeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
         return TimeZoneInfo.ConvertTimeFromUtc(_timeProvider.GetUtcNow().UtcDateTime, timeZone);
+    }
+
+    private async Task<DateTime> GetTenantLocalNowAsync(Guid tenantId)
+    {
+        var timeZoneId = await _context.Businesses
+            .Where(business => business.TenantId == tenantId)
+            .Select(business => business.TimeZoneId)
+            .SingleAsync();
+        return GetLocalNow(timeZoneId);
+    }
+
+    private async Task LockEmployeeAsync(Guid tenantId, Guid employeeId)
+    {
+        var lockedEmployees = await _context.Employees
+            .IgnoreQueryFilters()
+            .Where(employee =>
+                employee.TenantId == tenantId &&
+                employee.Id == employeeId &&
+                employee.IsActive)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(
+                employee => employee.BookingRevision,
+                employee => employee.BookingRevision + 1));
+        if (lockedEmployees != 1)
+        {
+            throw new KeyNotFoundException("Active employee not found.");
+        }
     }
 
     private static QueuePolicyDto ToPolicyDto(EmployeeQueuePolicy policy) => new()

@@ -240,6 +240,13 @@ public class AppDbContext : DbContext
                 table.HasCheckConstraint(
                     "CK_QueueEntries_Cancellation",
                     "([Status] = 5 AND [CancelledAtUtc] IS NOT NULL) OR ([Status] <> 5 AND [CancelledAtUtc] IS NULL)");
+                table.HasCheckConstraint(
+                    "CK_QueueEntries_Lifecycle",
+                    "([Status] = 1 AND [CalledAtUtc] IS NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR " +
+                    "([Status] = 2 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR " +
+                    "([Status] = 3 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NULL) OR " +
+                    "([Status] = 4 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NOT NULL) OR " +
+                    "([Status] IN (5, 6) AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL)");
             });
 
         modelBuilder.Entity<Employee>().HasAlternateKey(x => new { x.TenantId, x.Id });
@@ -488,6 +495,15 @@ public class AppDbContext : DbContext
             .HasConversion(utcDateTimeConverter);
         modelBuilder.Entity<QueueEntry>()
             .Property(x => x.CancelledAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<QueueEntry>()
+            .Property(x => x.CalledAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<QueueEntry>()
+            .Property(x => x.ServiceStartedAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<QueueEntry>()
+            .Property(x => x.CompletedAtUtc)
             .HasConversion(utcDateTimeConverter);
         modelBuilder.Entity<QueueEntry>()
             .HasIndex(x => new { x.TenantId, x.EmployeeServiceId, x.QueueDate, x.QueueNumber })

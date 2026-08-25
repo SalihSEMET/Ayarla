@@ -64,6 +64,44 @@ public sealed class SqlServerQueueIntegrationTests
                 Assert.Equal(30, replacement.EstimatedWaitMinutes);
             }
 
+            await using (var staffContext = CreateContext(connectionString, scenario.TenantId))
+            {
+                var manager = new QueueManager(staffContext, new FixedTimeProvider(Now));
+                var called = await manager.CallNextAsync(
+                    scenario.CustomerIds[0],
+                    scenario.ServiceId,
+                    isOwner: true);
+                Assert.Equal(2, called.QueueNumber);
+                Assert.True(called.CanStart);
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    manager.CallNextAsync(
+                        scenario.CustomerIds[0],
+                        scenario.ServiceId,
+                        isOwner: true));
+
+                var serving = await manager.StartServiceAsync(
+                    scenario.CustomerIds[0],
+                    called.Id,
+                    isOwner: true);
+                Assert.True(serving.CanComplete);
+                var completed = await manager.CompleteServiceAsync(
+                    scenario.CustomerIds[0],
+                    serving.Id,
+                    isOwner: true);
+                Assert.False(completed.CanComplete);
+
+                var next = await manager.CallNextAsync(
+                    scenario.CustomerIds[0],
+                    scenario.ServiceId,
+                    isOwner: true);
+                Assert.Equal(3, next.QueueNumber);
+                var staffEntries = await manager.GetStaffEntriesAsync(
+                    scenario.CustomerIds[0],
+                    new DateOnly(2030, 1, 2),
+                    isOwner: true);
+                Assert.Equal(3, staffEntries.Count);
+            }
+
             await using var verification = CreateContext(connectionString, null);
             var availability = await new QueueManager(
                 verification,

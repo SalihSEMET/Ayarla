@@ -33,6 +33,7 @@ export function JoinQueueScreen() {
     enabled: Boolean(businessId && serviceId),
     queryFn: () => queueApi.getAvailability(businessId, serviceId),
     queryKey: ['queue', 'availability', businessId, serviceId],
+    refetchInterval: 10_000,
   });
   const join = useMutation({
     mutationFn: () => queueApi.join(businessId, serviceId),

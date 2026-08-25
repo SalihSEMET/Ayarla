@@ -4,6 +4,7 @@ import type {
   QueueAvailability,
   QueueEntry,
   QueuePolicy,
+  StaffQueueEntry,
   UpsertQueuePolicyRequest,
 } from './contracts';
 
@@ -41,4 +42,27 @@ export const queueApi = {
     authenticatedRequest<void>(`/api/queue/policy/${employeeServiceId}`, {
       method: 'DELETE',
     }),
+
+  getStaffEntries: (date?: string) =>
+    authenticatedRequest<StaffQueueEntry[]>('/api/queue/staff/entries', {
+      query: { date },
+    }),
+
+  callNext: (employeeServiceId: string) =>
+    authenticatedRequest<StaffQueueEntry>(
+      `/api/queue/staff/services/${employeeServiceId}/call-next`,
+      { method: 'POST' },
+    ),
+
+  startService: (queueEntryId: string) =>
+    authenticatedRequest<StaffQueueEntry>(
+      `/api/queue/staff/entries/${queueEntryId}/start`,
+      { method: 'PUT' },
+    ),
+
+  completeService: (queueEntryId: string) =>
+    authenticatedRequest<StaffQueueEntry>(
+      `/api/queue/staff/entries/${queueEntryId}/complete`,
+      { method: 'PUT' },
+    ),
 };

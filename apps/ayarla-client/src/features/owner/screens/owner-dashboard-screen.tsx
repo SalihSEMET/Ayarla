@@ -12,6 +12,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-stat
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
+import { QueueOperationsPanel } from '@/features/queue/components/queue-operations-panel';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import {
@@ -150,6 +151,8 @@ export function OwnerDashboardScreen() {
           <MetricCard label="İptal" value={String(stats.data.canceledAppointments)} />
         </View>
       ) : null}
+
+      <QueueOperationsPanel />
 
       <View style={styles.section}>
         <SectionHeading title="Çalışan performansı" />

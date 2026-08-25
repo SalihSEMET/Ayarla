@@ -18,5 +18,8 @@ public sealed class QueueEntryDto
     public int PeopleAhead { get; set; }
     public int EstimatedWaitMinutes { get; set; }
     public DateTimeOffset JoinedAtUtc { get; set; }
+    public DateTimeOffset? CalledAtUtc { get; set; }
+    public DateTimeOffset? ServiceStartedAtUtc { get; set; }
+    public DateTimeOffset? CompletedAtUtc { get; set; }
     public bool CanCancel { get; set; }
 }

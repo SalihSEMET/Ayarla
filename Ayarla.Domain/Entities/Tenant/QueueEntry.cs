@@ -26,6 +26,9 @@ public class QueueEntry : BaseEntity, ITenantOwned
     public int QueueNumber { get; private set; }
     public QueueEntryStatus Status { get; private set; }
     public DateTime JoinedAtUtc { get; private set; }
+    public DateTime? CalledAtUtc { get; private set; }
+    public DateTime? ServiceStartedAtUtc { get; private set; }
+    public DateTime? CompletedAtUtc { get; private set; }
     public DateTime? CancelledAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
@@ -76,6 +79,42 @@ public class QueueEntry : BaseEntity, ITenantOwned
         Status = QueueEntryStatus.Cancelled;
         CancelledAtUtc = EnsureUtc(cancelledAtUtc);
         UpdatedAt = CancelledAtUtc;
+    }
+
+    public void Call(DateTime calledAtUtc)
+    {
+        if (Status != QueueEntryStatus.Waiting)
+        {
+            throw new InvalidOperationException("Only a waiting queue entry can be called.");
+        }
+
+        Status = QueueEntryStatus.Called;
+        CalledAtUtc = EnsureUtc(calledAtUtc);
+        UpdatedAt = CalledAtUtc;
+    }
+
+    public void StartService(DateTime startedAtUtc)
+    {
+        if (Status != QueueEntryStatus.Called)
+        {
+            throw new InvalidOperationException("Only a called queue entry can start service.");
+        }
+
+        Status = QueueEntryStatus.Serving;
+        ServiceStartedAtUtc = EnsureUtc(startedAtUtc);
+        UpdatedAt = ServiceStartedAtUtc;
+    }
+
+    public void Complete(DateTime completedAtUtc)
+    {
+        if (Status != QueueEntryStatus.Serving)
+        {
+            throw new InvalidOperationException("Only a queue entry in service can be completed.");
+        }
+
+        Status = QueueEntryStatus.Completed;
+        CompletedAtUtc = EnsureUtc(completedAtUtc);
+        UpdatedAt = CompletedAtUtc;
     }
 
     private static DateTime EnsureUtc(DateTime value) => value.Kind switch

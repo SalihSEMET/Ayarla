@@ -106,7 +106,7 @@ Faz 5, `apps/ayarla-client` altında Expo SDK 57 ve Expo Router ile tek kod taba
 - Müşteri; GPS destekli keşif, işletme/hizmet detayı, uygun saat seçimi, rezervasyon, iptal, değerlendirme, mesaj ve hatırlatma geçmişini kullanır.
 - Çalışan; günlük programını görür, kamerayla dinamik QR okutur, mesai kayıtlarını izler, hizmet önerir ve müşterilerle mesajlaşır.
 - İşletme yöneticisi; analitik ve randevu durumlarını, çalışan/takvim/hizmet operasyonlarını, canlı QR ekranını, çalışma saatlerini ve mesai raporunu yönetir.
-- Süper Admin; gerçek platform ve işletme hacmini salt okunur gözlemler. Ödeme altyapısı bulunmadığı için tahmini komisyon üretilmez.
+- Süper Admin; gerçek platform ve işletme hacmini salt okunur gözlemler. Tüm işletmeler aynı ücretsiz özellik setini kullanır; abonelik, ödeme ve komisyon altyapısı bulunmaz.
 - SignalR sohbet, QR ve reminder bağlantıları otomatik reconnect ve REST fallback ile çalışır. Refresh token Android/iOS'ta SecureStore'da; web'de HttpOnly cookie desteği gelene kadar yalnız bellekte tutulur.
 - EAS `development`, `preview`, `preview-simulator` ve `production` profilleri hazırdır. Preview Android profili doğrudan kurulabilen APK üretir; iOS fiziksel dağıtımı Apple Developer credentials gerektirir.
 

@@ -382,12 +382,6 @@ export type PlatformSummary = {
   completedTransactionVolume: number;
 };
 
-export enum SubscriptionPlan {
-  Basic = 1,
-  Pro = 2,
-  Enterprise = 3,
-}
-
 export type PlatformBusiness = {
   businessId: Guid;
   tenantId: Guid;
@@ -396,7 +390,6 @@ export type PlatformBusiness = {
   city: string;
   district: string;
   ownerEmail: string;
-  subscriptionPlan: SubscriptionPlan;
   employeeCount: number;
   appointmentCount: number;
   completedRevenue: number;

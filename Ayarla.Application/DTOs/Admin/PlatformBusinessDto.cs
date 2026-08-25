@@ -9,7 +9,6 @@ public sealed class PlatformBusinessDto
     public string City { get; set; } = string.Empty;
     public string District { get; set; } = string.Empty;
     public string OwnerEmail { get; set; } = string.Empty;
-    public int SubscriptionPlan { get; set; }
     public int EmployeeCount { get; set; }
     public int AppointmentCount { get; set; }
     public decimal CompletedRevenue { get; set; }

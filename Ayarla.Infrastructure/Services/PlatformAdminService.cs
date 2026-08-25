@@ -54,7 +54,6 @@ public sealed class PlatformAdminService : IPlatformAdminService
                 City = business.City,
                 District = business.District,
                 OwnerEmail = business.Owner.Email,
-                SubscriptionPlan = (int)business.Tenant.SubscriptionPlan,
                 CreatedAtUtc = business.CreatedAt
             })
             .ToListAsync();

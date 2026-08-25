@@ -19,6 +19,14 @@ public class IdentityModelTests
     }
 
     [Fact]
+    public void Businesses_and_tenants_have_no_subscription_tiers()
+    {
+        Assert.Null(typeof(Business).GetProperty("SubscriptionPlan"));
+        Assert.Null(typeof(Tenant).GetProperty("SubscriptionPlan"));
+        Assert.Null(typeof(Business).Assembly.GetType("Ayarla.Domain.Enums.SubscriptionPlan"));
+    }
+
+    [Fact]
     public void Global_and_tenant_roles_have_separate_unique_indexes()
     {
         using var context = CreateContext();

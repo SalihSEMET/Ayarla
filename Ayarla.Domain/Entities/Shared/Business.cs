@@ -1,5 +1,4 @@
 using Ayarla.Domain.Common;
-using Ayarla.Domain.Enums;
 using NetTopologySuite.Geometries;
 
 namespace Ayarla.Domain.Entities.Shared;
@@ -22,6 +21,5 @@ public class Business : BaseEntity
     public string? LogoUrl { get; set; }
     public double AverageRating { get; set; }
     public int ReviewCount { get; set; }
-    public SubscriptionPlan SubscriptionPlan { get; set; } = SubscriptionPlan.Basic;
     public ICollection<BusinessOpeningHour> OpeningHours { get; set; } = new List<BusinessOpeningHour>();
 }

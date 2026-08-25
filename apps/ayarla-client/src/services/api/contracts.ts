@@ -52,14 +52,35 @@ export type RegisterBusinessRequest = {
   ownerPassword: string;
   businessName: string;
   category: string;
-  latitude: number;
-  longitude: number;
-  city: string;
-  district: string;
-  neighborhood: string;
+  provinceId: number;
+  districtId: number;
+  neighborhoodId: number;
   street: string;
   addressDetail: string;
-  timeZoneId: string;
+  locationVerificationToken: string;
+};
+
+export type AddressOption = {
+  id: number;
+  name: string;
+};
+
+export type VerifyBusinessLocationRequest = {
+  provinceId: number;
+  districtId: number;
+  neighborhoodId: number;
+  street: string;
+  addressDetail: string;
+  deviceLatitude: number;
+  deviceLongitude: number;
+  deviceAccuracyMeters: number;
+};
+
+export type BusinessLocationVerification = {
+  verificationToken: string;
+  expiresAtUtc: IsoDateTime;
+  displayAddress: string;
+  attribution: string;
 };
 
 export type ApiMessage = {

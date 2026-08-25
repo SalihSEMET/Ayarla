@@ -56,7 +56,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Ayarla, yakındaki işletmeleri göstermek için konumunu kullanır."
+          "locationWhenInUsePermission": "Ayarla; yakındaki işletmeleri göstermek ve işletme adresini doğrulamak için konumunu kullanır."
         }
       ],
       [

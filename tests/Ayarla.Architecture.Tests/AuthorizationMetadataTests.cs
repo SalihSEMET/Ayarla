@@ -78,6 +78,15 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
+    public void Push_device_registration_requires_an_authenticated_user()
+    {
+        Assert.NotEmpty(typeof(PushDeviceController)
+            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true));
+        Assert.Empty(typeof(PushDeviceController)
+            .GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
+    }
+
+    [Fact]
     public void Employee_portal_requires_employee_policy()
     {
         AssertPolicy(typeof(EmployeePortalController), AuthorizationPolicies.Employee);

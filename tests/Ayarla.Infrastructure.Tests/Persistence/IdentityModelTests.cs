@@ -61,6 +61,24 @@ public class IdentityModelTests
     }
 
     [Fact]
+    public void Push_devices_are_user_owned_concurrency_safe_and_uniquely_active()
+    {
+        using var context = CreateContext();
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var device = designTimeModel.FindEntityType(typeof(DevicePushToken));
+
+        Assert.NotNull(device);
+        Assert.Equal("dbo", device.GetSchema());
+        Assert.True(device.FindProperty(nameof(DevicePushToken.RowVersion))?.IsConcurrencyToken);
+        Assert.Contains(device.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_DevicePushTokens_Platform");
+        Assert.All(device.GetIndexes().Where(index => index.IsUnique), index =>
+            Assert.Equal("[IsActive] = 1", index.GetFilter()));
+        Assert.Contains(device.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(AppUser));
+    }
+
+    [Fact]
     public void Operational_entities_are_required_tenant_rows_in_ops_schema()
     {
         using var context = CreateContext(Guid.CreateVersion7());

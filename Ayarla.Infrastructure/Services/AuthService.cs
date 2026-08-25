@@ -2,6 +2,7 @@ using Ayarla.Application.DTOs.Auth;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Authentication;
@@ -16,6 +17,7 @@ public class AuthService : IAuthService
     private readonly IRefreshTokenProvider _refreshTokenProvider;
     private readonly JwtOptions _jwtOptions;
     private readonly TimeProvider _timeProvider;
+    private readonly IPushDeviceService _pushDeviceService;
 
     public AuthService(
         IIdentityRepository identityRepository,
@@ -23,12 +25,30 @@ public class AuthService : IAuthService
         IRefreshTokenProvider refreshTokenProvider,
         JwtOptions jwtOptions,
         TimeProvider timeProvider)
+        : this(
+            identityRepository,
+            jwtProvider,
+            refreshTokenProvider,
+            jwtOptions,
+            timeProvider,
+            NoOpPushDeviceService.Instance)
+    {
+    }
+
+    public AuthService(
+        IIdentityRepository identityRepository,
+        IJwtProvider jwtProvider,
+        IRefreshTokenProvider refreshTokenProvider,
+        JwtOptions jwtOptions,
+        TimeProvider timeProvider,
+        IPushDeviceService pushDeviceService)
     {
         _identityRepository = identityRepository;
         _jwtProvider = jwtProvider;
         _refreshTokenProvider = refreshTokenProvider;
         _jwtOptions = jwtOptions;
         _timeProvider = timeProvider;
+        _pushDeviceService = pushDeviceService;
     }
 
     public async Task<AuthResponseDto> RegisterAsync(
@@ -156,6 +176,7 @@ public class AuthService : IAuthService
 
     public async Task RevokeAsync(
         string refreshToken,
+        string? deviceInstallationId = null,
         CancellationToken cancellationToken = default)
     {
         var tokenHash = _refreshTokenProvider.HashToken(refreshToken);
@@ -166,6 +187,13 @@ public class AuthService : IAuthService
         }
 
         session.Revoke(_timeProvider.GetUtcNow().UtcDateTime, "Signed out");
+        if (!string.IsNullOrWhiteSpace(deviceInstallationId))
+        {
+            await _pushDeviceService.UnregisterAsync(
+                session.UserId,
+                deviceInstallationId,
+                cancellationToken);
+        }
         await _identityRepository.SaveChangesAsync(cancellationToken);
     }
 
@@ -313,4 +341,19 @@ public class AuthService : IAuthService
     }
 
     private static string NormalizeEmail(string email) => email.Trim().ToUpperInvariant();
+
+    private sealed class NoOpPushDeviceService : IPushDeviceService
+    {
+        public static NoOpPushDeviceService Instance { get; } = new();
+
+        public Task RegisterAsync(
+            Guid userId,
+            Ayarla.Application.DTOs.Notifications.RegisterPushDeviceDto request,
+            CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task UnregisterAsync(
+            Guid userId,
+            string deviceInstallationId,
+            CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
 }

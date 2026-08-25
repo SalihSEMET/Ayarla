@@ -3,6 +3,17 @@ export type IsoDateTime = string;
 
 export type UserRole = 'SuperAdmin' | 'BusinessOwner' | 'Employee' | 'Customer';
 
+export enum PushDevicePlatform {
+  Android = 1,
+  Ios = 2,
+}
+
+export type RegisterPushDeviceRequest = {
+  expoPushToken: string;
+  deviceInstallationId: string;
+  platform: PushDevicePlatform;
+};
+
 export type TenantAccess = {
   tenantId: Guid;
   tenantName: string;

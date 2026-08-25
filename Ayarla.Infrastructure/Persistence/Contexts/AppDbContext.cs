@@ -22,6 +22,7 @@ public class AppDbContext : DbContext
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<UserRoleAssignment> UserRoleAssignments => Set<UserRoleAssignment>();
     public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
+    public DbSet<DevicePushToken> DevicePushTokens => Set<DevicePushToken>();
 
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<EmployeeService> EmployeeServices => Set<EmployeeService>();
@@ -83,6 +84,12 @@ public class AppDbContext : DbContext
                 "CK_UserRoleAssignments_Scope",
                 "([TenantId] IS NULL AND [Role] IN (1, 4)) OR ([TenantId] IS NOT NULL AND [Role] IN (2, 3))"));
         modelBuilder.Entity<AuthSession>().ToTable("AuthSessions", "dbo");
+        modelBuilder.Entity<DevicePushToken>().ToTable(
+            "DevicePushTokens",
+            "dbo",
+            table => table.HasCheckConstraint(
+                "CK_DevicePushTokens_Platform",
+                "[Platform] IN (1, 2)"));
 
         modelBuilder.Entity<AppUser>().Property(x => x.Email).HasMaxLength(320);
         modelBuilder.Entity<AppUser>().Property(x => x.NormalizedEmail).HasMaxLength(320);
@@ -123,6 +130,27 @@ public class AppDbContext : DbContext
             .HasOne(x => x.Tenant)
             .WithMany()
             .HasForeignKey(x => x.TenantId);
+        modelBuilder.Entity<DevicePushToken>()
+            .HasOne(x => x.User)
+            .WithMany(x => x.DevicePushTokens)
+            .HasForeignKey(x => x.UserId);
+        modelBuilder.Entity<DevicePushToken>().Property(x => x.ExpoPushToken).HasMaxLength(200);
+        modelBuilder.Entity<DevicePushToken>()
+            .Property(x => x.DeviceInstallationId)
+            .HasMaxLength(100);
+        modelBuilder.Entity<DevicePushToken>().Property(x => x.RowVersion).IsRowVersion();
+        modelBuilder.Entity<DevicePushToken>().Property(x => x.LastSeenAtUtc)
+            .HasConversion(new ValueConverter<DateTime, DateTime>(
+                value => value,
+                value => DateTime.SpecifyKind(value, DateTimeKind.Utc)));
+        modelBuilder.Entity<DevicePushToken>()
+            .HasIndex(x => x.ExpoPushToken)
+            .IsUnique()
+            .HasFilter("[IsActive] = 1");
+        modelBuilder.Entity<DevicePushToken>()
+            .HasIndex(x => new { x.UserId, x.DeviceInstallationId })
+            .IsUnique()
+            .HasFilter("[IsActive] = 1");
 
         modelBuilder.Entity<Business>()
             .HasOne(x => x.Tenant)
@@ -568,5 +596,6 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AppUser>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<Tenant>().HasQueryFilter(x => x.IsActive);
         modelBuilder.Entity<UserRoleAssignment>().HasQueryFilter(x => x.IsActive);
+        modelBuilder.Entity<DevicePushToken>().HasQueryFilter(x => x.IsActive);
     }
 }

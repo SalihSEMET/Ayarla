@@ -1,6 +1,8 @@
 using System.Data;
 using Ayarla.Application.DTOs.Queue;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.Application.Interfaces.Notifications;
+using Ayarla.Application.Models.Notifications;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Persistence.Contexts;
@@ -28,11 +30,21 @@ public sealed class QueueManager : IQueueManager
 
     private readonly AppDbContext _context;
     private readonly TimeProvider _timeProvider;
+    private readonly IUserPushNotificationGateway _pushNotifications;
 
     public QueueManager(AppDbContext context, TimeProvider timeProvider)
+        : this(context, timeProvider, NoOpPushNotificationGateway.Instance)
+    {
+    }
+
+    public QueueManager(
+        AppDbContext context,
+        TimeProvider timeProvider,
+        IUserPushNotificationGateway pushNotifications)
     {
         _context = context;
         _timeProvider = timeProvider;
+        _pushNotifications = pushNotifications;
     }
 
     public async Task<QueuePolicyDto?> GetPolicyAsync(
@@ -348,7 +360,24 @@ public sealed class QueueManager : IQueueManager
         next.Call(_timeProvider.GetUtcNow().UtcDateTime);
         await _context.SaveChangesAsync();
         await transaction.CommitAsync();
-        return await GetStaffEntryAsync(next.Id);
+        var result = await GetStaffEntryAsync(next.Id);
+        var businessName = await _context.Businesses
+            .Where(business => business.TenantId == service.TenantId)
+            .Select(business => business.Name)
+            .SingleAsync();
+        await _pushNotifications.SendAsync(new UserPushNotification(
+            next.CustomerId,
+            "Sıranız geldi",
+            $"{businessName} · {service.ServiceName} için #{next.QueueNumber} numaralı sıranız çağrıldı.",
+            new Dictionary<string, string>
+            {
+                ["type"] = "queue-called",
+                ["queueEntryId"] = next.Id.ToString(),
+                ["employeeServiceId"] = service.Id.ToString(),
+                ["url"] = "/customer/appointments"
+            },
+            $"queue-called-{next.Id:N}"));
+        return result;
     }
 
     public async Task<StaffQueueEntryDto> StartServiceAsync(
@@ -628,4 +657,13 @@ public sealed class QueueManager : IQueueManager
         Guid EmployeeId,
         int DurationInMinutes,
         EmployeeQueuePolicy? Policy);
+
+    private sealed class NoOpPushNotificationGateway : IUserPushNotificationGateway
+    {
+        public static NoOpPushNotificationGateway Instance { get; } = new();
+
+        public Task SendAsync(
+            UserPushNotification notification,
+            CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
 }

@@ -274,6 +274,63 @@ namespace Ayarla.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.DevicePushToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeviceInstallationId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ExpoPushToken")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("LastSeenAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Platform")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpoPushToken")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
+
+                    b.HasIndex("UserId", "DeviceInstallationId")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
+
+                    b.ToTable("DevicePushTokens", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_DevicePushTokens_Platform", "[Platform] IN (1, 2)");
+                        });
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1063,6 +1120,17 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("Business");
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.DevicePushToken", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "User")
+                        .WithMany("DevicePushTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.UserRoleAssignment", b =>
                 {
                     b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
@@ -1422,6 +1490,8 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("CustomerConversations");
 
                     b.Navigation("CustomerReviews");
+
+                    b.Navigation("DevicePushTokens");
 
                     b.Navigation("EmployeeProfiles");
 

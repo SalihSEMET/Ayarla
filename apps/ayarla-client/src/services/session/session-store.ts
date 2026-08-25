@@ -10,6 +10,7 @@ import type {
   TenantAccess,
   UserRole,
 } from '@/services/api/contracts';
+import { getDeviceInstallationId } from '@/services/notifications/device-notifications';
 
 import { inferSessionMode, type SessionMode } from './session-routing';
 import {
@@ -178,6 +179,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
     signOut: async () => {
       const refreshToken = await loadRefreshToken();
+      const deviceInstallationId = await getDeviceInstallationId();
       await clearRefreshToken();
       set({
         busy: false,
@@ -189,7 +191,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
       if (refreshToken) {
         try {
-          await authApi.revoke(refreshToken);
+          await authApi.revoke(refreshToken, deviceInstallationId ?? undefined);
         } catch {
           // Local credentials are already gone. A failed best-effort revoke
           // must not keep the user signed in on this device.

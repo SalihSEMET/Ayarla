@@ -20,4 +20,5 @@ public class AppUser : BaseEntity
     public ICollection<ChatMessage> SentChatMessages { get; set; } = new List<ChatMessage>();
     public ICollection<AppointmentReminder> AppointmentReminders { get; set; } = new List<AppointmentReminder>();
     public ICollection<QueueEntry> QueueEntries { get; set; } = new List<QueueEntry>();
+    public ICollection<DevicePushToken> DevicePushTokens { get; set; } = new List<DevicePushToken>();
 }

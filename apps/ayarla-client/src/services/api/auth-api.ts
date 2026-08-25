@@ -31,9 +31,9 @@ export const authApi = {
       method: 'POST',
     }),
 
-  revoke: (refreshToken: string) =>
+  revoke: (refreshToken: string, deviceInstallationId?: string) =>
     apiRequest<void>('/api/auth/revoke', {
-      body: { refreshToken },
+      body: { deviceInstallationId, refreshToken },
       method: 'POST',
     }),
 

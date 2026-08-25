@@ -1,5 +1,7 @@
 using Ayarla.Application.DTOs.Queue;
 using Ayarla.Application.Interfaces;
+using Ayarla.Application.Interfaces.Notifications;
+using Ayarla.Application.Models.Notifications;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Infrastructure.Persistence.Contexts;
@@ -66,7 +68,11 @@ public sealed class SqlServerQueueIntegrationTests
 
             await using (var staffContext = CreateContext(connectionString, scenario.TenantId))
             {
-                var manager = new QueueManager(staffContext, new FixedTimeProvider(Now));
+                var pushNotifications = new RecordingPushNotificationGateway();
+                var manager = new QueueManager(
+                    staffContext,
+                    new FixedTimeProvider(Now),
+                    pushNotifications);
                 var called = await manager.CallNextAsync(
                     scenario.CustomerIds[0],
                     scenario.ServiceId,
@@ -95,6 +101,10 @@ public sealed class SqlServerQueueIntegrationTests
                     scenario.ServiceId,
                     isOwner: true);
                 Assert.Equal(3, next.QueueNumber);
+                Assert.Equal(2, pushNotifications.Notifications.Count);
+                Assert.All(
+                    pushNotifications.Notifications,
+                    notification => Assert.Equal("queue-called", notification.Data["type"]));
                 var staffEntries = await manager.GetStaffEntriesAsync(
                     scenario.CustomerIds[0],
                     new DateOnly(2030, 1, 2),
@@ -245,5 +255,18 @@ public sealed class SqlServerQueueIntegrationTests
         }
 
         public override DateTimeOffset GetUtcNow() => _utcNow;
+    }
+
+    private sealed class RecordingPushNotificationGateway : IUserPushNotificationGateway
+    {
+        public List<UserPushNotification> Notifications { get; } = [];
+
+        public Task SendAsync(
+            UserPushNotification notification,
+            CancellationToken cancellationToken = default)
+        {
+            Notifications.Add(notification);
+            return Task.CompletedTask;
+        }
     }
 }

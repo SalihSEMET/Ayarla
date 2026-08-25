@@ -23,6 +23,8 @@ public class EmployeeService : BaseEntity, ITenantOwned
     public ServiceApprovalStatus ApprovalStatus { get; private set; }
     public string? RejectionReason { get; private set; }
     public ICollection<Appointment> Appointments { get; private set; } = new List<Appointment>();
+    public EmployeeQueuePolicy? QueuePolicy { get; private set; }
+    public ICollection<QueueEntry> QueueEntries { get; private set; } = new List<QueueEntry>();
 
     public static EmployeeService Propose(
         Guid tenantId,

@@ -75,7 +75,10 @@ public class AuthController : ControllerBase
         [FromBody] RefreshTokenDto request,
         CancellationToken cancellationToken)
     {
-        await _authService.RevokeAsync(request.RefreshToken, cancellationToken);
+        await _authService.RevokeAsync(
+            request.RefreshToken,
+            request.DeviceInstallationId,
+            cancellationToken);
         return NoContent();
     }
 

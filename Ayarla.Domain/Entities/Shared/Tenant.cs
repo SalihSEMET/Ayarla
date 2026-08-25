@@ -1,6 +1,5 @@
 using Ayarla.Domain.Common;
 using Ayarla.Domain.Entities.Tenant;
-using Ayarla.Domain.Enums;
 
 namespace Ayarla.Domain.Entities.Shared;
 
@@ -12,7 +11,6 @@ public class Tenant : BaseEntity
 
     public string Name { get; private set; } = string.Empty;
     public string Slug { get; private set; } = string.Empty;
-    public SubscriptionPlan SubscriptionPlan { get; private set; } = SubscriptionPlan.Basic;
     public ICollection<Business> Businesses { get; private set; } = new List<Business>();
     public ICollection<UserRoleAssignment> RoleAssignments { get; private set; } = new List<UserRoleAssignment>();
     public ICollection<Employee> Employees { get; private set; } = new List<Employee>();
@@ -25,6 +23,8 @@ public class Tenant : BaseEntity
     public ICollection<Conversation> Conversations { get; private set; } = new List<Conversation>();
     public ICollection<ChatMessage> ChatMessages { get; private set; } = new List<ChatMessage>();
     public ICollection<AppointmentReminder> AppointmentReminders { get; private set; } = new List<AppointmentReminder>();
+    public ICollection<EmployeeQueuePolicy> EmployeeQueuePolicies { get; private set; } = new List<EmployeeQueuePolicy>();
+    public ICollection<QueueEntry> QueueEntries { get; private set; } = new List<QueueEntry>();
 
     public static Tenant Create(string name, string slug)
     {

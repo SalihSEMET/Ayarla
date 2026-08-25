@@ -9,18 +9,10 @@ import { AppTextField } from '@/components/ui/app-text-field';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
-import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
 import { adminApi } from '@/services/api/admin-api';
 import { ApiError } from '@/services/api/api-client';
-import { SubscriptionPlan } from '@/services/api/contracts';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
-
-const planLabels = {
-  [SubscriptionPlan.Basic]: 'Basic',
-  [SubscriptionPlan.Pro]: 'Pro',
-  [SubscriptionPlan.Enterprise]: 'Enterprise',
-};
 
 export function AdminBusinessesScreen() {
   const [search, setSearch] = useState('');
@@ -72,19 +64,11 @@ export function AdminBusinessesScreen() {
       <View style={styles.list}>
         {visibleBusinesses?.map((business) => (
           <AppCard key={business.businessId} style={styles.card}>
-            <View style={styles.heading}>
-              <View style={styles.grow}>
-                <AppText variant="heading">{business.businessName}</AppText>
-                <AppText muted variant="caption">
-                  {business.category} · {business.district}, {business.city}
-                </AppText>
-              </View>
-              <StatusPill
-                label={planLabels[business.subscriptionPlan]}
-                tone={
-                  business.subscriptionPlan === SubscriptionPlan.Basic ? 'neutral' : 'success'
-                }
-              />
+            <View style={styles.grow}>
+              <AppText variant="heading">{business.businessName}</AppText>
+              <AppText muted variant="caption">
+                {business.category} · {business.district}, {business.city}
+              </AppText>
             </View>
             <AppText>{business.ownerEmail}</AppText>
             <View style={styles.metrics}>
@@ -111,12 +95,6 @@ export function AdminBusinessesScreen() {
 const styles = StyleSheet.create({
   card: { gap: spacing.md },
   grow: { flex: 1, gap: spacing.xxs, minWidth: 220 },
-  heading: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-  },
   hero: { gap: spacing.lg, paddingBottom: spacing.xl, paddingTop: spacing.xxl },
   list: { gap: spacing.md },
   metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },

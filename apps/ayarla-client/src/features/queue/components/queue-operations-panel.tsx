@@ -1,0 +1,182 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { StyleSheet, View } from 'react-native';
+
+import { AppButton } from '@/components/ui/app-button';
+import { AppCard } from '@/components/ui/app-card';
+import { AppText } from '@/components/ui/app-text';
+import { ErrorState, LoadingState } from '@/components/ui/async-state';
+import { SectionHeading } from '@/components/ui/section-heading';
+import { StatusPill } from '@/components/ui/status-pill';
+import { spacing } from '@/constants/theme';
+import { ApiError } from '@/services/api/api-client';
+import {
+  type StaffQueueEntry,
+  QueueEntryStatus,
+  QueuePeriod,
+} from '@/services/api/contracts';
+import { queueApi } from '@/services/api/queue-api';
+
+const statusDetails = {
+  [QueueEntryStatus.Waiting]: { label: 'Bekliyor', tone: 'warning' },
+  [QueueEntryStatus.Called]: { label: 'Çağrıldı', tone: 'info' },
+  [QueueEntryStatus.Serving]: { label: 'Hizmette', tone: 'success' },
+  [QueueEntryStatus.Completed]: { label: 'Tamamlandı', tone: 'neutral' },
+  [QueueEntryStatus.Cancelled]: { label: 'Ayrıldı', tone: 'danger' },
+  [QueueEntryStatus.Expired]: { label: 'Süresi doldu', tone: 'neutral' },
+} as const;
+
+const periodLabels = {
+  [QueuePeriod.Daily]: 'Günlük',
+  [QueuePeriod.Morning]: 'Sabah',
+  [QueuePeriod.Afternoon]: 'Öğleden sonra',
+} as const;
+
+type QueueOperation = {
+  action: 'call' | 'complete' | 'start';
+  id: string;
+};
+
+export function QueueOperationsPanel({ date }: { date?: string }) {
+  const queryClient = useQueryClient();
+  const entries = useQuery({
+    enabled: !date || /^\d{4}-\d{2}-\d{2}$/.test(date),
+    queryFn: () => queueApi.getStaffEntries(date),
+    queryKey: ['staff', 'queues', date ?? 'today'],
+    refetchInterval: 5_000,
+  });
+  const operation = useMutation({
+    mutationFn: ({ action, id }: QueueOperation) => {
+      if (action === 'call') return queueApi.callNext(id);
+      if (action === 'start') return queueApi.startService(id);
+      return queueApi.completeService(id);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['staff', 'queues'] });
+    },
+  });
+
+  const activeEntries =
+    entries.data?.filter((entry) =>
+      [
+        QueueEntryStatus.Waiting,
+        QueueEntryStatus.Called,
+        QueueEntryStatus.Serving,
+      ].includes(entry.status),
+    ) ?? [];
+  const serviceGroups = Array.from(
+    activeEntries.reduce((groups, entry) => {
+      const group = groups.get(entry.employeeServiceId) ?? [];
+      group.push(entry);
+      groups.set(entry.employeeServiceId, group);
+      return groups;
+    }, new Map<string, StaffQueueEntry[]>()),
+  );
+  const error =
+    entries.error instanceof ApiError
+      ? entries.error
+      : operation.error instanceof ApiError
+        ? operation.error
+        : null;
+
+  return (
+    <View style={styles.section}>
+      <SectionHeading
+        description="Her hizmette tek müşteri çağrılır; hizmet tamamlanınca sıradaki kişi çağrılabilir."
+        title="Canlı sıra yönetimi"
+      />
+      {entries.isPending ? <LoadingState label="Canlı sıralar yükleniyor…" /> : null}
+      {error ? <ErrorState message={error.message} /> : null}
+      {entries.data?.length === 0 ? (
+        <AppText muted>Bu tarih için sıraya katılmış müşteri yok.</AppText>
+      ) : null}
+
+      {serviceGroups.map(([serviceId, group]) => {
+        const waiting = group.filter((entry) => entry.status === QueueEntryStatus.Waiting);
+        const current = group.find(
+          (entry) =>
+            entry.status === QueueEntryStatus.Called ||
+            entry.status === QueueEntryStatus.Serving,
+        );
+        const first = group[0];
+        if (!first) return null;
+        return (
+          <AppCard key={serviceId} style={styles.serviceCard}>
+            <View style={styles.heading}>
+              <View style={styles.grow}>
+                <AppText variant="heading">{first.serviceName}</AppText>
+                <AppText muted variant="caption">
+                  {first.employeeName} · {periodLabels[first.period]} · {waiting.length} kişi bekliyor
+                </AppText>
+              </View>
+              <AppButton
+                disabled={Boolean(current) || waiting.length === 0}
+                label={current ? 'Aktif müşteri var' : 'Sıradakini çağır'}
+                loading={
+                  operation.isPending &&
+                  operation.variables?.action === 'call' &&
+                  operation.variables.id === serviceId
+                }
+                onPress={() => operation.mutate({ action: 'call', id: serviceId })}
+              />
+            </View>
+            {group.map((entry) => {
+              const status = statusDetails[entry.status];
+              return (
+                <View key={entry.id} style={styles.entryRow}>
+                  <AppText variant="display">#{entry.queueNumber}</AppText>
+                  <View style={styles.grow}>
+                    <AppText variant="bodyStrong">{entry.customerName}</AppText>
+                    <AppText muted variant="caption">
+                      {periodLabels[entry.period]}
+                    </AppText>
+                  </View>
+                  <StatusPill label={status.label} tone={status.tone} />
+                  {entry.canStart ? (
+                    <AppButton
+                      label="Hizmeti başlat"
+                      loading={
+                        operation.isPending && operation.variables?.id === entry.id
+                      }
+                      onPress={() => operation.mutate({ action: 'start', id: entry.id })}
+                      variant="secondary"
+                    />
+                  ) : null}
+                  {entry.canComplete ? (
+                    <AppButton
+                      label="Tamamla"
+                      loading={
+                        operation.isPending && operation.variables?.id === entry.id
+                      }
+                      onPress={() => operation.mutate({ action: 'complete', id: entry.id })}
+                    />
+                  ) : null}
+                </View>
+              );
+            })}
+          </AppCard>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  entryRow: {
+    alignItems: 'center',
+    borderTopColor: '#DEE5E1',
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+    paddingTop: spacing.md,
+  },
+  grow: { flex: 1, gap: spacing.xxs, minWidth: 180 },
+  heading: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+  },
+  section: { gap: spacing.md, paddingBottom: spacing.xl, paddingTop: spacing.xl },
+  serviceCard: { gap: spacing.md },
+});

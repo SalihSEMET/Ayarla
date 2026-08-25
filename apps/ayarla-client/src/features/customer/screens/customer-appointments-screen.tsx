@@ -17,8 +17,12 @@ import { ApiError } from '@/services/api/api-client';
 import {
   AppointmentStatus,
   type CustomerAppointment,
+  type QueueEntry,
+  QueueEntryStatus,
+  QueuePeriod,
 } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
+import { queueApi } from '@/services/api/queue-api';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 
 const statusDetails = {
@@ -28,6 +32,63 @@ const statusDetails = {
   [AppointmentStatus.Canceled]: { label: 'İptal edildi', tone: 'danger' },
   [AppointmentStatus.NoShow]: { label: 'Katılım olmadı', tone: 'neutral' },
 } as const;
+
+const queueStatusDetails = {
+  [QueueEntryStatus.Waiting]: { label: 'Sırada bekliyor', tone: 'warning' },
+  [QueueEntryStatus.Called]: { label: 'Çağrıldı', tone: 'info' },
+  [QueueEntryStatus.Serving]: { label: 'Hizmet başladı', tone: 'success' },
+  [QueueEntryStatus.Completed]: { label: 'Tamamlandı', tone: 'neutral' },
+  [QueueEntryStatus.Cancelled]: { label: 'İptal edildi', tone: 'danger' },
+  [QueueEntryStatus.Expired]: { label: 'Süresi doldu', tone: 'neutral' },
+} as const;
+
+const queuePeriodLabels = {
+  [QueuePeriod.Daily]: 'Günlük sıra',
+  [QueuePeriod.Morning]: 'Sabah sırası',
+  [QueuePeriod.Afternoon]: 'Öğleden sonra sırası',
+} as const;
+
+function QueueCard({
+  canceling,
+  entry,
+  onCancel,
+}: {
+  canceling: boolean;
+  entry: QueueEntry;
+  onCancel: () => void;
+}) {
+  const status = queueStatusDetails[entry.status];
+  return (
+    <AppCard style={styles.card}>
+      <View style={styles.cardHeading}>
+        <View style={styles.grow}>
+          <AppText variant="heading">{entry.businessName}</AppText>
+          <AppText muted variant="caption">
+            {entry.serviceName} · {entry.employeeName}
+          </AppText>
+        </View>
+        <StatusPill label={status.label} tone={status.tone} />
+      </View>
+      <View style={styles.queueNumberRow}>
+        <AppText variant="display">#{entry.queueNumber}</AppText>
+        <View style={styles.grow}>
+          <AppText variant="bodyStrong">{queuePeriodLabels[entry.period]}</AppText>
+          <AppText muted variant="caption">
+            Önünde {entry.peopleAhead} kişi · yaklaşık {entry.estimatedWaitMinutes} dk
+          </AppText>
+        </View>
+      </View>
+      {entry.canCancel ? (
+        <AppButton
+          label="Sıradan ayrıl"
+          loading={canceling}
+          onPress={onCancel}
+          variant="ghost"
+        />
+      ) : null}
+    </AppCard>
+  );
+}
 
 function AppointmentCard({
   appointment,
@@ -103,11 +164,22 @@ export function CustomerAppointmentsScreen() {
     queryFn: customerApi.getAppointments,
     queryKey: ['customer', 'appointments'],
   });
+  const queues = useQuery({
+    queryFn: queueApi.getMine,
+    queryKey: ['customer', 'queues'],
+    refetchInterval: 10_000,
+  });
   const cancel = useMutation({
     mutationFn: customerApi.cancelAppointment,
     onSuccess: async () => {
       setConfirmingId(null);
       await queryClient.invalidateQueries({ queryKey: ['customer', 'appointments'] });
+    },
+  });
+  const cancelQueue = useMutation({
+    mutationFn: queueApi.cancel,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['customer', 'queues'] });
     },
   });
 
@@ -120,6 +192,22 @@ export function CustomerAppointmentsScreen() {
   const history =
     appointments.data?.filter((appointment) => !upcoming.includes(appointment)) ?? [];
   const cancelError = cancel.error instanceof ApiError ? cancel.error.message : null;
+  const queueError =
+    queues.error instanceof ApiError
+      ? queues.error.message
+      : cancelQueue.error instanceof ApiError
+        ? cancelQueue.error.message
+        : null;
+  const activeQueues =
+    queues.data?.filter((entry) =>
+      [
+        QueueEntryStatus.Waiting,
+        QueueEntryStatus.Called,
+        QueueEntryStatus.Serving,
+      ].includes(entry.status),
+    ) ?? [];
+  const queueHistory =
+    queues.data?.filter((entry) => !activeQueues.includes(entry)) ?? [];
 
   const renderCard = (appointment: CustomerAppointment) => (
     <AppointmentCard
@@ -150,6 +238,38 @@ export function CustomerAppointmentsScreen() {
           description="Yaklaşan randevularını yönet, geçmiş hizmetlerini değerlendir."
           title="Programın burada"
         />
+      </View>
+      <View style={styles.section}>
+        <SectionHeading
+          description="Canlı sıra numaranı ve tahmini bekleme süreni buradan takip et."
+          title="Sıralarım"
+        />
+        {queues.isPending ? <LoadingState label="Sıralar yükleniyor…" /> : null}
+        {queueError ? <AppText style={{ color: theme.danger }}>{queueError}</AppText> : null}
+        {activeQueues.map((entry) => (
+          <QueueCard
+            canceling={cancelQueue.isPending && cancelQueue.variables === entry.id}
+            entry={entry}
+            key={entry.id}
+            onCancel={() => cancelQueue.mutate(entry.id)}
+          />
+        ))}
+        {queues.data?.length === 0 ? (
+          <AppText muted>Şu anda kayıtlı olduğun bir canlı sıra yok.</AppText>
+        ) : null}
+        {queueHistory.length ? (
+          <View style={styles.queueHistory}>
+            <AppText muted variant="caption">Geçmiş sıralar</AppText>
+            {queueHistory.map((entry) => (
+              <QueueCard
+                canceling={false}
+                entry={entry}
+                key={entry.id}
+                onCancel={() => undefined}
+              />
+            ))}
+          </View>
+        ) : null}
       </View>
       {appointments.isPending ? <LoadingState label="Randevular yükleniyor…" /> : null}
       {appointments.isError ? (
@@ -203,5 +323,12 @@ const styles = StyleSheet.create({
   details: { gap: spacing.xxs },
   grow: { flex: 1, gap: spacing.xxs, minWidth: 220 },
   hero: { paddingBottom: spacing.xl, paddingTop: spacing.xxl },
+  queueHistory: { gap: spacing.md },
+  queueNumberRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.lg,
+  },
   section: { gap: spacing.md, paddingBottom: spacing.xl },
 });

@@ -78,6 +78,15 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
+    public void Push_device_registration_requires_an_authenticated_user()
+    {
+        Assert.NotEmpty(typeof(PushDeviceController)
+            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true));
+        Assert.Empty(typeof(PushDeviceController)
+            .GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
+    }
+
+    [Fact]
     public void Employee_portal_requires_employee_policy()
     {
         AssertPolicy(typeof(EmployeePortalController), AuthorizationPolicies.Employee);
@@ -112,6 +121,41 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
+    public void Queue_management_requires_staff_and_queue_entries_require_customer()
+    {
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.GetPolicy))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.ConfigurePolicy))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.DisablePolicy))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.GetStaffEntries))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.CallNext))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.StartService))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.CompleteService))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.Join))!,
+            AuthorizationPolicies.Customer);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.GetMine))!,
+            AuthorizationPolicies.Customer);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.Cancel))!,
+            AuthorizationPolicies.Customer);
+    }
+
+    [Fact]
     public void Public_entry_points_are_explicitly_anonymous()
     {
         AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Register))!);
@@ -119,10 +163,12 @@ public class AuthorizationMetadataTests
         AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Refresh))!);
         AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Revoke))!);
         AssertAnonymous(typeof(BusinessController));
+        AssertAnonymous(typeof(LocationController));
         AssertAnonymous(typeof(DiscoveryController));
         AssertAnonymous(
             typeof(AppointmentController).GetMethod(nameof(AppointmentController.GetAvailableSlots))!);
         AssertAnonymous(typeof(ReviewController).GetMethod(nameof(ReviewController.GetReviews))!);
+        AssertAnonymous(typeof(QueueController).GetMethod(nameof(QueueController.GetAvailability))!);
     }
 
     [Fact]
@@ -130,6 +176,7 @@ public class AuthorizationMetadataTests
     {
         AssertRateLimited(typeof(AuthController));
         AssertRateLimited(typeof(BusinessController));
+        AssertRateLimited(typeof(LocationController));
     }
 
     [Fact]
@@ -139,6 +186,7 @@ public class AuthorizationMetadataTests
         AssertRateLimited(
             typeof(AppointmentController).GetMethod(nameof(AppointmentController.GetAvailableSlots))!);
         AssertRateLimited(typeof(ReviewController).GetMethod(nameof(ReviewController.GetReviews))!);
+        AssertRateLimited(typeof(QueueController).GetMethod(nameof(QueueController.GetAvailability))!);
     }
 
     [Fact]

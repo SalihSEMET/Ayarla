@@ -19,6 +19,14 @@ public class IdentityModelTests
     }
 
     [Fact]
+    public void Businesses_and_tenants_have_no_subscription_tiers()
+    {
+        Assert.Null(typeof(Business).GetProperty("SubscriptionPlan"));
+        Assert.Null(typeof(Tenant).GetProperty("SubscriptionPlan"));
+        Assert.Null(typeof(Business).Assembly.GetType("Ayarla.Domain.Enums.SubscriptionPlan"));
+    }
+
+    [Fact]
     public void Global_and_tenant_roles_have_separate_unique_indexes()
     {
         using var context = CreateContext();
@@ -53,6 +61,24 @@ public class IdentityModelTests
     }
 
     [Fact]
+    public void Push_devices_are_user_owned_concurrency_safe_and_uniquely_active()
+    {
+        using var context = CreateContext();
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var device = designTimeModel.FindEntityType(typeof(DevicePushToken));
+
+        Assert.NotNull(device);
+        Assert.Equal("dbo", device.GetSchema());
+        Assert.True(device.FindProperty(nameof(DevicePushToken.RowVersion))?.IsConcurrencyToken);
+        Assert.Contains(device.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_DevicePushTokens_Platform");
+        Assert.All(device.GetIndexes().Where(index => index.IsUnique), index =>
+            Assert.Equal("[IsActive] = 1", index.GetFilter()));
+        Assert.Contains(device.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(AppUser));
+    }
+
+    [Fact]
     public void Operational_entities_are_required_tenant_rows_in_ops_schema()
     {
         using var context = CreateContext(Guid.CreateVersion7());
@@ -60,7 +86,7 @@ public class IdentityModelTests
             .Where(entity => typeof(ITenantOwned).IsAssignableFrom(entity.ClrType))
             .ToList();
 
-        Assert.Equal(10, operationalEntities.Count);
+        Assert.Equal(12, operationalEntities.Count);
         Assert.All(operationalEntities, entity =>
         {
             Assert.Equal("ops", entity.GetSchema());
@@ -136,6 +162,7 @@ public class IdentityModelTests
             constraint.Name == "CK_Appointments_Status");
         Assert.Contains(appointment.GetCheckConstraints(), constraint =>
             constraint.Name == "CK_Appointments_TotalPrice");
+        Assert.True(appointment.FindProperty(nameof(Appointment.RowVersion))?.IsConcurrencyToken);
         Assert.Contains(appointment.GetIndexes(), index =>
             index.Properties.Select(property => property.Name)
                 .SequenceEqual(["TenantId", "EmployeeId", "StartAtUtc"]));
@@ -249,6 +276,46 @@ public class IdentityModelTests
             foreignKey.PrincipalEntityType.ClrType == typeof(Appointment) &&
             foreignKey.Properties.Select(property => property.Name)
                 .SequenceEqual(["TenantId", "AppointmentId"]));
+    }
+
+    [Fact]
+    public void Queue_model_enforces_service_policy_capacity_and_active_customer_invariants()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var policy = designTimeModel.FindEntityType(typeof(EmployeeQueuePolicy));
+        var entry = designTimeModel.FindEntityType(typeof(QueueEntry));
+
+        Assert.NotNull(policy);
+        Assert.NotNull(entry);
+        Assert.Contains(policy.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_EmployeeQueuePolicies_Capacity");
+        Assert.True(policy.FindProperty(nameof(EmployeeQueuePolicy.RowVersion))?.IsConcurrencyToken);
+
+        var policyIndex = Assert.Single(policy.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeServiceId"]));
+        Assert.True(policyIndex.IsUnique);
+        Assert.Contains(entry.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_QueueEntries_Status");
+        Assert.Contains(entry.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_QueueEntries_Lifecycle");
+        Assert.True(entry.FindProperty(nameof(QueueEntry.RowVersion))?.IsConcurrencyToken);
+
+        var customerIndex = Assert.Single(entry.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual([
+                    "TenantId",
+                    "EmployeeServiceId",
+                    "QueueDate",
+                    "CustomerId"
+                ]));
+        Assert.True(customerIndex.IsUnique);
+        Assert.Equal("[Status] IN (1, 2, 3) AND [IsActive] = 1", customerIndex.GetFilter());
+        Assert.Contains(entry.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(EmployeeQueuePolicy) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EmployeeQueuePolicyId"]));
     }
 
     private static AppDbContext CreateContext(Guid? tenantId = null)

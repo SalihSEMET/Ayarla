@@ -69,7 +69,7 @@ Faz 2, işletme operasyonlarını ortak `ops` şemasına taşıyarak çalışan 
 - Rezervasyon oluşturma, çalışan satırı üzerinde transaction süresince SQL Server kilidi alır ve kilit içinde müsaitliği yeniden hesaplar. Aynı çalışan ve zaman için yarışan isteklerden yalnızca biri kaydedilir.
 - Randevu durumları domain state machine üzerinden `Pending → Approved/Canceled` ve `Approved → Completed/Canceled/NoShow` geçişleriyle sınırlandırılır.
 
-İşletme kaydı `TimeZoneId` alanı ister; varsayılan değer `Europe/Istanbul`'dur. Veritabanındaki randevu zamanları UTC olarak tutulur ve materialize edilir. Uç sözleşmeleri ve çalışma örnekleri [Faz 2 rezervasyon dokümanında](docs/phase-2-booking-core.md) açıklanmıştır.
+İşletmenin saat dilimi sunucu tarafında doğrulanmış konumdan belirlenir. Veritabanındaki randevu zamanları UTC olarak tutulur ve materialize edilir. Uç sözleşmeleri ve çalışma örnekleri [Faz 2 rezervasyon dokümanında](docs/phase-2-booking-core.md) açıklanmıştır.
 
 ## Phase 3 Marketplace and Location Discovery
 
@@ -106,11 +106,25 @@ Faz 5, `apps/ayarla-client` altında Expo SDK 57 ve Expo Router ile tek kod taba
 - Müşteri; GPS destekli keşif, işletme/hizmet detayı, uygun saat seçimi, rezervasyon, iptal, değerlendirme, mesaj ve hatırlatma geçmişini kullanır.
 - Çalışan; günlük programını görür, kamerayla dinamik QR okutur, mesai kayıtlarını izler, hizmet önerir ve müşterilerle mesajlaşır.
 - İşletme yöneticisi; analitik ve randevu durumlarını, çalışan/takvim/hizmet operasyonlarını, canlı QR ekranını, çalışma saatlerini ve mesai raporunu yönetir.
-- Süper Admin; gerçek platform ve işletme hacmini salt okunur gözlemler. Ödeme altyapısı bulunmadığı için tahmini komisyon üretilmez.
+- Süper Admin; gerçek platform ve işletme hacmini salt okunur gözlemler. Tüm işletmeler aynı ücretsiz özellik setini kullanır; abonelik, ödeme ve komisyon altyapısı bulunmaz.
 - SignalR sohbet, QR ve reminder bağlantıları otomatik reconnect ve REST fallback ile çalışır. Refresh token Android/iOS'ta SecureStore'da; web'de HttpOnly cookie desteği gelene kadar yalnız bellekte tutulur.
 - EAS `development`, `preview`, `preview-simulator` ve `production` profilleri hazırdır. Preview Android profili doğrudan kurulabilen APK üretir; iOS fiziksel dağıtımı Apple Developer credentials gerektirir.
 
 Kurulum, cihaz bağlantısı, build profilleri ve bilinen bildirim sınırı [Faz 5 istemci dokümanında](docs/phase-5-universal-client.md) açıklanmıştır.
+
+## Phase 6 Free Operations and Trust
+
+Faz 6, ücretli plan ayrımı olmadan tüm işletmelere aynı operasyon araçlarını sunar ve günlük kullanım akışlarını güvenilir hale getirir.
+
+- Abonelik planı alanları domain, veritabanı, API ve istemciden kaldırılmıştır; sistem tek ve ücretsiz özellik setiyle çalışır.
+- Çalışan-hizmet bazlı günlük veya sabah/öğleden sonra kotaları, müşteri bekleme sırası ve tahmini bekleme süresi desteklenir.
+- Yetkili çalışan ya da işletme sahibi sıradaki müşteriyi çağırır; hizmeti başlatır ve tamamlar. Geçersiz durum geçişleri domain kurallarıyla reddedilir.
+- Android cihaz kayıtları Expo push token ile saklanır. Randevu ve sıra olayları kalıcı uygulama içi bildirime ek olarak uzaktan push kanalına iletilir; geçersiz cihaz token'ları devre dışı bırakılır.
+- Onaylı randevular başlangıçtan 15 dakika sonra hâlâ işlenmediyse Hangfire tarafından otomatik `NoShow` durumuna geçirilir; bekleyen hatırlatmalar bastırılır.
+- Tenant gerektiren owner/employee policy'leri geçerli `tenant_id` claim'i olmadan çalışmaz. Rol ve tenant sınırları policy, session ve gerçek SQL Server testleriyle korunur.
+- İşletme adresinde şehir, ilçe ve mahalle bağımlı listelerden seçilir. Sunucu resmi hiyerarşiyi doğrular, adresi geocode eder ve cihaz konumuyla karşılaştırır. Koordinat ve saat dilimi kullanıcı tarafından girilmez veya formda gösterilmez.
+
+Operasyon kuralları, API yüzeyleri, sağlayıcı sınırları ve doğrulama yaklaşımı [Faz 6 dokümanında](docs/phase-6-free-operations.md) açıklanmıştır.
 
 ### Database setup
 

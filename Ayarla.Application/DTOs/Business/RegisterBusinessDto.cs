@@ -28,23 +28,14 @@ public class RegisterBusinessDto
     [StringLength(100, MinimumLength = 2)]
     public string Category { get; set; } = string.Empty;
 
-    [Range(-90, 90)]
-    public double Latitude { get; set; }
+    [Range(1, 81)]
+    public int ProvinceId { get; set; }
 
-    [Range(-180, 180)]
-    public double Longitude { get; set; }
+    [Range(1, int.MaxValue)]
+    public int DistrictId { get; set; }
 
-    [Required]
-    [StringLength(100)]
-    public string City { get; set; } = string.Empty;
-
-    [Required]
-    [StringLength(100)]
-    public string District { get; set; } = string.Empty;
-
-    [Required]
-    [StringLength(150)]
-    public string Neighborhood { get; set; } = string.Empty;
+    [Range(1, int.MaxValue)]
+    public int NeighborhoodId { get; set; }
 
     [Required]
     [StringLength(200)]
@@ -55,6 +46,6 @@ public class RegisterBusinessDto
     public string AddressDetail { get; set; } = string.Empty;
 
     [Required]
-    [StringLength(100)]
-    public string TimeZoneId { get; set; } = "Europe/Istanbul";
+    [StringLength(8192, MinimumLength = 20)]
+    public string LocationVerificationToken { get; set; } = string.Empty;
 }

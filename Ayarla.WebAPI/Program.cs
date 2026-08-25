@@ -13,10 +13,8 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Infrastructure.Services;
-using Ayarla.Domain.Enums;
 using Ayarla.WebAPI.Authorization;
 using Scalar.AspNetCore;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi;
 using System.Threading.RateLimiting;
@@ -28,6 +26,7 @@ using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.WebAPI.BackgroundJobs;
 using Hangfire;
 using Hangfire.SqlServer;
+using Microsoft.AspNetCore.DataProtection;
 
 const string clientCorsPolicy = "ClientApplications";
 
@@ -52,6 +51,12 @@ if (string.IsNullOrWhiteSpace(jwtOptions.SecretKey) || Encoding.UTF8.GetByteCoun
 var attendanceQrOptions = builder.Configuration
     .GetSection(AttendanceQrOptions.SectionName)
     .Get<AttendanceQrOptions>() ?? new AttendanceQrOptions();
+var noShowOptions = builder.Configuration
+    .GetSection(AppointmentNoShowOptions.SectionName)
+    .Get<AppointmentNoShowOptions>() ?? new AppointmentNoShowOptions();
+var businessLocationOptions = builder.Configuration
+    .GetSection(BusinessLocationVerificationOptions.SectionName)
+    .Get<BusinessLocationVerificationOptions>() ?? new BusinessLocationVerificationOptions();
 if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) || string.IsNullOrWhiteSpace(jwtOptions.Audience))
 {
     throw new InvalidOperationException("JwtSettings:Issuer and JwtSettings:Audience are required.");
@@ -60,10 +65,27 @@ if (jwtOptions.AccessTokenExpiryMinutes <= 0 || jwtOptions.RefreshTokenExpiryDay
 {
     throw new InvalidOperationException("JWT access and refresh token lifetimes must be positive.");
 }
+if (noShowOptions.GracePeriodMinutes is < 1 or > 240 ||
+    noShowOptions.BatchSize is < 1 or > 1000)
+{
+    throw new InvalidOperationException(
+        "No-show grace period must be 1-240 minutes and batch size must be 1-1000.");
+}
+if (businessLocationOptions.TokenLifetimeMinutes is < 1 or > 60 ||
+    businessLocationOptions.MaxDeviceAccuracyMeters is < 10 or > 5000 ||
+    businessLocationOptions.MaxDeviceDistanceMeters is < 100 or > 20000)
+{
+    throw new InvalidOperationException(
+        "Business location verification settings are outside the supported limits.");
+}
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache();
+builder.Services.AddDataProtection().SetApplicationName("Ayarla");
 builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(attendanceQrOptions);
+builder.Services.AddSingleton(noShowOptions);
+builder.Services.AddSingleton(businessLocationOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IAttendanceQrTokenProvider, HmacAttendanceQrTokenProvider>();
 builder.Services.AddSingleton<AttendanceQrSubscriptionRegistry>();
@@ -93,8 +115,35 @@ builder.Services.AddScoped<IAppointmentReminderScheduleService, AppointmentRemin
 builder.Services.AddScoped<IAppointmentReminderDispatcher, AppointmentReminderDispatcher>();
 builder.Services.AddScoped<IAppointmentReminderQueryService, AppointmentReminderQueryService>();
 builder.Services.AddScoped<IPlatformAdminService, PlatformAdminService>();
+builder.Services.AddScoped<IQueueManager, QueueManager>();
+builder.Services.AddScoped<IAppointmentNoShowService, AppointmentNoShowService>();
+builder.Services.AddScoped<IPushDeviceService, PushDeviceService>();
+builder.Services.AddScoped<IBusinessLocationVerificationService, BusinessLocationVerificationService>();
 builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
-builder.Services.AddSingleton<IReminderNotificationGateway, SignalRReminderNotificationGateway>();
+builder.Services.AddSingleton<SignalRReminderNotificationGateway>();
+builder.Services.AddScoped<IReminderNotificationGateway, CompositeReminderNotificationGateway>();
+builder.Services.AddHttpClient<IUserPushNotificationGateway, ExpoPushNotificationGateway>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+    var accessToken = builder.Configuration["ExpoPush:AccessToken"];
+    if (!string.IsNullOrWhiteSpace(accessToken))
+    {
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+    }
+});
+builder.Services.AddHttpClient<IBusinessAddressCatalog, TurkiyeAddressCatalogClient>(client =>
+{
+    client.BaseAddress = new Uri("https://api.turkiyeapi.dev/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddHttpClient<IAddressGeocoder, NominatimAddressGeocoder>(client =>
+{
+    client.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Ayarla/1.0");
+    client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("tr-TR");
+});
 
 builder.Services.AddHangfire(configuration => configuration
     .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
@@ -154,21 +203,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-builder.Services.AddAuthorization(options =>
-{
-    options.FallbackPolicy = new AuthorizationPolicyBuilder()
-        .RequireAuthenticatedUser()
-        .Build();
-
-    options.AddPolicy(AuthorizationPolicies.PlatformAdmin, policy =>
-        policy.RequireRole(nameof(UserRole.SuperAdmin)));
-    options.AddPolicy(AuthorizationPolicies.BusinessOwner, policy =>
-        policy.RequireRole(nameof(UserRole.BusinessOwner)));
-    options.AddPolicy(AuthorizationPolicies.Employee, policy =>
-        policy.RequireRole(nameof(UserRole.Employee)));
-    options.AddPolicy(AuthorizationPolicies.Customer, policy =>
-        policy.RequireRole(nameof(UserRole.Customer)));
-});
+builder.Services.AddAyarlaAuthorization();
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -304,6 +339,11 @@ using (var scope = app.Services.CreateScope())
     recurringJobs.AddOrUpdate<IAppointmentReminderScheduleService>(
         "appointment-reminder-reconciliation",
         service => service.ReconcileAsync(CancellationToken.None),
+        "*/5 * * * *",
+        new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    recurringJobs.AddOrUpdate<IAppointmentNoShowService>(
+        "appointment-no-show-automation",
+        service => service.ProcessOverdueAsync(CancellationToken.None),
         "*/5 * * * *",
         new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 }

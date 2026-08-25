@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { radii, spacing } from '@/constants/theme';
+import { QueuePolicyEditor } from '@/features/queue/components/queue-policy-editor';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import {
@@ -396,6 +397,9 @@ export function OwnerTeamScreen() {
                     variant="ghost"
                   />
                 </View>
+                {service.approvalStatus === ServiceApprovalStatus.Approved ? (
+                  <QueuePolicyEditor employeeServiceId={service.id} />
+                ) : null}
               </AppCard>
             );
           })}

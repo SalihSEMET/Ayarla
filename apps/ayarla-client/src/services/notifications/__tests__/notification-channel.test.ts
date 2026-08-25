@@ -9,7 +9,7 @@ describe('appointment notification channel', () => {
 
     expect(channel).toEqual({
       importance: 4,
-      name: 'Randevu hatırlatmaları',
+      name: 'Ayarla bildirimleri',
     });
     expect(channel).not.toHaveProperty('sound');
     expect(APPOINTMENT_NOTIFICATION_CHANNEL_ID).toBe('appointment-reminders');

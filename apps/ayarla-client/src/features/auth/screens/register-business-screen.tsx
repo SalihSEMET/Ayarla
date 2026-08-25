@@ -1,30 +1,27 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 
 import { AppButton } from '@/components/ui/app-button';
+import {
+  AppSelectField,
+  type SelectOption,
+} from '@/components/ui/app-select-field';
 import { AppText } from '@/components/ui/app-text';
 import { AppTextField } from '@/components/ui/app-text-field';
-import { spacing } from '@/constants/theme';
+import { radii, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import type { AddressOption } from '@/services/api/contracts';
+import { locationApi } from '@/services/api/location-api';
+import { getBusinessDeviceLocation } from '@/services/location/business-device-location';
 import { getSessionHome } from '@/services/session/session-routing';
 import { useSessionStore } from '@/services/session/session-store';
 
 import { AuthShell } from '../components/auth-shell';
 import { FormError } from '../components/form-error';
-
-const coordinate = (label: string, minimum: number, maximum: number) =>
-  z
-    .string()
-    .trim()
-    .min(1, `${label} zorunludur.`)
-    .refine((value) => Number.isFinite(Number(value)), `${label} sayı olmalıdır.`)
-    .refine(
-      (value) => Number(value) >= minimum && Number(value) <= maximum,
-      `${label} ${minimum} ile ${maximum} arasında olmalıdır.`,
-    );
 
 const registerBusinessSchema = z.object({
   ownerFirstName: z.string().trim().min(2, 'Ad en az 2 karakter olmalı.'),
@@ -33,17 +30,24 @@ const registerBusinessSchema = z.object({
   ownerPassword: z.string().min(10, 'Şifre en az 10 karakter olmalı.'),
   businessName: z.string().trim().min(2, 'İşletme adı en az 2 karakter olmalı.'),
   category: z.string().trim().min(2, 'Kategori en az 2 karakter olmalı.'),
-  latitude: coordinate('Enlem', -90, 90),
-  longitude: coordinate('Boylam', -180, 180),
-  city: z.string().trim().min(2, 'Şehir zorunludur.'),
-  district: z.string().trim().min(2, 'İlçe zorunludur.'),
-  neighborhood: z.string().trim().min(2, 'Mahalle zorunludur.'),
+  provinceId: z.number().int().positive('Şehir seçmelisin.'),
+  districtId: z.number().int().positive('İlçe seçmelisin.'),
+  neighborhoodId: z.number().int().positive('Mahalle seçmelisin.'),
   street: z.string().trim().min(2, 'Cadde veya sokak zorunludur.'),
   addressDetail: z.string().trim().min(2, 'Adres detayı zorunludur.'),
-  timeZoneId: z.string().trim().min(1, 'Saat dilimi zorunludur.'),
 });
 
 type RegisterBusinessValues = z.infer<typeof registerBusinessSchema>;
+
+function toSelectOptions(options: AddressOption[]): SelectOption[] {
+  return options.map((option) => ({ label: option.name, value: option.id }));
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : 'İşlem tamamlanamadı. Lütfen tekrar dene.';
+}
 
 export function RegisterBusinessScreen() {
   const router = useRouter();
@@ -51,40 +55,127 @@ export function RegisterBusinessScreen() {
   const registerBusiness = useSessionStore((state) => state.registerBusiness);
   const busy = useSessionStore((state) => state.busy);
   const apiError = useSessionStore((state) => state.error);
+  const [provinces, setProvinces] = useState<SelectOption[]>([]);
+  const [districts, setDistricts] = useState<SelectOption[]>([]);
+  const [neighborhoods, setNeighborhoods] = useState<SelectOption[]>([]);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [loadingProvinces, setLoadingProvinces] = useState(true);
+  const [loadingDistricts, setLoadingDistricts] = useState(false);
+  const [loadingNeighborhoods, setLoadingNeighborhoods] = useState(false);
+  const [verifyingLocation, setVerifyingLocation] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const {
     control,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<RegisterBusinessValues>({
     defaultValues: {
       addressDetail: '',
       businessName: '',
       category: '',
-      city: '',
-      district: '',
-      latitude: '41.0082',
-      longitude: '28.9784',
-      neighborhood: '',
+      districtId: 0,
+      neighborhoodId: 0,
       ownerEmail: '',
       ownerFirstName: '',
       ownerLastName: '',
       ownerPassword: '',
+      provinceId: 0,
       street: '',
-      timeZoneId: 'Europe/Istanbul',
     },
     resolver: zodResolver(registerBusinessSchema),
   });
 
-  const onSubmit = handleSubmit(async (values) => {
+  useEffect(() => {
+    let active = true;
+
+    locationApi
+      .getProvinces()
+      .then((result) => {
+        if (active) {
+          setProvinces(toSelectOptions(result));
+          setCatalogError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setCatalogError(getErrorMessage(error));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingProvinces(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectProvince = async (provinceId: number) => {
+    setValue('provinceId', provinceId, { shouldValidate: true });
+    setValue('districtId', 0);
+    setValue('neighborhoodId', 0);
+    setDistricts([]);
+    setNeighborhoods([]);
+    setCatalogError(null);
+    setLoadingDistricts(true);
+
     try {
+      setDistricts(toSelectOptions(await locationApi.getDistricts(provinceId)));
+    } catch (error) {
+      setCatalogError(getErrorMessage(error));
+    } finally {
+      setLoadingDistricts(false);
+    }
+  };
+
+  const selectDistrict = async (districtId: number) => {
+    setValue('districtId', districtId, { shouldValidate: true });
+    setValue('neighborhoodId', 0);
+    setNeighborhoods([]);
+    setCatalogError(null);
+    setLoadingNeighborhoods(true);
+
+    try {
+      setNeighborhoods(
+        toSelectOptions(await locationApi.getNeighborhoods(districtId)),
+      );
+    } catch (error) {
+      setCatalogError(getErrorMessage(error));
+    } finally {
+      setLoadingNeighborhoods(false);
+    }
+  };
+
+  const onSubmit = handleSubmit(async (values) => {
+    setFormError(null);
+    useSessionStore.setState({ error: null });
+    setVerifyingLocation(true);
+
+    try {
+      const deviceLocation = await getBusinessDeviceLocation();
+      const verification = await locationApi.verifyBusiness({
+        addressDetail: values.addressDetail,
+        deviceAccuracyMeters: deviceLocation.accuracyMeters,
+        deviceLatitude: deviceLocation.latitude,
+        deviceLongitude: deviceLocation.longitude,
+        districtId: values.districtId,
+        neighborhoodId: values.neighborhoodId,
+        provinceId: values.provinceId,
+        street: values.street,
+      });
+
       await registerBusiness({
         ...values,
-        latitude: Number(values.latitude),
-        longitude: Number(values.longitude),
+        locationVerificationToken: verification.verificationToken,
       });
       router.replace(getSessionHome(useSessionStore.getState().mode));
-    } catch {
-      // The store exposes the server-safe message inside this form.
+    } catch (error) {
+      setFormError(getErrorMessage(error));
+    } finally {
+      setVerifyingLocation(false);
     }
   });
 
@@ -193,42 +284,59 @@ export function RegisterBusinessScreen() {
           />
         )}
       />
+
+      <AppText style={styles.sectionTitle} variant="bodyStrong">
+        İşletme adresi
+      </AppText>
       <Controller
         control={control}
-        name="city"
+        name="provinceId"
         render={({ field }) => (
-          <AppTextField
-            error={errors.city?.message}
+          <AppSelectField
+            error={errors.provinceId?.message}
             label="Şehir"
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            value={field.value}
+            loading={loadingProvinces}
+            onChange={(value) => void selectProvince(value)}
+            options={provinces}
+            placeholder="Şehir seç"
+            searchPlaceholder="Şehir ara..."
+            value={field.value || null}
           />
         )}
       />
       <Controller
         control={control}
-        name="district"
+        name="districtId"
         render={({ field }) => (
-          <AppTextField
-            error={errors.district?.message}
+          <AppSelectField
+            disabled={!districts.length}
+            error={errors.districtId?.message}
             label="İlçe"
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            value={field.value}
+            loading={loadingDistricts}
+            onChange={(value) => void selectDistrict(value)}
+            options={districts}
+            placeholder="Önce şehir seç"
+            searchPlaceholder="İlçe ara..."
+            value={field.value || null}
           />
         )}
       />
       <Controller
         control={control}
-        name="neighborhood"
+        name="neighborhoodId"
         render={({ field }) => (
-          <AppTextField
-            error={errors.neighborhood?.message}
+          <AppSelectField
+            disabled={!neighborhoods.length}
+            error={errors.neighborhoodId?.message}
             label="Mahalle"
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            value={field.value}
+            loading={loadingNeighborhoods}
+            onChange={(value) =>
+              setValue('neighborhoodId', value, { shouldValidate: true })
+            }
+            options={neighborhoods}
+            placeholder="Önce ilçe seç"
+            searchPlaceholder="Mahalle ara..."
+            value={field.value || null}
           />
         )}
       />
@@ -251,6 +359,7 @@ export function RegisterBusinessScreen() {
         render={({ field }) => (
           <AppTextField
             error={errors.addressDetail?.message}
+            helperText="Bina, kapı, kat ve işletmeyi bulmayı kolaylaştıran detayları yaz."
             label="Adres detayı"
             multiline
             numberOfLines={3}
@@ -260,54 +369,31 @@ export function RegisterBusinessScreen() {
           />
         )}
       />
-      <Controller
-        control={control}
-        name="latitude"
-        render={({ field }) => (
-          <AppTextField
-            error={errors.latitude?.message}
-            keyboardType="decimal-pad"
-            label="Enlem"
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            value={field.value}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="longitude"
-        render={({ field }) => (
-          <AppTextField
-            error={errors.longitude?.message}
-            keyboardType="decimal-pad"
-            label="Boylam"
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            value={field.value}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="timeZoneId"
-        render={({ field }) => (
-          <AppTextField
-            autoCapitalize="none"
-            error={errors.timeZoneId?.message}
-            helperText="IANA saat dilimi, örnek: Europe/Istanbul"
-            label="Saat dilimi"
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            value={field.value}
-          />
-        )}
-      />
-      <FormError message={apiError} />
+
+      <View
+        style={[
+          styles.locationNotice,
+          { backgroundColor: theme.infoSoft, borderColor: theme.info },
+        ]}>
+        <AppText style={{ color: theme.info }} variant="bodyStrong">
+          Adres doğrulaması
+        </AppText>
+        <AppText variant="caption">
+          Kaydı tamamladığında adres ve cihaz konumu birbiriyle güvenli biçimde
+          karşılaştırılır. Teknik konum bilgileri ekranda gösterilmez.
+        </AppText>
+        <AppText muted variant="caption">
+          Adres verileri: TurkiyeAPI · Harita doğrulaması: © OpenStreetMap katkıda
+          bulunanlar
+        </AppText>
+      </View>
+
+      <FormError message={formError ?? apiError ?? catalogError} />
       <AppButton
+        disabled={Boolean(catalogError) || loadingProvinces}
         fullWidth
-        label="İşletmemi oluştur"
-        loading={busy}
+        label={verifyingLocation ? 'Adres doğrulanıyor' : 'İşletmemi oluştur'}
+        loading={busy || verifyingLocation}
         onPress={onSubmit}
       />
     </AuthShell>
@@ -319,6 +405,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: spacing.xs,
+  },
+  locationNotice: {
+    borderRadius: radii.md,
+    borderWidth: 1,
+    gap: spacing.xs,
+    padding: spacing.md,
   },
   sectionTitle: {
     marginTop: spacing.sm,

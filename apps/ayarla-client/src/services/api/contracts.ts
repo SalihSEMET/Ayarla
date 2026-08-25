@@ -3,6 +3,17 @@ export type IsoDateTime = string;
 
 export type UserRole = 'SuperAdmin' | 'BusinessOwner' | 'Employee' | 'Customer';
 
+export enum PushDevicePlatform {
+  Android = 1,
+  Ios = 2,
+}
+
+export type RegisterPushDeviceRequest = {
+  expoPushToken: string;
+  deviceInstallationId: string;
+  platform: PushDevicePlatform;
+};
+
 export type TenantAccess = {
   tenantId: Guid;
   tenantName: string;
@@ -41,14 +52,35 @@ export type RegisterBusinessRequest = {
   ownerPassword: string;
   businessName: string;
   category: string;
-  latitude: number;
-  longitude: number;
-  city: string;
-  district: string;
-  neighborhood: string;
+  provinceId: number;
+  districtId: number;
+  neighborhoodId: number;
   street: string;
   addressDetail: string;
-  timeZoneId: string;
+  locationVerificationToken: string;
+};
+
+export type AddressOption = {
+  id: number;
+  name: string;
+};
+
+export type VerifyBusinessLocationRequest = {
+  provinceId: number;
+  districtId: number;
+  neighborhoodId: number;
+  street: string;
+  addressDetail: string;
+  deviceLatitude: number;
+  deviceLongitude: number;
+  deviceAccuracyMeters: number;
+};
+
+export type BusinessLocationVerification = {
+  verificationToken: string;
+  expiresAtUtc: IsoDateTime;
+  displayAddress: string;
+  attribution: string;
 };
 
 export type ApiMessage = {
@@ -115,6 +147,101 @@ export type PublicService = {
   durationInMinutes: number;
   bufferInMinutes: number;
   price: number;
+  queueEnabled: boolean;
+};
+
+export enum QueueCapacityMode {
+  Daily = 1,
+  SplitDay = 2,
+}
+
+export enum QueuePeriod {
+  Daily = 1,
+  Morning = 2,
+  Afternoon = 3,
+}
+
+export enum QueueEntryStatus {
+  Waiting = 1,
+  Called = 2,
+  Serving = 3,
+  Completed = 4,
+  Cancelled = 5,
+  Expired = 6,
+}
+
+export type QueuePolicy = {
+  id: Guid;
+  employeeId: Guid;
+  employeeServiceId: Guid;
+  employeeName: string;
+  serviceName: string;
+  capacityMode: QueueCapacityMode;
+  dailyQuota: number | null;
+  morningQuota: number | null;
+  afternoonQuota: number | null;
+  afternoonStartsAt: string | null;
+};
+
+export type UpsertQueuePolicyRequest = {
+  employeeServiceId: Guid;
+  capacityMode: QueueCapacityMode;
+  dailyQuota?: number;
+  morningQuota?: number;
+  afternoonQuota?: number;
+  afternoonStartsAt?: string;
+};
+
+export type QueueAvailability = {
+  businessId: Guid;
+  employeeServiceId: Guid;
+  isEnabled: boolean;
+  localDate: string;
+  period: QueuePeriod | null;
+  capacity: number;
+  admittedCount: number;
+  remainingCapacity: number;
+  estimatedWaitMinutes: number;
+};
+
+export type QueueEntry = {
+  id: Guid;
+  businessId: Guid;
+  businessName: string;
+  employeeId: Guid;
+  employeeName: string;
+  employeeServiceId: Guid;
+  serviceName: string;
+  queueDate: string;
+  period: QueuePeriod;
+  queueNumber: number;
+  status: QueueEntryStatus;
+  peopleAhead: number;
+  estimatedWaitMinutes: number;
+  joinedAtUtc: IsoDateTime;
+  calledAtUtc: IsoDateTime | null;
+  serviceStartedAtUtc: IsoDateTime | null;
+  completedAtUtc: IsoDateTime | null;
+  canCancel: boolean;
+};
+
+export type StaffQueueEntry = {
+  id: Guid;
+  employeeId: Guid;
+  employeeName: string;
+  employeeServiceId: Guid;
+  serviceName: string;
+  customerId: Guid;
+  customerName: string;
+  queueDate: string;
+  period: QueuePeriod;
+  queueNumber: number;
+  status: QueueEntryStatus;
+  joinedAtUtc: IsoDateTime;
+  calledAtUtc: IsoDateTime | null;
+  serviceStartedAtUtc: IsoDateTime | null;
+  canStart: boolean;
+  canComplete: boolean;
 };
 
 export type PublicEmployee = {
@@ -382,12 +509,6 @@ export type PlatformSummary = {
   completedTransactionVolume: number;
 };
 
-export enum SubscriptionPlan {
-  Basic = 1,
-  Pro = 2,
-  Enterprise = 3,
-}
-
 export type PlatformBusiness = {
   businessId: Guid;
   tenantId: Guid;
@@ -396,7 +517,6 @@ export type PlatformBusiness = {
   city: string;
   district: string;
   ownerEmail: string;
-  subscriptionPlan: SubscriptionPlan;
   employeeCount: number;
   appointmentCount: number;
   completedRevenue: number;

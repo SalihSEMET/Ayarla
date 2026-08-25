@@ -21,6 +21,7 @@ import {
   getDeviceNotificationPermission,
   requestDeviceNotificationPermission,
 } from '@/services/notifications/device-notifications';
+import { syncCurrentPushDevice } from '@/services/notifications/push-registration';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
 
@@ -52,7 +53,11 @@ export function CustomerAccountScreen() {
     queryKey: ['device', 'notification-permission'],
   });
   const requestPermission = useMutation({
-    mutationFn: requestDeviceNotificationPermission,
+    mutationFn: async () => {
+      const result = await requestDeviceNotificationPermission();
+      if (result === 'granted') await syncCurrentPushDevice();
+      return result;
+    },
     onSuccess: (result) => {
       queryClient.setQueryData(['device', 'notification-permission'], result);
     },

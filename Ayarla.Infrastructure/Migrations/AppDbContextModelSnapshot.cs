@@ -199,9 +199,6 @@ namespace Ayarla.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
-                    b.Property<int>("SubscriptionPlan")
-                        .HasColumnType("int");
-
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -277,6 +274,63 @@ namespace Ayarla.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.DevicePushToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeviceInstallationId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ExpoPushToken")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("LastSeenAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Platform")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpoPushToken")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
+
+                    b.HasIndex("UserId", "DeviceInstallationId")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
+
+                    b.ToTable("DevicePushTokens", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_DevicePushTokens_Platform", "[Platform] IN (1, 2)");
+                        });
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -299,9 +353,6 @@ namespace Ayarla.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
-
-                    b.Property<int>("SubscriptionPlan")
-                        .HasColumnType("int");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -388,6 +439,12 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.Property<DateTime>("ReservedUntilUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<DateTime>("StartAtUtc")
                         .HasColumnType("datetime2");
@@ -718,6 +775,65 @@ namespace Ayarla.Infrastructure.Migrations
                     b.ToTable("Employees", "ops");
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeQueuePolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<int?>("AfternoonQuota")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly?>("AfternoonStartsAt")
+                        .HasColumnType("time");
+
+                    b.Property<int>("CapacityMode")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("DailyQuota")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeServiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("MorningQuota")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "EmployeeId");
+
+                    b.HasIndex("TenantId", "EmployeeServiceId")
+                        .IsUnique();
+
+                    b.ToTable("EmployeeQueuePolicies", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_EmployeeQueuePolicies_Capacity", "([CapacityMode] = 1 AND [DailyQuota] BETWEEN 1 AND 1000 AND [MorningQuota] IS NULL AND [AfternoonQuota] IS NULL AND [AfternoonStartsAt] IS NULL) OR ([CapacityMode] = 2 AND [DailyQuota] IS NULL AND [MorningQuota] BETWEEN 1 AND 1000 AND [AfternoonQuota] BETWEEN 1 AND 1000 AND [AfternoonStartsAt] BETWEEN '10:00:00' AND '18:00:00')");
+                        });
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeSchedule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -821,6 +937,101 @@ namespace Ayarla.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.QueueEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<DateTime?>("CalledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeQueuePolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeServiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("JoinedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("QueueDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("QueueNumber")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("ServiceStartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("TenantId", "EmployeeId");
+
+                    b.HasIndex("TenantId", "EmployeeQueuePolicyId");
+
+                    b.HasIndex("TenantId", "EmployeeServiceId", "QueueDate", "CustomerId")
+                        .IsUnique()
+                        .HasFilter("[Status] IN (1, 2, 3) AND [IsActive] = 1");
+
+                    b.HasIndex("TenantId", "EmployeeServiceId", "QueueDate", "QueueNumber")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "EmployeeServiceId", "QueueDate", "Period", "Status");
+
+                    b.ToTable("QueueEntries", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_QueueEntries_Cancellation", "([Status] = 5 AND [CancelledAtUtc] IS NOT NULL) OR ([Status] <> 5 AND [CancelledAtUtc] IS NULL)");
+
+                            t.HasCheckConstraint("CK_QueueEntries_Lifecycle", "([Status] = 1 AND [CalledAtUtc] IS NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 2 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 3 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 4 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NOT NULL) OR ([Status] IN (5, 6) AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL)");
+
+                            t.HasCheckConstraint("CK_QueueEntries_Number", "[QueueNumber] > 0");
+
+                            t.HasCheckConstraint("CK_QueueEntries_Period", "[Period] IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_QueueEntries_Status", "[Status] IN (1, 2, 3, 4, 5, 6)");
+                        });
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Review", b =>
                 {
                     b.Property<Guid>("Id")
@@ -913,6 +1124,17 @@ namespace Ayarla.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Business");
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.DevicePushToken", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "User")
+                        .WithMany("DevicePushTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.UserRoleAssignment", b =>
@@ -1113,6 +1335,35 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeQueuePolicy", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany("EmployeeQueuePolicies")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Tenant.Employee", "Employee")
+                        .WithMany("QueuePolicies")
+                        .HasForeignKey("TenantId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Tenant.EmployeeService", "EmployeeService")
+                        .WithOne("QueuePolicy")
+                        .HasForeignKey("Ayarla.Domain.Entities.Tenant.EmployeeQueuePolicy", "TenantId", "EmployeeServiceId")
+                        .HasPrincipalKey("Ayarla.Domain.Entities.Tenant.EmployeeService", "TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("EmployeeService");
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeSchedule", b =>
                 {
                     b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
@@ -1149,6 +1400,52 @@ namespace Ayarla.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Employee");
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.QueueEntry", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "Customer")
+                        .WithMany("QueueEntries")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany("QueueEntries")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Tenant.Employee", "Employee")
+                        .WithMany("QueueEntries")
+                        .HasForeignKey("TenantId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Tenant.EmployeeQueuePolicy", "EmployeeQueuePolicy")
+                        .WithMany("Entries")
+                        .HasForeignKey("TenantId", "EmployeeQueuePolicyId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Tenant.EmployeeService", "EmployeeService")
+                        .WithMany("QueueEntries")
+                        .HasForeignKey("TenantId", "EmployeeServiceId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("EmployeeQueuePolicy");
+
+                    b.Navigation("EmployeeService");
 
                     b.Navigation("Tenant");
                 });
@@ -1200,9 +1497,13 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.Navigation("CustomerReviews");
 
+                    b.Navigation("DevicePushTokens");
+
                     b.Navigation("EmployeeProfiles");
 
                     b.Navigation("OwnedBusinesses");
+
+                    b.Navigation("QueueEntries");
 
                     b.Navigation("RoleAssignments");
 
@@ -1232,11 +1533,15 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.Navigation("Conversations");
 
+                    b.Navigation("EmployeeQueuePolicies");
+
                     b.Navigation("EmployeeSchedules");
 
                     b.Navigation("EmployeeServices");
 
                     b.Navigation("Employees");
+
+                    b.Navigation("QueueEntries");
 
                     b.Navigation("Reviews");
 
@@ -1268,6 +1573,10 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.Navigation("AttendanceShifts");
 
+                    b.Navigation("QueueEntries");
+
+                    b.Navigation("QueuePolicies");
+
                     b.Navigation("Reviews");
 
                     b.Navigation("Schedules");
@@ -1275,9 +1584,18 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("Services");
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeQueuePolicy", b =>
+                {
+                    b.Navigation("Entries");
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeService", b =>
                 {
                     b.Navigation("Appointments");
+
+                    b.Navigation("QueueEntries");
+
+                    b.Navigation("QueuePolicy");
                 });
 #pragma warning restore 612, 618
         }

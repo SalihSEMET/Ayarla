@@ -139,6 +139,17 @@ public sealed class DiscoveryManager : IDiscoveryManager
                 Price = service.Price!.Value
             })
             .ToListAsync();
+        var queuedServiceIds = await _context.EmployeeQueuePolicies
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(policy => policy.TenantId == business.TenantId && policy.IsActive)
+            .Select(policy => policy.EmployeeServiceId)
+            .ToListAsync();
+        var queuedServices = queuedServiceIds.ToHashSet();
+        foreach (var service in services)
+        {
+            service.QueueEnabled = queuedServices.Contains(service.Id);
+        }
         var servicesByEmployee = services
             .GroupBy(service => service.EmployeeId)
             .ToDictionary(

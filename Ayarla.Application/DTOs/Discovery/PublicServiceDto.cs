@@ -8,4 +8,5 @@ public class PublicServiceDto
     public int DurationInMinutes { get; set; }
     public int BufferInMinutes { get; set; }
     public decimal Price { get; set; }
+    public bool QueueEnabled { get; set; }
 }

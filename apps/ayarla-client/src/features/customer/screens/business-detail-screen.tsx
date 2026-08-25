@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
@@ -112,7 +112,7 @@ export function BusinessDetailScreen() {
 
       <View style={styles.section}>
         <SectionHeading
-          description="Bir çalışan ve hizmet seçerek uygun saatleri görüntüle."
+          description="Hizmete göre saatli randevu oluştur veya canlı sıraya katıl."
           title="Hizmetler"
         />
         {detail.employees.map((employee) => (
@@ -139,16 +139,18 @@ export function BusinessDetailScreen() {
                   </AppText>
                 </View>
                 <AppButton
-                  label="Saat seç"
+                  label={service.queueEnabled ? 'Sıraya gir' : 'Saat seç'}
                   onPress={() =>
                     router.push({
-                      pathname: '/customer/business/[businessId]/book',
+                      pathname: service.queueEnabled
+                        ? '/customer/business/[businessId]/queue'
+                        : '/customer/business/[businessId]/book',
                       params: {
                         businessId: detail.businessId,
                         employeeId: employee.id,
                         serviceId: service.id,
                       },
-                    })
+                    } as Href)
                   }
                   variant="ghost"
                 />

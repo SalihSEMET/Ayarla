@@ -115,6 +115,79 @@ export type PublicService = {
   durationInMinutes: number;
   bufferInMinutes: number;
   price: number;
+  queueEnabled: boolean;
+};
+
+export enum QueueCapacityMode {
+  Daily = 1,
+  SplitDay = 2,
+}
+
+export enum QueuePeriod {
+  Daily = 1,
+  Morning = 2,
+  Afternoon = 3,
+}
+
+export enum QueueEntryStatus {
+  Waiting = 1,
+  Called = 2,
+  Serving = 3,
+  Completed = 4,
+  Cancelled = 5,
+  Expired = 6,
+}
+
+export type QueuePolicy = {
+  id: Guid;
+  employeeId: Guid;
+  employeeServiceId: Guid;
+  employeeName: string;
+  serviceName: string;
+  capacityMode: QueueCapacityMode;
+  dailyQuota: number | null;
+  morningQuota: number | null;
+  afternoonQuota: number | null;
+  afternoonStartsAt: string | null;
+};
+
+export type UpsertQueuePolicyRequest = {
+  employeeServiceId: Guid;
+  capacityMode: QueueCapacityMode;
+  dailyQuota?: number;
+  morningQuota?: number;
+  afternoonQuota?: number;
+  afternoonStartsAt?: string;
+};
+
+export type QueueAvailability = {
+  businessId: Guid;
+  employeeServiceId: Guid;
+  isEnabled: boolean;
+  localDate: string;
+  period: QueuePeriod | null;
+  capacity: number;
+  admittedCount: number;
+  remainingCapacity: number;
+  estimatedWaitMinutes: number;
+};
+
+export type QueueEntry = {
+  id: Guid;
+  businessId: Guid;
+  businessName: string;
+  employeeId: Guid;
+  employeeName: string;
+  employeeServiceId: Guid;
+  serviceName: string;
+  queueDate: string;
+  period: QueuePeriod;
+  queueNumber: number;
+  status: QueueEntryStatus;
+  peopleAhead: number;
+  estimatedWaitMinutes: number;
+  joinedAtUtc: IsoDateTime;
+  canCancel: boolean;
 };
 
 export type PublicEmployee = {

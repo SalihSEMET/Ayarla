@@ -23,6 +23,8 @@ public class Employee : BaseEntity, ITenantOwned
     public ICollection<Review> Reviews { get; private set; } = new List<Review>();
     public ICollection<AttendanceShift> AttendanceShifts { get; private set; } = new List<AttendanceShift>();
     public ICollection<AttendanceScan> AttendanceScans { get; private set; } = new List<AttendanceScan>();
+    public ICollection<EmployeeQueuePolicy> QueuePolicies { get; private set; } = new List<EmployeeQueuePolicy>();
+    public ICollection<QueueEntry> QueueEntries { get; private set; } = new List<QueueEntry>();
 
     public static Employee Create(Guid tenantId, Guid userId, string title)
     {

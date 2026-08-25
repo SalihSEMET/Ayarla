@@ -93,6 +93,7 @@ builder.Services.AddScoped<IAppointmentReminderScheduleService, AppointmentRemin
 builder.Services.AddScoped<IAppointmentReminderDispatcher, AppointmentReminderDispatcher>();
 builder.Services.AddScoped<IAppointmentReminderQueryService, AppointmentReminderQueryService>();
 builder.Services.AddScoped<IPlatformAdminService, PlatformAdminService>();
+builder.Services.AddScoped<IQueueManager, QueueManager>();
 builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
 builder.Services.AddSingleton<IReminderNotificationGateway, SignalRReminderNotificationGateway>();
 
@@ -168,6 +169,8 @@ builder.Services.AddAuthorization(options =>
         policy.RequireRole(nameof(UserRole.Employee)));
     options.AddPolicy(AuthorizationPolicies.Customer, policy =>
         policy.RequireRole(nameof(UserRole.Customer)));
+    options.AddPolicy(AuthorizationPolicies.QueueStaff, policy =>
+        policy.RequireRole(nameof(UserRole.BusinessOwner), nameof(UserRole.Employee)));
 });
 
 builder.Services.AddRateLimiter(options =>

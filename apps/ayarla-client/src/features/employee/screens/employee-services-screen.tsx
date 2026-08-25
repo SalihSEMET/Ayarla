@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
+import { QueuePolicyEditor } from '@/features/queue/components/queue-policy-editor';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { ServiceApprovalStatus } from '@/services/api/contracts';
@@ -137,10 +138,13 @@ export function EmployeeServicesScreen() {
                 <StatusPill label={status.label} tone={status.tone} />
               </View>
               {service.approvalStatus === ServiceApprovalStatus.Approved ? (
-                <AppText muted variant="caption">
-                  Yayında: {service.durationInMinutes} dk ·{' '}
-                  {service.price === null ? 'Fiyat bekliyor' : formatCurrency(service.price)}
-                </AppText>
+                <>
+                  <AppText muted variant="caption">
+                    Yayında: {service.durationInMinutes} dk ·{' '}
+                    {service.price === null ? 'Fiyat bekliyor' : formatCurrency(service.price)}
+                  </AppText>
+                  <QueuePolicyEditor employeeServiceId={service.id} />
+                </>
               ) : null}
               {service.rejectionReason ? (
                 <AppText style={{ color: theme.danger }} variant="caption">

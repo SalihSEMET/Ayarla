@@ -23,6 +23,8 @@ public class Tenant : BaseEntity
     public ICollection<Conversation> Conversations { get; private set; } = new List<Conversation>();
     public ICollection<ChatMessage> ChatMessages { get; private set; } = new List<ChatMessage>();
     public ICollection<AppointmentReminder> AppointmentReminders { get; private set; } = new List<AppointmentReminder>();
+    public ICollection<EmployeeQueuePolicy> EmployeeQueuePolicies { get; private set; } = new List<EmployeeQueuePolicy>();
+    public ICollection<QueueEntry> QueueEntries { get; private set; } = new List<QueueEntry>();
 
     public static Tenant Create(string name, string slug)
     {

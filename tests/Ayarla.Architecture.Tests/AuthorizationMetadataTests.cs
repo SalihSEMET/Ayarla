@@ -112,6 +112,29 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
+    public void Queue_management_requires_staff_and_queue_entries_require_customer()
+    {
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.GetPolicy))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.ConfigurePolicy))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.DisablePolicy))!,
+            AuthorizationPolicies.QueueStaff);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.Join))!,
+            AuthorizationPolicies.Customer);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.GetMine))!,
+            AuthorizationPolicies.Customer);
+        AssertPolicy(
+            typeof(QueueController).GetMethod(nameof(QueueController.Cancel))!,
+            AuthorizationPolicies.Customer);
+    }
+
+    [Fact]
     public void Public_entry_points_are_explicitly_anonymous()
     {
         AssertAnonymous(typeof(AuthController).GetMethod(nameof(AuthController.Register))!);
@@ -123,6 +146,7 @@ public class AuthorizationMetadataTests
         AssertAnonymous(
             typeof(AppointmentController).GetMethod(nameof(AppointmentController.GetAvailableSlots))!);
         AssertAnonymous(typeof(ReviewController).GetMethod(nameof(ReviewController.GetReviews))!);
+        AssertAnonymous(typeof(QueueController).GetMethod(nameof(QueueController.GetAvailability))!);
     }
 
     [Fact]
@@ -139,6 +163,7 @@ public class AuthorizationMetadataTests
         AssertRateLimited(
             typeof(AppointmentController).GetMethod(nameof(AppointmentController.GetAvailableSlots))!);
         AssertRateLimited(typeof(ReviewController).GetMethod(nameof(ReviewController.GetReviews))!);
+        AssertRateLimited(typeof(QueueController).GetMethod(nameof(QueueController.GetAvailability))!);
     }
 
     [Fact]

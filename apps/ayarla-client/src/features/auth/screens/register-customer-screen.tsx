@@ -14,6 +14,7 @@ import { useSessionStore } from '@/services/session/session-store';
 
 import { AuthShell } from '../components/auth-shell';
 import { FormError } from '../components/form-error';
+import { applyApiFieldValidationErrors } from '../utils/apply-api-field-validation-errors';
 
 const registerSchema = z
   .object({
@@ -39,6 +40,7 @@ export function RegisterCustomerScreen() {
   const {
     control,
     handleSubmit,
+    setError,
     formState: { errors },
   } = useForm<RegisterValues>({
     defaultValues: {
@@ -55,8 +57,13 @@ export function RegisterCustomerScreen() {
     try {
       await registerCustomer(values);
       router.replace(getSessionHome(useSessionStore.getState().mode));
-    } catch {
-      // The store exposes the server-safe message inside this form.
+    } catch (error) {
+      applyApiFieldValidationErrors<RegisterValues>(error, setError, [
+        'firstName',
+        'lastName',
+        'email',
+        'password',
+      ]);
     }
   });
 

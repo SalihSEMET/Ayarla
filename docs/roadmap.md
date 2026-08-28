@@ -1,0 +1,477 @@
+# Ayarla Uygulama Yol Haritası
+
+Bu belge, mevcut teknik ve ürün denetiminde bulunan sorunları küçük, bağımsız,
+test edilebilir çalışma paketlerine ayırır. Amaç büyük bir yeniden yazım yapmak
+değil; çalışan çekirdeği koruyarak Ayarla'yı sırayla güvenli, doğru, operasyonel
+ve sonrasında büyümeye hazır hale getirmektir.
+
+## Çalışma ilkeleri
+
+- Her numaralı alt paket tek başına tamamlanabilir ve doğrulanabilir olmalıdır.
+- Bir pakette yalnız o paketin kapsamındaki kod, test, migration ve doküman değişir.
+- Davranış değişikliğinden önce veya aynı değişiklik içinde regression testi eklenir.
+- Veritabanı migration'ları özellik paketlerinden ayrılmaz, fakat başka özelliklerle
+  aynı migration'a karıştırılmaz.
+- Her paket sonunda backend testleri ve ilgiliyse istemci `verify` komutu çalıştırılır.
+- Kritik paket tamamlanmadan ona bağımlı sonraki pakete geçilmez.
+- Sırlar, gerçek kullanıcı verileri ve üretim anahtarları repoya yazılmaz.
+- Tamamlanan maddeler `[x]`, sıradaki aktif madde `[~]`, bekleyenler `[ ]` olarak
+  işaretlenir.
+
+Ana sıra:
+
+`Güvenlik ağı -> Oturum -> Randevu -> Canlı sıra -> Bildirim -> Ön yüz doğruluğu -> Kimlik ve güven -> Beta altyapısı -> İşletme deneyimi -> Marketplace -> Ölçek`
+
+## 0. Güvenlik ağı ve geliştirme temeli
+
+Amaç: Riskli iş kurallarını değiştirmeden önce test ve hata gözlemleme temelini
+güvenilir hale getirmek.
+
+### 0.1 — Mevcut durum doğrulaması
+
+- [ ] Backend restore/build/test sonuçlarını kaydet.
+- [ ] İstemci kurulum, typecheck, lint ve Jest sonuçlarını kaydet.
+- [ ] Atlanan SQL Server testlerini ve mevcut uyarıları ayrı listele.
+- [ ] Başlangıç commit'i ile çalışma ağacının temiz olduğunu doğrula.
+
+Tamamlanma ölçütü: Mevcut hatalar ile yeni değişikliklerin oluşturduğu hatalar
+birbirinden ayrılabiliyor olmalı.
+
+### 0.2 — İstemci CI
+
+- [ ] GitHub Actions'a Node/pnpm kurulumu ekle.
+- [ ] Lockfile ile deterministik kurulum çalıştır.
+- [ ] `pnpm verify` ve gerekiyorsa web export kontrolü ekle.
+- [ ] CI hatasında backend job'undan bağımsız, anlaşılır çıktı üret.
+
+Tamamlanma ölçütü: TypeScript, lint veya Jest hatası PR'ı kırmalı.
+
+### 0.3 — Gerçek SQL Server testleri CI
+
+- [ ] CI job'una geçici SQL Server servisi ekle.
+- [ ] `AYARLA_TEST_SQLSERVER` değerini yalnız CI ortamında oluştur.
+- [ ] Tenant, booking, queue, QR, chat, reminder ve migration testlerinin
+  atlanmadığını doğrula.
+- [ ] Test veritabanlarının başarısız koşulda da temizlendiğini doğrula.
+
+Tamamlanma ölçütü: Kritik entegrasyon testleri standart CI'da gerçekten çalışmalı.
+
+### 0.4 — Bağımlılık güvenliği
+
+- [ ] Genel `NU1903` bastırmasını kaldır.
+- [ ] NuGet ve pnpm güvenlik taramalarını çalıştır.
+- [ ] Bulunan paketleri güncelle veya CVE'ye özel, süreli istisna kaydet.
+- [ ] Dependabot/Renovate ve temel secret scanning yapılandırmasını ekle.
+
+Tamamlanma ölçütü: Yüksek önem dereceli güvenlik uyarısı sessizce gizlenmemeli.
+
+### 0.5 — Merkezi API hata sözleşmesi
+
+- [ ] Merkezi exception handler ve `ProblemDetails` sözleşmesi ekle.
+- [ ] 400, 401, 403, 404, 409, 429 ve 500 eşlemesini tanımla.
+- [ ] Dahili `Exception.Message` değerlerini istemciye göndermeyi kaldır.
+- [ ] Correlation ID üret ve loglara ekle.
+- [ ] İstemcinin alan bazlı validation hatalarını gösterebilmesini sağla.
+
+Tamamlanma ölçütü: Aynı hata türü bütün controller'larda aynı HTTP statüsü ve
+kararlı hata koduyla dönmeli.
+
+## 1. Oturum ve istemci veri izolasyonu
+
+Amaç: Aynı cihazdaki kullanıcılar ve tenant'lar arasında hiçbir eski verinin
+gösterilmemesi; geçici ağ sorunlarının kullanıcıyı oturumdan atmaması.
+
+### 1.1 — Oturuma bağlı query key yapısı
+
+- [ ] Merkezi query-key factory oluştur.
+- [ ] Hassas anahtarlara `userId`, `tenantId` veya session epoch ekle.
+- [ ] Owner, employee, customer, chat, reminder ve queue sorgularını geçir.
+
+### 1.2 — Oturum geçişinde cache temizliği
+
+- [ ] Çıkıştan önce eski oturumun çalışan sorgularını iptal et.
+- [ ] Giriş, çıkış ve tenant değişiminde ilgili cache'i kaldır.
+- [ ] Eski in-flight isteğin yeni oturum cache'ini doldurmasını engelle.
+- [ ] A kullanıcısı -> çıkış -> B kullanıcısı senaryosu için test ekle.
+- [ ] Tenant A -> Tenant B geçişi için test ekle.
+
+Tamamlanma ölçütü: Önceki kullanıcı veya tenant verisi bir kare dahi
+gösterilmemeli.
+
+### 1.3 — Tek refresh koordinatörü
+
+- [ ] REST ve SignalR yenilemesini aynı single-flight mekanizmasına bağla.
+- [ ] Token rotation sonucunu atomik olarak store'a yaz.
+- [ ] Yalnız kesin 400/401 invalid-token sonucunda credential sil.
+- [ ] Timeout, offline, 429 ve 5xx durumlarında token'ı koru ve kontrollü retry yap.
+- [ ] Eşzamanlı REST 401 + SignalR reconnect testi ekle.
+
+### 1.4 — SignalR yeniden bağlanma
+
+- [ ] İlk `start()` hatası için iptal edilebilir retry döngüsü ekle.
+- [ ] Jitter ve üst sınırlı exponential backoff kullan.
+- [ ] Ağ geri geldiğinde bağlantıları yeniden başlat.
+- [ ] Retry tükendiğinde kullanıcıya/telemetriye görünür durum üret.
+
+## 2. Randevu yaşam döngüsü ve doğruluğu
+
+Amaç: Yanlış `NoShow`, çakışan rezervasyon, erken tamamlama ve onaysız reminder
+gibi veri bütünlüğü problemlerini kapatmak.
+
+### 2.1 — Acil NoShow düzeltmesi
+
+- [ ] Geçici güvenli kural olarak otomatik `NoShow` değerlendirmesini
+  `EndAtUtc + grace` sonrasına taşı.
+- [ ] Uzun hizmetin devam ederken `NoShow` olmadığını test et.
+
+Bu küçük düzeltme, daha kapsamlı durum modeli tamamlanana kadar yanlış terminal
+durumları engeller.
+
+### 2.2 — Check-in ve hizmet durumları
+
+- [ ] `CheckedIn` ve `InProgress` durumlarını domain modeline ekle.
+- [ ] İzin verilen geçiş tablosunu tanımla.
+- [ ] Migration ve mevcut veri dönüşümünü oluştur.
+- [ ] Owner/employee API aksiyonlarını ekle.
+- [ ] İstemciye check-in, hizmete başla ve tamamla kontrollerini ekle.
+
+### 2.3 — Zamansal geçiş kuralları
+
+- [ ] Gelecekteki randevunun tamamlanmasını/no-show yapılmasını engelle.
+- [ ] Müşteri iptal cutoff'unu tanımla.
+- [ ] İptal, red ve no-show nedeni ekle.
+- [ ] Değişikliği yapan aktör ve zamanı durum geçmişinde sakla.
+
+### 2.4 — Uygunluk bütünlüğü
+
+- [ ] Slotları işletme çalışma saatleriyle kesiştir.
+- [ ] Aynı müşterinin çakışan aktif randevusunu engelle.
+- [ ] Çalışan programı overlap yarışını transaction/lock ile kapat.
+- [ ] Çalışan veya hizmet pasifleştirilirken gelecekteki randevuları koru,
+  transfer et veya kontrollü iptal et.
+
+### 2.5 — Pending randevu süresi
+
+- [ ] İşletmenin onaylaması için SLA/son tarih tanımla.
+- [ ] Süresi geçen `Pending` randevuları otomatik expire/cancel et.
+- [ ] `Pending` randevuya yaklaşan randevu reminder'ı gönderme.
+- [ ] Müşteriye onay/red/expiry sonucunu bildir.
+
+### 2.6 — Booking idempotency ve yorum güveni
+
+- [ ] Rezervasyon oluşturmaya idempotency key ekle.
+- [ ] Aynı anahtarla retry sonucunda aynı randevuyu döndür.
+- [ ] Owner/employee'nin kendi tenant'ı için müşteri yorumu üretmesini engelle.
+- [ ] Şüpheli durum değişikliklerini audit event olarak kaydet.
+
+## 3. Canlı sıra yaşam döngüsü
+
+Amaç: Kapalı işletmeye sıraya girilmesini ve çağrılan bir müşterinin akışı
+kilitlemesini engellemek.
+
+### 3.1 — Sıraya katılma doğrulaması
+
+- [ ] İşletmenin açık olduğunu kontrol et.
+- [ ] Çalışanın aktif programda olduğunu kontrol et.
+- [ ] Queue policy'nin gün/periyot penceresini açıkça modelle.
+- [ ] Availability ve Join endpoint'lerinin aynı kuralı kullanmasını sağla.
+
+### 3.2 — Eksik sıra aksiyonları
+
+- [ ] `Tekrar çağır`, `Atla/Gelmedi`, `Sıraya geri koy` aksiyonlarını ekle.
+- [ ] Called durumundaki kayıt için timeout tanımla.
+- [ ] Müşteri ve personel yetkilerini ayrı ayrı doğrula.
+
+### 3.3 — Gün sonu expiry
+
+- [ ] `QueueEntry.Expire` domain metodunu ekle.
+- [ ] Hangfire gün sonu/periyot sonu job'u ekle.
+- [ ] Eski `Waiting` ve `Called` kayıtlarını terminal duruma geçir.
+- [ ] Müşteri geçmişinde süresi geçmiş kaydı doğru etiketle.
+
+### 3.4 — Sıra ekranı ve testleri
+
+- [ ] Personel UI'ına yeni aksiyonları ekle.
+- [ ] Bekleme tahminini mevcut servis ilerlemesine göre iyileştir.
+- [ ] Kapalı saat, timeout, eşzamanlı call-next ve expiry testleri ekle.
+
+## 4. Bildirim güvenilirliği
+
+Amaç: Aynı olayın iki kez gösterilmemesi ve önemli işletme olaylarının kaybolmaması.
+
+### 4.1 — Hızlı istemci düzeltmeleri
+
+- [ ] SignalR + push reminder için idempotency-key deduplication ekle.
+- [ ] Yerel notification verisine hedef `url` ekle.
+- [ ] Push kayıt hatasını görünür yap ve ağ geri geldiğinde tekrar dene.
+- [ ] Expo token değişimini dinle ve backend kaydını yenile.
+
+### 4.2 — Genel notification inbox
+
+- [ ] Appointment reminder'a özel liste yerine genel notification entity tasarla.
+- [ ] Okundu/okunmadı, tür, hedef URL, aktör ve oluşma zamanını sakla.
+- [ ] Kullanıcı bazlı sayfalama ve unread count endpoint'leri ekle.
+
+### 4.3 — Transactional outbox
+
+- [ ] Domain olaylarını transaction içinde outbox'a yaz.
+- [ ] Appointment, queue ve chat üreticilerini sırayla geçir.
+- [ ] SignalR, Expo ve gelecekteki e-posta/SMS kanallarını ayır.
+- [ ] Kanal bazlı attempt, retry ve son hata durumunu sakla.
+
+### 4.4 — Expo receipt worker
+
+- [ ] Push ticket ID'lerini sakla.
+- [ ] Receipt'leri gecikmeli job ile sorgula.
+- [ ] `DeviceNotRegistered` token'larını pasifleştir.
+- [ ] Geçici hatalara exponential backoff uygula.
+- [ ] Gerçek teslim durumunu reminder kaydından ayrı tut.
+
+### 4.5 — Olay kapsamı ve UI
+
+- [ ] Yeni randevuyu owner/employee'ye bildir.
+- [ ] Onay, red, iptal, reschedule ve no-show sonucunu müşteriye bildir.
+- [ ] Queue çağrısını kalıcı inbox'a yaz.
+- [ ] Offline chat push, unread badge ve bildirim tercihlerini ekle.
+
+## 5. Ön yüz doğruluk ve erişilebilirlik paketi
+
+Amaç: Büyük ekran yenilemesine başlamadan önce mevcut arayüzdeki somut davranış
+ve erişilebilirlik hatalarını küçük düzeltmelerle kapatmak.
+
+### 5.1 — Keşif ve hizmet aksiyonları
+
+- [ ] Konumsuz `openNow` isteğinin 400 üretmesini engelle.
+- [ ] Şehir/ilçe seçimini filtre UI'ına ekle veya butonu açıklamalı devre dışı bırak.
+- [ ] Queue açıkken `Randevu al` ve `Canlı sıraya katıl` seçeneklerini birlikte göster.
+- [ ] Önceki sonuçlar gösterilirken yenileniyor durumunu belirt.
+
+### 5.2 — Sohbet doğruluğu
+
+- [ ] Owner/employee listesinde müşteri adını göster.
+- [ ] Son mesaj önizlemesi ve unread sayısı ekle.
+- [ ] `beforeUtc` ile eski mesajları yükle.
+- [ ] Listeyi sanallaştır ve ilk açılışta son mesaja konumlan.
+
+### 5.3 — Tarih, saat ve para
+
+- [ ] DTO/UI boyunca işletme saat dilimini açıkça taşı.
+- [ ] Regex tarih/saat alanlarını gerçek picker ve takvim doğrulamasıyla değiştir.
+- [ ] Türkçe ondalık ve para girişini yerelleştirilmiş parser ile işle.
+- [ ] Yarışan adres katalog isteklerini iptal edilebilir hale getir.
+
+### 5.4 — Erişilebilirlik ve responsive shell
+
+- [ ] Warning, danger, muted ve dark brand kontrastlarını WCAG AA seviyesine çıkar.
+- [ ] Seçilebilir kontrollere `accessibilityState` ekle.
+- [ ] Review puanını boş başlat; kullanıcı bilinçli seçim yapmadan gönderme.
+- [ ] Klavye/inset davranışını düzelt.
+- [ ] Mobil tab'larda ikon, geniş web görünümünde sidebar/rail kullan.
+- [ ] Kritik ekranlara erişilebilirlik testleri ekle.
+
+### 5.5 — Mesai QR güvenliği
+
+- [ ] Manuel token girişini yalnız development/internal build'e sınırla.
+- [ ] Kamera izni reddedilince sistem ayarlarını açma aksiyonu göster.
+- [ ] Fiziksel bulunma ve QR replay senaryolarını yeniden test et.
+
+## 6. Kimlik, işletme güveni ve moderasyon
+
+Amaç: Kullanıcıların hesaplarını geri alabilmesi, çalışanlığın rızaya dayanması ve
+sahte işletmelerin doğrudan yayınlanmaması.
+
+### 6.1 — E-posta altyapısı karar noktası
+
+- [ ] Provider bağımsız e-posta arayüzü ve development sink oluştur.
+- [ ] Üretim sağlayıcısını seç; anahtarları secret store'da tut.
+- [ ] Template, retry, bounce ve rate-limit yaklaşımını belirle.
+
+### 6.2 — Hesap yaşam döngüsü
+
+- [ ] E-posta doğrulama ekle.
+- [ ] Parola unuttum/sıfırla/değiştir akışlarını ekle.
+- [ ] Aktif cihaz/oturum listesini ve tekil/tümünü kapatmayı ekle.
+- [ ] Login throttling/lockout ekle.
+- [ ] Owner ve SuperAdmin için MFA/passkey ekle.
+
+### 6.3 — Çalışan daveti
+
+- [ ] Hash'li, süreli ve tek kullanımlık davet oluştur.
+- [ ] Kullanıcının kabul/red ekranını ekle.
+- [ ] Rol ve Employee profilini yalnız kabul transaction'ında oluştur.
+- [ ] Davet iptal/yenileme ve audit kaydını ekle.
+
+### 6.4 — İşletme doğrulama ve yayın durumu
+
+- [ ] Konum token'ını kullanıcı/başvuruya bağla ve tek kullanımlık yap.
+- [ ] Replay kaydı ve nonce ekle.
+- [ ] `PendingVerification`, `Verified`, `Rejected`, `Suspended` durumlarını ekle.
+- [ ] İşletmeyi doğrulama tamamlanmadan keşifte yayınlama.
+- [ ] GPS kontrolünü kimlik/belge/telefon doğrulamasından ayrı bir sinyal olarak tut.
+
+### 6.5 — Admin güven operasyonu
+
+- [ ] İşletme başvuru inceleme, onay, red ve askıya alma ekranı ekle.
+- [ ] Kullanıcı/yorum/sohbet report, block ve itiraz akışlarını ekle.
+- [ ] Bütün yaptırımlara aktör, neden ve audit kaydı ekle.
+
+## 7. Halka açık beta altyapısı ve KVKK kapısı
+
+Bu bölüm tamamlanmadan halka açık beta önerilmez.
+
+### 7.1 — Veri envanteri ve saklama politikası
+
+- [ ] Kullanıcı, chat, appointment, attendance, push ve location verilerini listele.
+- [ ] Her veri için amaç, hukuki sebep, erişim ve saklama süresi belirle.
+- [ ] Expo/EAS/Nominatim/TürkiyeAPI aktarım değerlendirmesini kaydet.
+- [ ] KVKK aydınlatma, şartlar ve tercih/izin kayıtlarını ekle.
+
+### 7.2 — Veri sahibi işlemleri
+
+- [ ] Hesap/veri dışa aktarma paketi oluştur.
+- [ ] Hesap kapatma ve geri alma süresi tanımla.
+- [ ] Fiziksel silme/anonimleştirme kurallarını uygula.
+- [ ] Süresi dolan session, token, chat ve attendance verileri için purge job'u ekle.
+
+### 7.3 — Gözlemlenebilirlik
+
+- [ ] Liveness ve readiness endpoint'leri ekle.
+- [ ] Yapılandırılmış merkezi log, tracing ve metrik ekle.
+- [ ] Booking conflict, job backlog, reminder gecikmesi, push receipt, queue wait ve
+  SignalR bağlantı metriklerini izle.
+- [ ] Kritik eşiklere alarm tanımla.
+
+### 7.4 — Üretim anahtarları ve çoklu instance temeli
+
+- [ ] Data Protection key ring'i kalıcı, ortak ve at-rest şifreli depoya taşı.
+- [ ] SignalR backplane/Azure SignalR seçimini uygula.
+- [ ] Forwarded headers ve güvenilir proxy listesini yapılandır.
+- [ ] Dağıtık cache/rate-limit ihtiyacını uygula.
+- [ ] HSTS ve güvenlik header'larını ekle.
+
+### 7.5 — Dağıtım ve felaket kurtarma
+
+- [ ] Staging/production deployment workflow oluştur.
+- [ ] Migration, rollback ve compatibility prosedürü yaz.
+- [ ] Şifreli otomatik backup ve point-in-time restore yapılandır.
+- [ ] RPO/RTO belirle ve restore tatbikatı gerçekleştir.
+- [ ] SuperAdmin bootstrap ve secret rotation runbook'u yaz.
+
+### 7.6 — Beta kabul testleri
+
+- [ ] Customer booking/reschedule/cancel uçtan uca testi.
+- [ ] Owner/employee appointment ve queue operasyon testi.
+- [ ] Tenant negatif güvenlik testleri.
+- [ ] Web/native E2E, offline/reconnect ve push testleri.
+- [ ] Erişilebilirlik ve temel yük testi.
+
+## 8. İşletme operasyon deneyimi
+
+Amaç: Güvenli çekirdek tamamlandıktan sonra Ayarla'yı günlük işletme kullanımına
+uygun bir operasyon aracına dönüştürmek.
+
+### 8.1 — Tekrarlayan çalışma planı
+
+- [ ] Haftalık program şablonu modeli ekle.
+- [ ] Belirli tarih aralığına üretme/uygulama akışını ekle.
+- [ ] Haftayı kopyalama ve toplu düzenleme ekle.
+
+### 8.2 — Mola, izin ve özel kapanış
+
+- [ ] Çalışan molası ve izin kaydı ekle.
+- [ ] İşletme tatili/özel kapanış ekle.
+- [ ] Slot ve queue uygunluğunu bu istisnalarla birleştir.
+
+### 8.3 — Takvim arayüzü
+
+- [ ] Gün/hafta görünümü oluştur.
+- [ ] Çalışan ve durum filtresi ekle.
+- [ ] Randevu detay drawer/modal ve hızlı durum aksiyonları ekle.
+- [ ] Mobil ve geniş web yerleşimlerini ayrı optimize et.
+
+### 8.4 — Reschedule ve walk-in
+
+- [ ] Müşteri ve işletme için kontrollü reschedule akışı ekle.
+- [ ] Çakışma kontrolünü yeniden kullan.
+- [ ] Owner/resepsiyonist için manuel walk-in randevu ekle.
+- [ ] Takvim `.ics` paylaşımı ekle.
+
+### 8.5 — Sınırlı işletme rolleri
+
+- [ ] Resepsiyonist, takvim yöneticisi ve finans görüntüleyici ihtiyaçlarını doğrula.
+- [ ] Kaba role yerine permission/policy modelini ekle.
+- [ ] Tenant + rol/portal seçimini istemcide destekle.
+
+## 9. Marketplace ve görsel ürün deneyimi
+
+Amaç: Operasyon çekirdeği güvenilir hale geldikten sonra müşteri dönüşümünü ve
+keşfi güçlendirmek.
+
+### 9.1 — Misafir keşfi
+
+- [ ] Customer auth gate dışında anonim discovery route'u aç.
+- [ ] Paylaşılabilir işletme URL'leri oluştur.
+- [ ] Rezervasyon anında giriş/kayıt iste; keşif öncesinde isteme.
+
+### 9.2 — Kategori ve filtre taksonomisi
+
+- [ ] Serbest kategori metnini kontrollü katalogla değiştir.
+- [ ] Kategori, şehir, ilçe, puan, mesafe ve sıralama filtrelerini UI'a ekle.
+- [ ] Türkçe arama normalizasyonu ve ileride full-text geçişini hazırla.
+
+### 9.3 — İşletme profili ve medya karar noktası
+
+- [ ] Medya depolama/CDN sağlayıcısını seç.
+- [ ] Logo, kapak ve galeri yükleme akışını ekle.
+- [ ] İşletme açıklaması, telefon, sosyal bağlantı ve olanakları ekle.
+- [ ] Çalışan fotoğrafı/biyografisi ve hizmet açıklaması ekle.
+
+### 9.4 — Harita ve dönüşüm özellikleri
+
+- [ ] Harita görünümü ve yol tarifi ekle.
+- [ ] Favoriler ve son görüntülenenler ekle.
+- [ ] Yeniden rezervasyon ve kayıtlı arama ekle.
+- [ ] Boşalan slot bekleme listesi ve uygunluk bildirimi ekle.
+
+### 9.5 — Çoklu işletme/şube karar noktası
+
+- [ ] Hedef müşteri segmentinde gerçek ihtiyacı doğrula.
+- [ ] Gerekliyse owner -> organization -> branch modelini tasarla.
+- [ ] Mevcut tek-tenant/tek-business varsayımı için migration planı hazırla.
+
+## 10. Ölçek, performans ve ürün büyümesi
+
+- [ ] Dashboard, review, admin ve chat listelerine cursor pagination ekle.
+- [ ] `openNow` ve arama sorgularını DB tarafında ölçeklendir.
+- [ ] API versioning ve mobil geriye uyumluluk politikasını ekle.
+- [ ] Çoklu instance, bağlantı ve yük testleri çalıştır.
+- [ ] Ürün analytics event sözleşmesini ve gizlilik sınırlarını tanımla.
+- [ ] Ödeme/depozito/abonelik kararını gerçek iş modeli doğrulandıktan sonra ver.
+
+## Yayın kapıları
+
+### Kapı A — Teknik stabilizasyon
+
+Paket 0–4 tamamlanır. Oturum izolasyonu, randevu, queue ve bildirim çekirdeğinin
+veri doğruluğu güvence altına alınır.
+
+### Kapı B — Kapalı pilot
+
+Paket 5–6'nın temel maddeleri tamamlanır. Gerçek birkaç işletmeyle kontrollü,
+destekli kullanım yapılabilir.
+
+### Kapı C — Halka açık beta
+
+Paket 7 tamamen tamamlanır; KVKK, moderasyon, gözlemlenebilirlik, backup/restore,
+deploy ve güvenlik kabul testleri geçer.
+
+### Kapı D — Büyüme
+
+Paket 8–10 ihtiyaç ve kullanıcı verisine göre uygulanır. Marketplace ve ölçek
+özellikleri, çekirdek güvenilirliği bozmadan eklenir.
+
+## Sıradaki iş
+
+İlk uygulanacak paket **0.1 — Mevcut durum doğrulaması**dır. Sonraki çalışma
+başlatılırken yalnızca `0.1'e başla` denmesi yeterlidir. Her paket sonunda bu
+belgedeki ilgili madde güncellenir ve bir sonraki pakete geçmeden sonuç raporlanır.

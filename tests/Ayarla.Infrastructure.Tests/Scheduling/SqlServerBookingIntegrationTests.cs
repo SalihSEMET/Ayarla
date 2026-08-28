@@ -1,5 +1,6 @@
 using Ayarla.Application.DTOs.Appointment;
 using Ayarla.Application.DTOs.Review;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.Domain.Entities.Shared;
@@ -144,7 +145,7 @@ public sealed class SqlServerBookingIntegrationTests
             StartAt = new DateTimeOffset(2030, 1, 2, 7, 0, 0, TimeSpan.Zero)
         };
 
-        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+        await Assert.ThrowsAsync<ResourceNotFoundException>(() =>
             manager.CreateAppointmentAsync(scenario.FirstCustomerId, mismatchedRequest));
 
         await using var verification = CreateContext(connectionString, null);
@@ -291,7 +292,7 @@ public sealed class SqlServerBookingIntegrationTests
         Assert.False(cancelable.CanReview);
         Assert.Empty(await manager.GetCustomerAppointmentsAsync(otherCustomerId));
 
-        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+        await Assert.ThrowsAsync<ResourceNotFoundException>(() =>
             manager.CancelCustomerAppointmentAsync(otherCustomerId, canceledAppointmentId));
         await manager.CancelCustomerAppointmentAsync(appointmentOwnerId, canceledAppointmentId);
 

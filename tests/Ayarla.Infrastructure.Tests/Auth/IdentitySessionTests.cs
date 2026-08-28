@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Ayarla.Application.DTOs.Auth;
 using Ayarla.Application.DTOs.Business;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
@@ -59,7 +60,7 @@ public class IdentitySessionTests
             Guid.CreateVersion7()));
         var service = CreateAuthService(repository);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.LoginAsync(new LoginDto
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.LoginAsync(new LoginDto
         {
             Email = user.Email,
             Password = "StrongPassword123!",
@@ -122,7 +123,7 @@ public class IdentitySessionTests
         Assert.Equal(originalSession.FamilyId, repository.Sessions[1].FamilyId);
         Assert.True(repository.Sessions[1].IsUsable(Now.UtcDateTime));
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+        await Assert.ThrowsAsync<AuthenticationFailedException>(() =>
             service.RefreshAsync(registration.RefreshToken));
 
         Assert.All(repository.Sessions, session => Assert.NotNull(session.RevokedAtUtc));
@@ -142,7 +143,7 @@ public class IdentitySessionTests
         });
         repository.FailNextSaveWithConcurrency = true;
 
-        var exception = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+        var exception = await Assert.ThrowsAsync<AuthenticationFailedException>(() =>
             service.RefreshAsync(registration.RefreshToken));
 
         Assert.Equal("Refresh token was already used.", exception.Message);

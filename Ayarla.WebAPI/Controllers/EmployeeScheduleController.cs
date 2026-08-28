@@ -21,28 +21,14 @@ public class EmployeeScheduleController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> AddSchedule([FromBody] CreateEmployeeScheduleDto request)
     {
-        try
-        {
-            var id = await _scheduleManager.AddScheduleAsync(request);
-            return Ok(new { message = "Employee schedule added.", scheduleId = id });
-        }
-        catch (Exception exception)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
+        var id = await _scheduleManager.AddScheduleAsync(request);
+        return Ok(new { message = "Employee schedule added.", scheduleId = id });
     }
 
     [HttpGet("employee/{employeeId:guid}")]
     public async Task<IActionResult> GetSchedulesByEmployee(Guid employeeId)
     {
-        try
-        {
-            return Ok(await _scheduleManager.GetSchedulesByEmployeeIdAsync(employeeId));
-        }
-        catch (Exception exception)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
+        return Ok(await _scheduleManager.GetSchedulesByEmployeeIdAsync(employeeId));
     }
 
     [HttpPut("{id:guid}")]
@@ -50,28 +36,14 @@ public class EmployeeScheduleController : ControllerBase
         Guid id,
         [FromBody] CreateEmployeeScheduleDto request)
     {
-        try
-        {
-            await _scheduleManager.UpdateScheduleAsync(id, request);
-            return Ok(new { message = "Employee schedule updated." });
-        }
-        catch (Exception exception)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
+        await _scheduleManager.UpdateScheduleAsync(id, request);
+        return Ok(new { message = "Employee schedule updated." });
     }
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> DeleteSchedule(Guid id)
     {
-        try
-        {
-            await _scheduleManager.DeleteScheduleAsync(id);
-            return Ok(new { message = "Employee schedule deleted." });
-        }
-        catch (Exception exception)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
+        await _scheduleManager.DeleteScheduleAsync(id);
+        return Ok(new { message = "Employee schedule deleted." });
     }
 }

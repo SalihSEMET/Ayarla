@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Models.Chat;
 using Ayarla.Domain.Enums;
 
@@ -12,7 +13,7 @@ internal static class ClaimsPrincipalExtensions
         var value = principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
         return Guid.TryParse(value, out var userId) && userId != Guid.Empty
             ? userId
-            : throw new UnauthorizedAccessException("A valid user identity is required.");
+            : throw new AuthenticationFailedException("A valid user identity is required.");
     }
 
     public static Guid GetRequiredTenantId(this ClaimsPrincipal principal)
@@ -20,7 +21,7 @@ internal static class ClaimsPrincipalExtensions
         var value = principal.FindFirstValue("tenant_id");
         return Guid.TryParse(value, out var tenantId) && tenantId != Guid.Empty
             ? tenantId
-            : throw new UnauthorizedAccessException("A valid tenant identity is required.");
+            : throw new ForbiddenException("A valid tenant identity is required.");
     }
 
     public static ChatActor ToChatActor(this ClaimsPrincipal principal)

@@ -23,18 +23,11 @@ public sealed class PushDeviceController : ControllerBase
         [FromBody] RegisterPushDeviceDto request,
         CancellationToken cancellationToken)
     {
-        try
-        {
-            await _pushDeviceService.RegisterAsync(
-                User.GetRequiredUserId(),
-                request,
-                cancellationToken);
-            return NoContent();
-        }
-        catch (ArgumentException exception)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
+        await _pushDeviceService.RegisterAsync(
+            User.GetRequiredUserId(),
+            request,
+            cancellationToken);
+        return NoContent();
     }
 
     [HttpDelete("{deviceInstallationId}")]

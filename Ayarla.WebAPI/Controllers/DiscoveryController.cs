@@ -23,26 +23,12 @@ public class DiscoveryController : ControllerBase
     [HttpGet("businesses")]
     public async Task<IActionResult> GetBusinesses([FromQuery] BusinessSearchRequestDto request)
     {
-        try
-        {
-            return Ok(await _discoveryManager.SearchBusinessesAsync(request));
-        }
-        catch (Exception exception)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
+        return Ok(await _discoveryManager.SearchBusinessesAsync(request));
     }
 
     [HttpGet("businesses/{businessId:guid}")]
     public async Task<IActionResult> GetBusinessDetail(Guid businessId)
     {
-        try
-        {
-            return Ok(await _discoveryManager.GetBusinessDetailAsync(businessId));
-        }
-        catch (Exception exception)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
+        return Ok(await _discoveryManager.GetBusinessDetailAsync(businessId));
     }
 }

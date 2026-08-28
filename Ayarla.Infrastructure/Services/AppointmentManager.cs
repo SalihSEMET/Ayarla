@@ -1,5 +1,6 @@
 using System.Data;
 using Ayarla.Application.DTOs.Appointment;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.Domain.Entities.Tenant;
@@ -60,7 +61,7 @@ public sealed class AppointmentManager : IAppointmentManager
         var startAtUtc = request.StartAt.UtcDateTime;
         if (startAtUtc <= _timeProvider.GetUtcNow().UtcDateTime)
         {
-            throw new InvalidOperationException("Appointments must start in the future.");
+            throw new RequestValidationException("Appointments must start in the future.");
         }
 
         await using var transaction = await _context.Database.BeginTransactionAsync(
@@ -78,7 +79,7 @@ public sealed class AppointmentManager : IAppointmentManager
                 employee => employee.BookingRevision + 1));
         if (lockedEmployees != 1)
         {
-            throw new KeyNotFoundException("Active employee not found.");
+            throw new ResourceNotFoundException("Active employee not found.");
         }
 
         var service = await GetBookableServiceAsync(
@@ -97,7 +98,7 @@ public sealed class AppointmentManager : IAppointmentManager
         var selectedSlot = availableSlots.SingleOrDefault(slot => slot.StartAtUtc == startAtUtc);
         if (selectedSlot == default)
         {
-            throw new InvalidOperationException("The selected time is no longer available.");
+            throw new ConflictException("The selected time is no longer available.");
         }
 
         var appointment = Appointment.Create(
@@ -138,7 +139,7 @@ public sealed class AppointmentManager : IAppointmentManager
     {
         if (customerId == Guid.Empty)
         {
-            throw new ArgumentException("Customer ID is required.", nameof(customerId));
+            throw new RequestValidationException("Customer ID is required.");
         }
 
         var appointments =
@@ -175,7 +176,8 @@ public sealed class AppointmentManager : IAppointmentManager
     {
         if (customerId == Guid.Empty || appointmentId == Guid.Empty)
         {
-            throw new ArgumentException("Customer and appointment identifiers are required.");
+            throw new RequestValidationException(
+                "Customer and appointment identifiers are required.");
         }
 
         await using var transaction = await _context.Database.BeginTransactionAsync(
@@ -186,9 +188,16 @@ public sealed class AppointmentManager : IAppointmentManager
                 item.Id == appointmentId &&
                 item.CustomerId == customerId &&
                 item.IsActive)
-            ?? throw new KeyNotFoundException("Appointment not found.");
+            ?? throw new ResourceNotFoundException("Appointment not found.");
         var changedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        appointment.TransitionTo(AppointmentStatus.Canceled, changedAtUtc);
+        try
+        {
+            appointment.TransitionTo(AppointmentStatus.Canceled, changedAtUtc);
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new ConflictException(exception.Message, exception);
+        }
 
         var reminders = await _context.AppointmentReminders
             .IgnoreQueryFilters()
@@ -273,13 +282,13 @@ public sealed class AppointmentManager : IAppointmentManager
                 service.Id == serviceId &&
                 service.IsActive &&
                 service.ApprovalStatus == ServiceApprovalStatus.Approved)
-        ?? throw new KeyNotFoundException("An active, approved service was not found.");
+        ?? throw new ResourceNotFoundException("An active, approved service was not found.");
 
     private async Task<BusinessReference> GetBusinessReferenceAsync(Guid businessId)
     {
         if (businessId == Guid.Empty)
         {
-            throw new ArgumentException("Business ID is required.", nameof(businessId));
+            throw new RequestValidationException("Business ID is required.");
         }
 
         return await _context.Businesses
@@ -287,7 +296,7 @@ public sealed class AppointmentManager : IAppointmentManager
             .Where(business => business.Id == businessId)
             .Select(business => new BusinessReference(business.TenantId, business.TimeZoneId))
             .SingleOrDefaultAsync()
-            ?? throw new KeyNotFoundException("Business not found.");
+            ?? throw new ResourceNotFoundException("Business not found.");
     }
 
     private static TimeZoneInfo ResolveTimeZone(string timeZoneId)

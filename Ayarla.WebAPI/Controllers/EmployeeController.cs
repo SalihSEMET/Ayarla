@@ -19,66 +19,31 @@ public class EmployeeController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateEmployee([FromBody] CreateEmployeeDto request)
     {
-        try
-        {
-            var id = await _employeeService.CreateEmployeeAsync(request);
-            return Ok(new {message = "Employee Successfully Added" , employeeId = id});
-        }
-        catch(Exception ex)
-        {
-            return BadRequest(new{message = ex.Message});
-        }
+        var id = await _employeeService.CreateEmployeeAsync(request);
+        return Ok(new {message = "Employee Successfully Added" , employeeId = id});
     }
     [HttpGet]
     public async Task<IActionResult> GetAllEmployees()
     {
-        try
-        {
-            var employees = await _employeeService.GetAllEmployeesAsync();
-            return Ok(employees);
-        }
-        catch(Exception ex)
-        {
-            return BadRequest(new {message = ex.Message});
-        }
+        var employees = await _employeeService.GetAllEmployeesAsync();
+        return Ok(employees);
     }
     [HttpGet("{id}")]
     public async Task<IActionResult> GetEmployeeById(Guid id)
     {
-        try
-        {
-            var employee = await _employeeService.GetEmployeeByIdAsync(id);
-            return Ok(employee);
-        }
-        catch(Exception ex)
-        {
-            return BadRequest(new {message = ex.Message});
-        }
+        var employee = await _employeeService.GetEmployeeByIdAsync(id);
+        return Ok(employee);
     }
     [HttpPut("{id}")]
     public async Task<IActionResult> UpdateEmployee(Guid id,[FromBody] CreateEmployeeDto request)
     {
-        try
-        {
-            await _employeeService.UpdateEmployeeAsync(id,request);
-            return Ok(new {message = "Employee Successfully Updated"});
-        }
-        catch(Exception ex)
-        {
-            return BadRequest(new {message = ex.Message});
-        }
+        await _employeeService.UpdateEmployeeAsync(id,request);
+        return Ok(new {message = "Employee Successfully Updated"});
     }
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteEmployee(Guid id)
     {
-        try
-        {
-            await _employeeService.DeleteEmployeeAsync(id);
-            return Ok(new {message = "Employee Successfully Deleted"});
-        }
-        catch(Exception ex)
-        {
-            return BadRequest(new {message = ex.Message});
-        }
+        await _employeeService.DeleteEmployeeAsync(id);
+        return Ok(new {message = "Employee Successfully Deleted"});
     }
 }

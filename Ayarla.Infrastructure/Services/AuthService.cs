@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.Auth;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
@@ -62,7 +63,7 @@ public class AuthService : IAuthService
 
         if (existingUser is not null)
         {
-            throw new InvalidOperationException("This email address is already in use.");
+            throw new ConflictException("This email address is already in use.");
         }
 
         var user = new AppUser
@@ -96,7 +97,7 @@ public class AuthService : IAuthService
 
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
-            throw new UnauthorizedAccessException("Email or password is incorrect.");
+            throw new AuthenticationFailedException("Email or password is incorrect.");
         }
 
         var assignments = await _identityRepository.GetRoleAssignmentsAsync(user.Id, cancellationToken);
@@ -116,7 +117,7 @@ public class AuthService : IAuthService
     {
         var tokenHash = _refreshTokenProvider.HashToken(refreshToken);
         var session = await _identityRepository.FindSessionByTokenHashAsync(tokenHash, cancellationToken)
-            ?? throw new UnauthorizedAccessException("Refresh token is invalid.");
+            ?? throw new AuthenticationFailedException("Refresh token is invalid.");
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
         if (session.RevokedAtUtc is not null)
@@ -127,20 +128,20 @@ public class AuthService : IAuthService
                 "Refresh token reuse detected",
                 cancellationToken);
             await _identityRepository.SaveChangesAsync(cancellationToken);
-            throw new UnauthorizedAccessException("Refresh token reuse detected.");
+            throw new AuthenticationFailedException("Refresh token reuse detected.");
         }
 
         if (!session.IsUsable(nowUtc))
         {
             session.Revoke(nowUtc, "Expired");
             await _identityRepository.SaveChangesAsync(cancellationToken);
-            throw new UnauthorizedAccessException("Refresh token has expired.");
+            throw new AuthenticationFailedException("Refresh token has expired.");
         }
 
         var user = await _identityRepository.GetUserByIdAsync(session.UserId, cancellationToken)
-            ?? throw new UnauthorizedAccessException("The user for this session no longer exists.");
+            ?? throw new AuthenticationFailedException("The user for this session no longer exists.");
         var assignments = await _identityRepository.GetRoleAssignmentsAsync(user.Id, cancellationToken);
-        ValidateTenantAccess(session.TenantId, assignments);
+        ValidateTenantAccess(session.TenantId, assignments, authenticationFailure: true);
 
         var replacementToken = _refreshTokenProvider.GenerateToken();
         session.Rotate(nowUtc, replacementToken.Hash);
@@ -160,7 +161,7 @@ public class AuthService : IAuthService
         }
         catch (DbUpdateConcurrencyException exception)
         {
-            throw new UnauthorizedAccessException(
+            throw new AuthenticationFailedException(
                 "Refresh token was already used.",
                 exception);
         }
@@ -209,7 +210,7 @@ public class AuthService : IAuthService
         CancellationToken cancellationToken = default)
     {
         var user = await _identityRepository.GetUserByIdAsync(userId, cancellationToken)
-            ?? throw new UnauthorizedAccessException("User not found.");
+            ?? throw new AuthenticationFailedException("User not found.");
         var assignments = await _identityRepository.GetRoleAssignmentsAsync(userId, cancellationToken);
         ValidateTenantAccess(tenantId, assignments);
 
@@ -332,11 +333,18 @@ public class AuthService : IAuthService
 
     private static void ValidateTenantAccess(
         Guid? tenantId,
-        IReadOnlyCollection<UserRoleAssignment> assignments)
+        IReadOnlyCollection<UserRoleAssignment> assignments,
+        bool authenticationFailure = false)
     {
         if (tenantId.HasValue && assignments.All(assignment => assignment.TenantId != tenantId))
         {
-            throw new UnauthorizedAccessException("The user does not have access to the selected tenant.");
+            if (authenticationFailure)
+            {
+                throw new AuthenticationFailedException(
+                    "The session no longer has access to the selected tenant.");
+            }
+
+            throw new ForbiddenException("The user does not have access to the selected tenant.");
         }
     }
 

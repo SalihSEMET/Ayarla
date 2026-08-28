@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Ayarla.Application.DTOs.BusinessLocation;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Application.Models.BusinessLocation;
 using Microsoft.AspNetCore.DataProtection;
@@ -57,7 +58,7 @@ public sealed class BusinessLocationVerificationService : IBusinessLocationVerif
         var allowedDistance = _options.MaxDeviceDistanceMeters + request.DeviceAccuracyMeters;
         if (distanceMeters > allowedDistance)
         {
-            throw new InvalidOperationException(
+            throw new RequestValidationException(
                 "Cihaz konumu seçilen işletme adresinden çok uzakta. " +
                 "İşletme konumundayken tekrar dene veya adresi kontrol et.");
         }
@@ -109,14 +110,13 @@ public sealed class BusinessLocationVerificationService : IBusinessLocationVerif
         catch (Exception exception) when (
             exception is CryptographicException or JsonException or ArgumentException)
         {
-            throw new InvalidOperationException(
-                "Konum doğrulaması geçersiz. Adresi yeniden doğrula.",
-                exception);
+            throw new RequestValidationException(
+                "Konum doğrulaması geçersiz. Adresi yeniden doğrula.");
         }
 
         if (payload.ExpiresAtUtc <= _timeProvider.GetUtcNow().UtcDateTime)
         {
-            throw new InvalidOperationException(
+            throw new RequestValidationException(
                 "Konum doğrulamasının süresi doldu. Adresi yeniden doğrula.");
         }
 
@@ -129,7 +129,7 @@ public sealed class BusinessLocationVerificationService : IBusinessLocationVerif
                 NormalizeAddressPart(addressDetail),
                 StringComparison.Ordinal))
         {
-            throw new InvalidOperationException(
+            throw new RequestValidationException(
                 "Adres doğrulamadan sonra değiştirildi. Konumu yeniden doğrula.");
         }
 
@@ -150,14 +150,14 @@ public sealed class BusinessLocationVerificationService : IBusinessLocationVerif
             request.DeviceAccuracyMeters < 0 ||
             request.DeviceAccuracyMeters > _options.MaxDeviceAccuracyMeters)
         {
-            throw new InvalidOperationException(
+            throw new RequestValidationException(
                 "Cihaz konumu yeterince hassas değil. Konum servislerini açıp tekrar dene.");
         }
 
         if (request.DeviceLatitude is < 35.5 or > 42.5 ||
             request.DeviceLongitude is < 25.5 or > 45.0)
         {
-            throw new InvalidOperationException(
+            throw new RequestValidationException(
                 "İşletme kaydı için cihaz konumu Türkiye sınırları içinde olmalıdır.");
         }
     }
@@ -167,7 +167,7 @@ public sealed class BusinessLocationVerificationService : IBusinessLocationVerif
         if (!double.IsFinite(latitude) || latitude is < -90 or > 90 ||
             !double.IsFinite(longitude) || longitude is < -180 or > 180)
         {
-            throw new InvalidOperationException($"{label} geçerli değil.");
+            throw new RequestValidationException($"{label} geçerli değil.");
         }
     }
 

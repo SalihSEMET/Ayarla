@@ -26,14 +26,7 @@ public sealed class BusinessProfileController : ControllerBase
     public async Task<IActionResult> ReplaceOpeningHours(
         [FromBody] UpdateBusinessOpeningHoursDto request)
     {
-        try
-        {
-            await _profileManager.ReplaceOpeningHoursAsync(request);
-            return NoContent();
-        }
-        catch (Exception exception)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
+        await _profileManager.ReplaceOpeningHoursAsync(request);
+        return NoContent();
     }
 }

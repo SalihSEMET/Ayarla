@@ -1,4 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
 using Ayarla.Application.DTOs.Appointment;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.WebAPI.Authorization;
@@ -6,7 +5,6 @@ using Ayarla.WebAPI.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using System.Security.Claims;
 
 namespace Ayarla.WebAPI.Controllers;
 
@@ -28,19 +26,12 @@ public class AppointmentController : ControllerBase
         [FromQuery] Guid serviceId,
         [FromQuery] DateOnly date)
     {
-        try
-        {
-            var slots = await _appointmentManager.GetAvailableTimeSlotsAsync(
-                businessId,
-                employeeId,
-                serviceId,
-                date);
-            return Ok(slots);
-        }
-        catch (Exception ex)
-        {
-            return BadRequest(new {message = ex.Message});
-        }
+        var slots = await _appointmentManager.GetAvailableTimeSlotsAsync(
+            businessId,
+            employeeId,
+            serviceId,
+            date);
+        return Ok(slots);
     }
     [Authorize(Policy = AuthorizationPolicies.Customer)]
     [HttpGet("mine")]
@@ -61,17 +52,12 @@ public class AppointmentController : ControllerBase
     [HttpPost("book")]
     public async Task<IActionResult> BookAppointment([FromBody] CreateAppointmentDto request)
     {
-        try
+        var customerId = User.GetRequiredUserId();
+        var appointmentId = await _appointmentManager.CreateAppointmentAsync(customerId, request);
+        return Ok(new
         {
-            var customerIdClaim = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
-            if(string.IsNullOrEmpty(customerIdClaim)) return Unauthorized("User ID Not Found");
-            var customerId = Guid.Parse(customerIdClaim);
-            var appointmentId = await _appointmentManager.CreateAppointmentAsync(customerId , request);
-            return Ok(new {message = "Your appointment has been successfully created and is awaiting confirmation.", appointmentId});
-        }
-        catch(Exception ex)
-        {
-            return BadRequest(new {message = ex.Message});
-        }
+            message = "Your appointment has been successfully created and is awaiting confirmation.",
+            appointmentId
+        });
     }
 }

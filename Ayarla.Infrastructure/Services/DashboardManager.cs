@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.Dashboard;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Persistence.Contexts;
@@ -44,18 +45,25 @@ public sealed class DashboardManager : IDashboardManager
         EnsureTenantContext();
         if (!Enum.IsDefined((AppointmentStatus)newStatus))
         {
-            throw new ArgumentOutOfRangeException(nameof(newStatus), "Appointment status is invalid.");
+            throw new RequestValidationException("Appointment status is invalid.");
         }
 
         var appointment = await _context.Appointments.SingleOrDefaultAsync(item => item.Id == appointmentId);
         if (appointment is null)
         {
-            return false;
+            throw new ResourceNotFoundException("Appointment not found.");
         }
 
-        appointment.TransitionTo(
-            (AppointmentStatus)newStatus,
-            _timeProvider.GetUtcNow().UtcDateTime);
+        try
+        {
+            appointment.TransitionTo(
+                (AppointmentStatus)newStatus,
+                _timeProvider.GetUtcNow().UtcDateTime);
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new ConflictException(exception.Message, exception);
+        }
         if ((AppointmentStatus)newStatus is AppointmentStatus.Canceled or AppointmentStatus.NoShow)
         {
             var changedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
@@ -78,7 +86,7 @@ public sealed class DashboardManager : IDashboardManager
     {
         if (!_context.TenantId.HasValue)
         {
-            throw new UnauthorizedAccessException("A tenant context is required for this operation.");
+            throw new ForbiddenException("A tenant context is required for this operation.");
         }
     }
 }

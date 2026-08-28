@@ -109,44 +109,12 @@ public sealed class QueueController : ControllerBase
 
     private async Task<ActionResult<T>> ExecuteAsync<T>(Func<Task<T>> operation)
     {
-        try
-        {
-            return Ok(await operation());
-        }
-        catch (KeyNotFoundException exception)
-        {
-            return NotFound(new { message = exception.Message });
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return Forbid();
-        }
-        catch (Exception exception) when (
-            exception is ArgumentException or InvalidOperationException)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
+        return Ok(await operation());
     }
 
     private async Task<IActionResult> ExecuteNoContentAsync(Func<Task> operation)
     {
-        try
-        {
-            await operation();
-            return NoContent();
-        }
-        catch (KeyNotFoundException exception)
-        {
-            return NotFound(new { message = exception.Message });
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return Forbid();
-        }
-        catch (Exception exception) when (
-            exception is ArgumentException or InvalidOperationException)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
+        await operation();
+        return NoContent();
     }
 }

@@ -11,21 +11,97 @@ export type ApiRequestOptions = Omit<RequestInit, 'body' | 'headers'> & {
   query?: Record<string, QueryValue>;
 };
 
-type ErrorPayload = {
+export type ApiFieldErrors = Readonly<Record<string, readonly string[]>>;
+
+export type ApiErrorPayload = {
+  detail?: string;
+  errorCode?: string;
   message?: string;
+  status?: number;
   title?: string;
-  errors?: Record<string, string[]>;
+  traceId?: string;
+  type?: string;
+  instance?: string;
+  errors?: ApiFieldErrors;
 };
 
 export class ApiError extends Error {
+  public readonly errorCode: string | null;
+  public readonly fieldErrors: ApiFieldErrors;
+  public readonly traceId: string | null;
+
   constructor(
     public readonly status: number,
     message: string,
-    public readonly payload?: ErrorPayload,
+    public readonly payload?: ApiErrorPayload,
   ) {
     super(message);
     this.name = 'ApiError';
+    this.errorCode = getNonEmptyString(payload?.errorCode) ?? null;
+    this.fieldErrors = normalizeFieldErrors(payload?.errors);
+    this.traceId = getNonEmptyString(payload?.traceId) ?? null;
   }
+}
+
+function getNonEmptyString(value: unknown) {
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.trim();
+  return normalized || undefined;
+}
+
+function normalizeFieldErrors(value: unknown): ApiFieldErrors {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return {};
+  }
+
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([field, messages]) => {
+      const normalizedMessages = (Array.isArray(messages) ? messages : [messages])
+        .map(getNonEmptyString)
+        .filter((message): message is string => Boolean(message));
+      return normalizedMessages.length ? [[field, normalizedMessages] as const] : [];
+    }),
+  );
+}
+
+function toErrorPayload(value: unknown): ApiErrorPayload | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const source = value as Record<string, unknown>;
+  const errors = normalizeFieldErrors(source.errors);
+  return {
+    detail: getNonEmptyString(source.detail),
+    errorCode: getNonEmptyString(source.errorCode),
+    errors: Object.keys(errors).length ? errors : undefined,
+    instance: getNonEmptyString(source.instance),
+    message: getNonEmptyString(source.message),
+    status: typeof source.status === 'number' ? source.status : undefined,
+    title: getNonEmptyString(source.title),
+    traceId: getNonEmptyString(source.traceId),
+    type: getNonEmptyString(source.type),
+  };
+}
+
+function getFirstFieldError(errors?: ApiFieldErrors) {
+  for (const messages of Object.values(errors ?? {})) {
+    const firstMessage = messages[0];
+    if (firstMessage) return firstMessage;
+  }
+  return undefined;
+}
+
+export function getApiFieldValidationErrors(error: unknown, fieldName: string) {
+  if (!(error instanceof ApiError)) return [];
+
+  const normalizedFieldName = fieldName.trim().toLocaleLowerCase('en-US');
+  if (!normalizedFieldName) return [];
+
+  const matchingEntry = Object.entries(error.fieldErrors).find(
+    ([candidate]) => candidate.toLocaleLowerCase('en-US') === normalizedFieldName,
+  );
+  return matchingEntry?.[1] ?? [];
 }
 
 function createUrl(path: string, query?: Record<string, QueryValue>) {
@@ -48,7 +124,8 @@ async function parseResponse(response: Response) {
   }
 
   const contentType = response.headers.get('content-type');
-  if (contentType?.includes('application/json')) {
+  const mediaType = contentType?.split(';', 1)[0]?.trim().toLocaleLowerCase('en-US');
+  if (mediaType === 'application/json' || mediaType?.endsWith('+json')) {
     try {
       return JSON.parse(rawBody) as unknown;
     } catch {
@@ -123,14 +200,13 @@ export async function apiRequest<T>(
 
   const payload = await parseResponse(response);
   if (!response.ok) {
-    const errorPayload =
-      typeof payload === 'object' && payload !== null
-        ? (payload as ErrorPayload)
-        : undefined;
+    const errorPayload = toErrorPayload(payload);
     const message =
+      errorPayload?.detail ??
       errorPayload?.message ??
+      getFirstFieldError(errorPayload?.errors) ??
       errorPayload?.title ??
-      (typeof payload === 'string' ? payload : undefined) ??
+      getNonEmptyString(payload) ??
       `İstek başarısız oldu (${response.status}).`;
 
     throw new ApiError(response.status, message, errorPayload);

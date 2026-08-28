@@ -15,7 +15,7 @@ public class TokenProviderTests
         var provider = new JwtProvider(
             new JwtOptions
             {
-                SecretKey = "a-test-secret-key-that-is-at-least-32-bytes-long",
+                SecretKey = new string('a', 32),
                 Issuer = "AyarlaTests",
                 Audience = "AyarlaTestClients",
                 AccessTokenExpiryMinutes = 15

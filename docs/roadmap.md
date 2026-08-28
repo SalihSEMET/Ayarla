@@ -39,16 +39,16 @@ birbirinden ayrılabiliyor olmalı.
 
 ### 0.2 — İstemci CI
 
-- [~] GitHub Actions'a Node/pnpm kurulumu ekle.
-- [ ] Lockfile ile deterministik kurulum çalıştır.
-- [ ] `pnpm verify` ve gerekiyorsa web export kontrolü ekle.
-- [ ] CI hatasında backend job'undan bağımsız, anlaşılır çıktı üret.
+- [x] GitHub Actions'a Node/pnpm kurulumu ekle.
+- [x] Lockfile ile deterministik kurulum çalıştır.
+- [x] `pnpm verify` ve gerekiyorsa web export kontrolü ekle.
+- [x] CI hatasında backend job'undan bağımsız, anlaşılır çıktı üret.
 
 Tamamlanma ölçütü: TypeScript, lint veya Jest hatası PR'ı kırmalı.
 
 ### 0.3 — Gerçek SQL Server testleri CI
 
-- [ ] CI job'una geçici SQL Server servisi ekle.
+- [~] CI job'una geçici SQL Server servisi ekle.
 - [ ] `AYARLA_TEST_SQLSERVER` değerini yalnız CI ortamında oluştur.
 - [ ] Tenant, booking, queue, QR, chat, reminder ve migration testlerinin
   atlanmadığını doğrula.

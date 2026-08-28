@@ -14,6 +14,7 @@ import { useSessionStore } from '@/services/session/session-store';
 
 import { AuthShell } from '../components/auth-shell';
 import { FormError } from '../components/form-error';
+import { applyApiFieldValidationErrors } from '../utils/apply-api-field-validation-errors';
 
 const signInSchema = z.object({
   email: z.email('Geçerli bir e-posta adresi gir.'),
@@ -31,6 +32,7 @@ export function SignInScreen() {
   const {
     control,
     handleSubmit,
+    setError,
     formState: { errors },
   } = useForm<SignInValues>({
     defaultValues: { email: '', password: '' },
@@ -41,8 +43,11 @@ export function SignInScreen() {
     try {
       await login(values);
       router.replace(getSessionHome(useSessionStore.getState().mode));
-    } catch {
-      // The store exposes the server-safe message inside this form.
+    } catch (error) {
+      applyApiFieldValidationErrors<SignInValues>(error, setError, [
+        'email',
+        'password',
+      ]);
     }
   });
 

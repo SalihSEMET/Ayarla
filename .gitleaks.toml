@@ -1,0 +1,10 @@
+title = "Ayarla Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Allow the non-production SQL Server credential used only by the ephemeral CI container"
+condition = "AND"
+regexes = ['''^Ayarla_CI_SQL_2026$''']
+paths = ['''^\.github/workflows/ci\.yml$''']

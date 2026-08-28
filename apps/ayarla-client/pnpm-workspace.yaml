@@ -1,25 +1,36 @@
 allowBuilds:
   unrs-resolver: true
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+minimumReleaseAgeExcludePrune: true
+auditConfig:
+  ignoreGhsas:
+    # Build-time-only Expo -> xcode@3.0.1 -> uuid@7.0.3 path. xcode calls
+    # uuid.v4(), while this advisory affects buffer-based v3/v5/v6 calls.
+    # Review by 2026-11-28; remove when xcode accepts uuid >=11.1.1.
+    - GHSA-w5hq-g745-h8pq
 minimumReleaseAgeExclude:
-  - '@expo/cli@57.0.17'
-  - '@expo/fingerprint@0.20.9'
+  - '@expo/cli@57.0.17 || 57.0.20'
+  - '@expo/fingerprint@0.20.9 || 0.20.11'
   - '@expo/local-build-cache-provider@57.0.7'
-  - '@expo/metro-config@57.0.9'
+  - '@expo/metro-config@57.0.9 || 57.0.12'
   - '@expo/metro-runtime@57.0.12'
   - '@expo/prebuild-config@57.0.13'
   - '@expo/router-server@57.0.7'
   - '@expo/ui@57.0.12'
   - expo-asset@57.0.13
-  - expo-constants@57.0.13
+  - expo-constants@57.0.13 || 57.0.16
   - expo-file-system@57.0.5
   - expo-linking@57.0.7
   - expo-modules-core@57.0.12
   - expo-modules-jsi@57.0.5
   - expo-router@57.0.15
-  - expo@57.0.15
+  - expo@57.0.15 || 57.0.18
   - expo-camera@57.0.4
   - expo-location@57.0.12
   - expo-notifications@57.0.13
   - expo-dev-client@57.0.14
   - expo-dev-launcher@57.0.14
   - expo-dev-menu@57.0.14
+  - '@expo/env@2.4.3'
+  - expo-font@57.0.2

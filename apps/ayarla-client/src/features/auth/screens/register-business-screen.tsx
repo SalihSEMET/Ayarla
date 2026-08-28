@@ -22,6 +22,7 @@ import { useSessionStore } from '@/services/session/session-store';
 
 import { AuthShell } from '../components/auth-shell';
 import { FormError } from '../components/form-error';
+import { applyApiFieldValidationErrors } from '../utils/apply-api-field-validation-errors';
 
 const registerBusinessSchema = z.object({
   ownerFirstName: z.string().trim().min(2, 'Ad en az 2 karakter olmalı.'),
@@ -68,6 +69,7 @@ export function RegisterBusinessScreen() {
   const {
     control,
     handleSubmit,
+    setError,
     setValue,
     formState: { errors },
   } = useForm<RegisterBusinessValues>({
@@ -174,6 +176,19 @@ export function RegisterBusinessScreen() {
       });
       router.replace(getSessionHome(useSessionStore.getState().mode));
     } catch (error) {
+      applyApiFieldValidationErrors<RegisterBusinessValues>(error, setError, [
+        'ownerFirstName',
+        'ownerLastName',
+        'ownerEmail',
+        'ownerPassword',
+        'businessName',
+        'category',
+        'provinceId',
+        'districtId',
+        'neighborhoodId',
+        'street',
+        'addressDetail',
+      ]);
       setFormError(getErrorMessage(error));
     } finally {
       setVerifyingLocation(false);

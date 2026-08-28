@@ -39,29 +39,29 @@ birbirinden ayrılabiliyor olmalı.
 
 ### 0.2 — İstemci CI
 
-- [~] GitHub Actions'a Node/pnpm kurulumu ekle.
-- [ ] Lockfile ile deterministik kurulum çalıştır.
-- [ ] `pnpm verify` ve gerekiyorsa web export kontrolü ekle.
-- [ ] CI hatasında backend job'undan bağımsız, anlaşılır çıktı üret.
+- [x] GitHub Actions'a Node/pnpm kurulumu ekle.
+- [x] Lockfile ile deterministik kurulum çalıştır.
+- [x] `pnpm verify` ve gerekiyorsa web export kontrolü ekle.
+- [x] CI hatasında backend job'undan bağımsız, anlaşılır çıktı üret.
 
 Tamamlanma ölçütü: TypeScript, lint veya Jest hatası PR'ı kırmalı.
 
 ### 0.3 — Gerçek SQL Server testleri CI
 
-- [ ] CI job'una geçici SQL Server servisi ekle.
-- [ ] `AYARLA_TEST_SQLSERVER` değerini yalnız CI ortamında oluştur.
-- [ ] Tenant, booking, queue, QR, chat, reminder ve migration testlerinin
+- [x] CI job'una geçici SQL Server servisi ekle.
+- [x] `AYARLA_TEST_SQLSERVER` değerini yalnız CI ortamında oluştur.
+- [x] Tenant, booking, queue, QR, chat, reminder ve migration testlerinin
   atlanmadığını doğrula.
-- [ ] Test veritabanlarının başarısız koşulda da temizlendiğini doğrula.
+- [x] Test veritabanlarının başarısız koşulda da temizlendiğini doğrula.
 
 Tamamlanma ölçütü: Kritik entegrasyon testleri standart CI'da gerçekten çalışmalı.
 
 ### 0.4 — Bağımlılık güvenliği
 
-- [ ] Genel `NU1903` bastırmasını kaldır.
-- [ ] NuGet ve pnpm güvenlik taramalarını çalıştır.
-- [ ] Bulunan paketleri güncelle veya CVE'ye özel, süreli istisna kaydet.
-- [ ] Dependabot/Renovate ve temel secret scanning yapılandırmasını ekle.
+- [x] Genel `NU1903` bastırmasını kaldır.
+- [x] NuGet ve pnpm güvenlik taramalarını çalıştır.
+- [x] Bulunan paketleri güncelle veya CVE'ye özel, süreli istisna kaydet.
+- [x] Dependabot/Renovate ve temel secret scanning yapılandırmasını ekle.
 
 Tamamlanma ölçütü: Yüksek önem dereceli güvenlik uyarısı sessizce gizlenmemeli.
 

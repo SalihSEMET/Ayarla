@@ -48,17 +48,17 @@ Tamamlanma ölçütü: TypeScript, lint veya Jest hatası PR'ı kırmalı.
 
 ### 0.3 — Gerçek SQL Server testleri CI
 
-- [~] CI job'una geçici SQL Server servisi ekle.
-- [ ] `AYARLA_TEST_SQLSERVER` değerini yalnız CI ortamında oluştur.
-- [ ] Tenant, booking, queue, QR, chat, reminder ve migration testlerinin
+- [x] CI job'una geçici SQL Server servisi ekle.
+- [x] `AYARLA_TEST_SQLSERVER` değerini yalnız CI ortamında oluştur.
+- [x] Tenant, booking, queue, QR, chat, reminder ve migration testlerinin
   atlanmadığını doğrula.
-- [ ] Test veritabanlarının başarısız koşulda da temizlendiğini doğrula.
+- [x] Test veritabanlarının başarısız koşulda da temizlendiğini doğrula.
 
 Tamamlanma ölçütü: Kritik entegrasyon testleri standart CI'da gerçekten çalışmalı.
 
 ### 0.4 — Bağımlılık güvenliği
 
-- [ ] Genel `NU1903` bastırmasını kaldır.
+- [~] Genel `NU1903` bastırmasını kaldır.
 - [ ] NuGet ve pnpm güvenlik taramalarını çalıştır.
 - [ ] Bulunan paketleri güncelle veya CVE'ye özel, süreli istisna kaydet.
 - [ ] Dependabot/Renovate ve temel secret scanning yapılandırmasını ekle.

@@ -24,6 +24,7 @@ using Ayarla.WebAPI.Realtime;
 using Microsoft.AspNetCore.SignalR;
 using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.WebAPI.BackgroundJobs;
+using Ayarla.WebAPI.Errors;
 using Hangfire;
 using Hangfire.SqlServer;
 using Microsoft.AspNetCore.DataProtection;
@@ -208,6 +209,16 @@ builder.Services.AddAyarlaAuthorization();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        var writer = context.HttpContext.RequestServices
+            .GetRequiredService<ApiProblemDetailsWriter>();
+        await writer.WriteForStatusAsync(
+            context.HttpContext,
+            StatusCodes.Status429TooManyRequests,
+            cancellationToken);
+    };
     options.AddPolicy(RateLimitPolicies.Identity, httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -242,7 +253,8 @@ builder.Services.AddCors(options =>
     {
         policy.AllowAnyHeader()
             .AllowAnyMethod()
-            .AllowCredentials();
+            .AllowCredentials()
+            .WithExposedHeaders(CorrelationIdMiddleware.HeaderName);
 
         if (allowedClientOrigins.Length > 0)
         {
@@ -255,6 +267,7 @@ builder.Services.AddCors(options =>
     });
 });
 
+builder.Services.AddAyarlaProblemDetails();
 builder.Services.AddControllers();
 builder.Services.AddSignalR(options =>
 {
@@ -266,26 +279,26 @@ builder.Services.AddOpenApi(options =>
     {
         document.Components ??= new OpenApiComponents();
         document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
-        
+
         var scheme = new OpenApiSecurityScheme
         {
-        Type = SecuritySchemeType.Http,
-        Scheme = "bearer",
-        BearerFormat = "JWT",
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
         };
-        
+
         document.Components.SecuritySchemes.Add("Bearer", scheme);
 
         var requirement = new OpenApiSecurityRequirement
         {
-            [new OpenApiSecuritySchemeReference("Bearer", document)] = new List<string>() 
+            [new OpenApiSecuritySchemeReference("Bearer", document)] = new List<string>()
         };
 
         if (document.Paths != null)
         {
             foreach (var path in document.Paths.Values)
             {
-                if (path.Operations != null) 
+                if (path.Operations != null)
                 {
                     foreach (var operation in path.Operations.Values)
                     {
@@ -302,6 +315,8 @@ builder.Services.AddOpenApi(options =>
 
 var app = builder.Build();
 
+app.UseAyarlaProblemDetails();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -312,8 +327,8 @@ app.UseHttpsRedirection();
 
 app.UseCors(clientCorsPolicy);
 app.UseRateLimiter();
-app.UseAuthentication(); 
-app.UseAuthorization(); 
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
 app.MapHub<AttendanceQrHub>(

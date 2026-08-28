@@ -2,6 +2,10 @@
   "name": "ayarla-client",
   "main": "expo-router/entry",
   "version": "1.0.0",
+  "packageManager": "pnpm@11.19.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "dependencies": {
     "@expo/ui": "~57.0.14",
     "@hookform/resolvers": "^5.9.1",

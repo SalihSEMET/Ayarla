@@ -1,5 +1,14 @@
 allowBuilds:
   unrs-resolver: true
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+minimumReleaseAgeExcludePrune: true
+auditConfig:
+  ignoreGhsas:
+    # Build-time-only Expo -> xcode@3.0.1 -> uuid@7.0.3 path. xcode calls
+    # uuid.v4(), while this advisory affects buffer-based v3/v5/v6 calls.
+    # Review by 2026-11-28; remove when xcode accepts uuid >=11.1.1.
+    - GHSA-w5hq-g745-h8pq
 minimumReleaseAgeExclude:
   - '@expo/cli@57.0.17 || 57.0.20'
   - '@expo/fingerprint@0.20.9 || 0.20.11'

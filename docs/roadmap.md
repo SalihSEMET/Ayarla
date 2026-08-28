@@ -58,10 +58,10 @@ Tamamlanma ölçütü: Kritik entegrasyon testleri standart CI'da gerçekten ça
 
 ### 0.4 — Bağımlılık güvenliği
 
-- [~] Genel `NU1903` bastırmasını kaldır.
-- [ ] NuGet ve pnpm güvenlik taramalarını çalıştır.
-- [ ] Bulunan paketleri güncelle veya CVE'ye özel, süreli istisna kaydet.
-- [ ] Dependabot/Renovate ve temel secret scanning yapılandırmasını ekle.
+- [x] Genel `NU1903` bastırmasını kaldır.
+- [x] NuGet ve pnpm güvenlik taramalarını çalıştır.
+- [x] Bulunan paketleri güncelle veya CVE'ye özel, süreli istisna kaydet.
+- [x] Dependabot/Renovate ve temel secret scanning yapılandırmasını ekle.
 
 Tamamlanma ölçütü: Yüksek önem dereceli güvenlik uyarısı sessizce gizlenmemeli.
 

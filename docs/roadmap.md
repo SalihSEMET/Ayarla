@@ -29,17 +29,17 @@ güvenilir hale getirmek.
 
 ### 0.1 — Mevcut durum doğrulaması
 
-- [ ] Backend restore/build/test sonuçlarını kaydet.
-- [ ] İstemci kurulum, typecheck, lint ve Jest sonuçlarını kaydet.
-- [ ] Atlanan SQL Server testlerini ve mevcut uyarıları ayrı listele.
-- [ ] Başlangıç commit'i ile çalışma ağacının temiz olduğunu doğrula.
+- [x] Backend restore/build/test sonuçlarını kaydet.
+- [x] İstemci kurulum, typecheck, lint ve Jest sonuçlarını kaydet.
+- [x] Atlanan SQL Server testlerini ve mevcut uyarıları ayrı listele.
+- [x] Başlangıç commit'i ile çalışma ağacının temiz olduğunu doğrula.
 
 Tamamlanma ölçütü: Mevcut hatalar ile yeni değişikliklerin oluşturduğu hatalar
 birbirinden ayrılabiliyor olmalı.
 
 ### 0.2 — İstemci CI
 
-- [ ] GitHub Actions'a Node/pnpm kurulumu ekle.
+- [~] GitHub Actions'a Node/pnpm kurulumu ekle.
 - [ ] Lockfile ile deterministik kurulum çalıştır.
 - [ ] `pnpm verify` ve gerekiyorsa web export kontrolü ekle.
 - [ ] CI hatasında backend job'undan bağımsız, anlaşılır çıktı üret.

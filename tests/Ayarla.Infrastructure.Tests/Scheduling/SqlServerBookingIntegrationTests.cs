@@ -200,7 +200,7 @@ public sealed class SqlServerBookingIntegrationTests
             TryBookAsync(secondManager, scenario.SecondCustomerId, request));
 
         Assert.Single(outcomes, outcome => outcome is null);
-        Assert.Single(outcomes, outcome => outcome is InvalidOperationException);
+        Assert.Single(outcomes, outcome => outcome is ConflictException);
 
         await using var verification = CreateContext(connectionString, null);
         var appointments = await verification.Appointments

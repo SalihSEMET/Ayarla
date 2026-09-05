@@ -163,6 +163,27 @@ public class IdentitySessionTests
     }
 
     [Fact]
+    public async Task RevokeAsync_revokes_the_replacement_when_called_with_a_rotated_parent()
+    {
+        var repository = new InMemoryIdentityRepository();
+        var service = CreateAuthService(repository);
+        var registration = await service.RegisterAsync(new RegisterDto
+        {
+            FirstName = "Margaret",
+            LastName = "Hamilton",
+            Email = "margaret@example.com",
+            Password = "StrongPassword123!"
+        });
+        await service.RefreshAsync(registration.RefreshToken, Guid.CreateVersion7());
+
+        await service.RevokeAsync(registration.RefreshToken);
+
+        Assert.Equal(2, repository.Sessions.Count);
+        Assert.All(repository.Sessions, session => Assert.NotNull(session.RevokedAtUtc));
+        Assert.Equal("Signed out", repository.Sessions[1].RevocationReason);
+    }
+
+    [Fact]
     public async Task RefreshAsync_surfaces_concurrent_rotation_as_retryable_concurrency()
     {
         var repository = new InMemoryIdentityRepository();

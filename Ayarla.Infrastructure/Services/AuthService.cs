@@ -264,7 +264,11 @@ public class AuthService : IAuthService
             return;
         }
 
-        session.Revoke(_timeProvider.GetUtcNow().UtcDateTime, "Signed out");
+        await _identityRepository.RevokeSessionFamilyAsync(
+            session.FamilyId,
+            _timeProvider.GetUtcNow().UtcDateTime,
+            "Signed out",
+            cancellationToken);
         if (!string.IsNullOrWhiteSpace(deviceInstallationId))
         {
             await _pushDeviceService.UnregisterAsync(

@@ -31,7 +31,7 @@ export function AttendanceScannerScreen() {
   const [cameraActive, setCameraActive] = useState(false);
   const [manualToken, setManualToken] = useState('');
   const shifts = useQuery({
-    queryFn: () => employeeApi.getShifts(today),
+    queryFn: ({ signal }) => employeeApi.getShifts(today, signal),
     queryKey: queryKeys.employee.shifts.byDate(queryScope, today),
   });
   const scan = useMutation({

@@ -20,7 +20,7 @@ export function AdminBusinessesScreen() {
   const queryScope = useSessionQueryScope();
   const [search, setSearch] = useState('');
   const businesses = useQuery({
-    queryFn: adminApi.getBusinesses,
+    queryFn: ({ signal }) => adminApi.getBusinesses(signal),
     queryKey: queryKeys.admin.businesses(queryScope),
   });
   const normalizedSearch = search.trim().toLocaleLowerCase('tr-TR');

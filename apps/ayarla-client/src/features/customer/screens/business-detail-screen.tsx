@@ -30,12 +30,12 @@ export function BusinessDetailScreen() {
   const router = useRouter();
   const business = useQuery({
     enabled: Boolean(businessId),
-    queryFn: () => customerApi.getBusiness(businessId),
+    queryFn: ({ signal }) => customerApi.getBusiness(businessId, signal),
     queryKey: queryKeys.public.business.detail(businessId),
   });
   const reviews = useQuery({
     enabled: Boolean(businessId),
-    queryFn: () => customerApi.getReviews(businessId),
+    queryFn: ({ signal }) => customerApi.getReviews(businessId, signal),
     queryKey: queryKeys.public.business.reviews(businessId),
   });
   const conversation = useMutation({

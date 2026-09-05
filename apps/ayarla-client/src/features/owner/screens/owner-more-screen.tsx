@@ -180,12 +180,12 @@ export function OwnerMoreScreen() {
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
   const [shiftDate, setShiftDate] = useState(initialShiftDate);
   const profile = useQuery({
-    queryFn: ownerApi.getProfile,
+    queryFn: ({ signal }) => ownerApi.getProfile(signal),
     queryKey: queryKeys.owner.profile(queryScope),
   });
   const shifts = useQuery({
     enabled: /^\d{4}-\d{2}-\d{2}$/.test(shiftDate),
-    queryFn: () => ownerApi.getAttendanceShifts(shiftDate),
+    queryFn: ({ signal }) => ownerApi.getAttendanceShifts(shiftDate, signal),
     queryKey: queryKeys.owner.attendanceShifts.byDate(queryScope, shiftDate),
   });
 

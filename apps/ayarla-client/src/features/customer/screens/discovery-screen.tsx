@@ -38,17 +38,22 @@ export function DiscoveryScreen() {
 
   const businesses = useQuery({
     placeholderData: keepPreviousData,
-    queryFn: () =>
-      customerApi.searchBusinesses({
-        latitude: coordinates?.latitude,
-        longitude: coordinates?.longitude,
-        openNow,
-        page,
-        pageSize: 12,
-        radiusKilometers: coordinates ? 25 : undefined,
-        search: search || undefined,
-        sort: coordinates ? BusinessSortOption.Distance : BusinessSortOption.Recommended,
-      }),
+    queryFn: ({ signal }) =>
+      customerApi.searchBusinesses(
+        {
+          latitude: coordinates?.latitude,
+          longitude: coordinates?.longitude,
+          openNow,
+          page,
+          pageSize: 12,
+          radiusKilometers: coordinates ? 25 : undefined,
+          search: search || undefined,
+          sort: coordinates
+            ? BusinessSortOption.Distance
+            : BusinessSortOption.Recommended,
+        },
+        signal,
+      ),
     queryKey: queryKeys.customer.discovery.search(queryScope, {
       coordinates,
       openNow,

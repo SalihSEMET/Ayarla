@@ -9,9 +9,14 @@ import type {
 } from './contracts';
 
 export const queueApi = {
-  getAvailability: (businessId: string, employeeServiceId: string) =>
+  getAvailability: (
+    businessId: string,
+    employeeServiceId: string,
+    signal?: AbortSignal,
+  ) =>
     apiRequest<QueueAvailability>('/api/queue/availability', {
       query: { businessId, employeeServiceId },
+      signal,
     }),
 
   join: (businessId: string, employeeServiceId: string) =>
@@ -20,16 +25,18 @@ export const queueApi = {
       method: 'POST',
     }),
 
-  getMine: () => authenticatedRequest<QueueEntry[]>('/api/queue/entries/mine'),
+  getMine: (signal?: AbortSignal) =>
+    authenticatedRequest<QueueEntry[]>('/api/queue/entries/mine', { signal }),
 
   cancel: (queueEntryId: string) =>
     authenticatedRequest<void>(`/api/queue/entries/${queueEntryId}/cancel`, {
       method: 'PUT',
     }),
 
-  getPolicy: async (employeeServiceId: string) =>
+  getPolicy: async (employeeServiceId: string, signal?: AbortSignal) =>
     (await authenticatedRequest<QueuePolicy | null | undefined>(
       `/api/queue/policy/${employeeServiceId}`,
+      { signal },
     )) ?? null,
 
   configurePolicy: (request: UpsertQueuePolicyRequest) =>
@@ -43,9 +50,10 @@ export const queueApi = {
       method: 'DELETE',
     }),
 
-  getStaffEntries: (date?: string) =>
+  getStaffEntries: (date?: string, signal?: AbortSignal) =>
     authenticatedRequest<StaffQueueEntry[]>('/api/queue/staff/entries', {
       query: { date },
+      signal,
     }),
 
   callNext: (employeeServiceId: string) =>

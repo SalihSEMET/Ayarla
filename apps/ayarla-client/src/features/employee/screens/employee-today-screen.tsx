@@ -32,12 +32,12 @@ export function EmployeeTodayScreen() {
   const queryScope = useSessionQueryScope();
   const [date, setDate] = useState(initialDate);
   const profile = useQuery({
-    queryFn: employeeApi.getProfile,
+    queryFn: ({ signal }) => employeeApi.getProfile(signal),
     queryKey: queryKeys.employee.profile(queryScope),
   });
   const appointments = useQuery({
     enabled: /^\d{4}-\d{2}-\d{2}$/.test(date),
-    queryFn: () => employeeApi.getAppointments(date),
+    queryFn: ({ signal }) => employeeApi.getAppointments(date, signal),
     queryKey: queryKeys.employee.appointments.byDate(queryScope, date),
   });
 

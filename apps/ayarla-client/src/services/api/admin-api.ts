@@ -2,9 +2,11 @@ import { authenticatedRequest } from './authenticated-api';
 import type { PlatformBusiness, PlatformSummary } from './contracts';
 
 export const adminApi = {
-  getSummary: () =>
-    authenticatedRequest<PlatformSummary>('/api/platform-admin/summary'),
+  getSummary: (signal?: AbortSignal) =>
+    authenticatedRequest<PlatformSummary>('/api/platform-admin/summary', { signal }),
 
-  getBusinesses: () =>
-    authenticatedRequest<PlatformBusiness[]>('/api/platform-admin/businesses'),
+  getBusinesses: (signal?: AbortSignal) =>
+    authenticatedRequest<PlatformBusiness[]>('/api/platform-admin/businesses', {
+      signal,
+    }),
 };

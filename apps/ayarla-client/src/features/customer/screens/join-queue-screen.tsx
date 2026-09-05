@@ -34,7 +34,8 @@ export function JoinQueueScreen() {
   const theme = useAppTheme();
   const availability = useQuery({
     enabled: Boolean(businessId && serviceId),
-    queryFn: () => queueApi.getAvailability(businessId, serviceId),
+    queryFn: ({ signal }) =>
+      queueApi.getAvailability(businessId, serviceId, signal),
     queryKey: queryKeys.public.queueAvailability(businessId, serviceId),
     refetchInterval: 10_000,
   });

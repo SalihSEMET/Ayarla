@@ -56,7 +56,7 @@ export function OwnerTeamScreen() {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const employees = useQuery({
-    queryFn: ownerApi.getEmployees,
+    queryFn: ({ signal }) => ownerApi.getEmployees(signal),
     queryKey: queryKeys.owner.employees(queryScope),
   });
   const activeEmployeeId =
@@ -66,12 +66,13 @@ export function OwnerTeamScreen() {
   );
   const schedules = useQuery({
     enabled: Boolean(activeEmployeeId),
-    queryFn: () => ownerApi.getSchedules(activeEmployeeId ?? ''),
+    queryFn: ({ signal }) =>
+      ownerApi.getSchedules(activeEmployeeId ?? '', signal),
     queryKey: queryKeys.owner.schedules.byEmployee(queryScope, activeEmployeeId),
   });
   const services = useQuery({
     enabled: Boolean(activeEmployeeId),
-    queryFn: () => ownerApi.getServices(activeEmployeeId ?? ''),
+    queryFn: ({ signal }) => ownerApi.getServices(activeEmployeeId ?? '', signal),
     queryKey: queryKeys.owner.services.byEmployee(queryScope, activeEmployeeId),
   });
 

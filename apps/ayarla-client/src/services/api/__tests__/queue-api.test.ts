@@ -14,10 +14,12 @@ describe('queueApi', () => {
 
   it('normalizes an empty queue policy response to null', async () => {
     authenticatedRequestMock.mockResolvedValue(undefined);
+    const signal = new AbortController().signal;
 
-    await expect(queueApi.getPolicy('service-id')).resolves.toBeNull();
+    await expect(queueApi.getPolicy('service-id', signal)).resolves.toBeNull();
     expect(authenticatedRequestMock).toHaveBeenCalledWith(
       '/api/queue/policy/service-id',
+      { signal },
     );
   });
 

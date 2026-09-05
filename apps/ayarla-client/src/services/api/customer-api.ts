@@ -18,22 +18,27 @@ import type {
 } from './contracts';
 
 export const customerApi = {
-  searchBusinesses: (request: BusinessSearchRequest) =>
+  searchBusinesses: (request: BusinessSearchRequest, signal?: AbortSignal) =>
     apiRequest<PagedResult<PublicBusiness>>('/api/discovery/businesses', {
       query: request,
+      signal,
     }),
 
-  getBusiness: (businessId: string) =>
-    apiRequest<PublicBusinessDetail>(`/api/discovery/businesses/${businessId}`),
+  getBusiness: (businessId: string, signal?: AbortSignal) =>
+    apiRequest<PublicBusinessDetail>(`/api/discovery/businesses/${businessId}`, {
+      signal,
+    }),
 
   getAvailableSlots: (
     businessId: string,
     employeeId: string,
     serviceId: string,
     date: string,
+    signal?: AbortSignal,
   ) =>
     apiRequest<AvailableAppointmentSlot[]>('/api/appointment/available-slots', {
       query: { businessId, date, employeeId, serviceId },
+      signal,
     }),
 
   bookAppointment: (request: CreateAppointmentRequest) =>
@@ -42,16 +47,16 @@ export const customerApi = {
       method: 'POST',
     }),
 
-  getAppointments: () =>
-    authenticatedRequest<CustomerAppointment[]>('/api/appointment/mine'),
+  getAppointments: (signal?: AbortSignal) =>
+    authenticatedRequest<CustomerAppointment[]>('/api/appointment/mine', { signal }),
 
   cancelAppointment: (appointmentId: string) =>
     authenticatedRequest<void>(`/api/appointment/${appointmentId}/cancel`, {
       method: 'PUT',
     }),
 
-  getReviews: (businessId: string) =>
-    apiRequest<Review[]>(`/api/review/business/${businessId}`),
+  getReviews: (businessId: string, signal?: AbortSignal) =>
+    apiRequest<Review[]>(`/api/review/business/${businessId}`, { signal }),
 
   createReview: (request: CreateReviewRequest) =>
     authenticatedRequest<ApiMessage>('/api/review', {
@@ -65,13 +70,17 @@ export const customerApi = {
       method: 'POST',
     }),
 
-  getConversations: () =>
-    authenticatedRequest<Conversation[]>('/api/chat/conversations'),
+  getConversations: (signal?: AbortSignal) =>
+    authenticatedRequest<Conversation[]>('/api/chat/conversations', { signal }),
 
-  getMessages: (conversationId: string, beforeUtc?: string) =>
+  getMessages: (
+    conversationId: string,
+    beforeUtc?: string,
+    signal?: AbortSignal,
+  ) =>
     authenticatedRequest<ChatMessage[]>(
       `/api/chat/conversations/${conversationId}/messages`,
-      { query: { beforeUtc, pageSize: 50 } },
+      { query: { beforeUtc, pageSize: 50 }, signal },
     ),
 
   sendMessage: (conversationId: string, clientMessageId: string, body: string) =>
@@ -83,8 +92,9 @@ export const customerApi = {
       },
     ),
 
-  getReminders: () =>
+  getReminders: (signal?: AbortSignal) =>
     authenticatedRequest<AppointmentReminder[]>(
       '/api/notifications/appointment-reminders',
+      { signal },
     ),
 };

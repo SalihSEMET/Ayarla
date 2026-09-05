@@ -164,11 +164,11 @@ export function CustomerAppointmentsScreen() {
   const theme = useAppTheme();
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const appointments = useQuery({
-    queryFn: customerApi.getAppointments,
+    queryFn: ({ signal }) => customerApi.getAppointments(signal),
     queryKey: queryKeys.customer.appointments(queryScope),
   });
   const queues = useQuery({
-    queryFn: queueApi.getMine,
+    queryFn: ({ signal }) => queueApi.getMine(signal),
     queryKey: queryKeys.customer.queues(queryScope),
     refetchInterval: 10_000,
   });

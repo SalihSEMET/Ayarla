@@ -78,12 +78,13 @@ export function OwnerDashboardScreen() {
     startDate <= endDate;
   const stats = useQuery({
     enabled: validRange,
-    queryFn: () => ownerApi.getStats(startDate, endDate),
+    queryFn: ({ signal }) => ownerApi.getStats(startDate, endDate, signal),
     queryKey: queryKeys.owner.stats.range(queryScope, startDate, endDate),
   });
   const performance = useQuery({
     enabled: validRange,
-    queryFn: () => ownerApi.getPerformance(startDate, endDate),
+    queryFn: ({ signal }) =>
+      ownerApi.getPerformance(startDate, endDate, signal),
     queryKey: queryKeys.owner.performance.range(
       queryScope,
       startDate,
@@ -91,7 +92,7 @@ export function OwnerDashboardScreen() {
     ),
   });
   const appointments = useQuery({
-    queryFn: ownerApi.getAppointments,
+    queryFn: ({ signal }) => ownerApi.getAppointments(signal),
     queryKey: queryKeys.owner.appointments(queryScope),
   });
   const updateStatus = useMutation({

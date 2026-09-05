@@ -42,8 +42,8 @@ type ApproveServiceRequest = {
 };
 
 export const ownerApi = {
-  getProfile: () =>
-    authenticatedRequest<BusinessProfile>('/api/business/profile'),
+  getProfile: (signal?: AbortSignal) =>
+    authenticatedRequest<BusinessProfile>('/api/business/profile', { signal }),
 
   updateOpeningHours: (days: BusinessOpeningHourInput[]) =>
     authenticatedRequest<void>('/api/business/opening-hours', {
@@ -51,8 +51,10 @@ export const ownerApi = {
       method: 'PUT',
     }),
 
-  getAppointments: () =>
-    authenticatedRequest<TenantAppointment[]>('/api/dashboard/appointments'),
+  getAppointments: (signal?: AbortSignal) =>
+    authenticatedRequest<TenantAppointment[]>('/api/dashboard/appointments', {
+      signal,
+    }),
 
   updateAppointmentStatus: (appointmentId: string, newStatus: AppointmentStatus) =>
     authenticatedRequest<ApiMessage>(
@@ -60,17 +62,20 @@ export const ownerApi = {
       { body: { newStatus }, method: 'PUT' },
     ),
 
-  getStats: (startDate: string, endDate: string) =>
+  getStats: (startDate: string, endDate: string, signal?: AbortSignal) =>
     authenticatedRequest<DashboardStats>('/api/analytics/stats', {
       query: { endDate, startDate },
+      signal,
     }),
 
-  getPerformance: (startDate: string, endDate: string) =>
+  getPerformance: (startDate: string, endDate: string, signal?: AbortSignal) =>
     authenticatedRequest<EmployeePerformance[]>('/api/analytics/performance', {
       query: { endDate, startDate },
+      signal,
     }),
 
-  getEmployees: () => authenticatedRequest<Employee[]>('/api/employee'),
+  getEmployees: (signal?: AbortSignal) =>
+    authenticatedRequest<Employee[]>('/api/employee', { signal }),
 
   createEmployee: (request: CreateEmployeeRequest) =>
     authenticatedRequest<ApiMessage & { employeeId: string }>('/api/employee', {
@@ -89,9 +94,10 @@ export const ownerApi = {
       method: 'DELETE',
     }),
 
-  getSchedules: (employeeId: string) =>
+  getSchedules: (employeeId: string, signal?: AbortSignal) =>
     authenticatedRequest<EmployeeSchedule[]>(
       `/api/employee-schedules/employee/${employeeId}`,
+      { signal },
     ),
 
   createSchedule: (request: CreateScheduleRequest) =>
@@ -105,9 +111,10 @@ export const ownerApi = {
       method: 'DELETE',
     }),
 
-  getServices: (employeeId: string) =>
+  getServices: (employeeId: string, signal?: AbortSignal) =>
     authenticatedRequest<EmployeeService[]>(
       `/api/employeeservice/employee/${employeeId}`,
+      { signal },
     ),
 
   addService: (request: AddServiceRequest) =>
@@ -133,11 +140,12 @@ export const ownerApi = {
       method: 'DELETE',
     }),
 
-  getAttendanceQr: () =>
-    authenticatedRequest<AttendanceQrCode>('/api/attendance/qr'),
+  getAttendanceQr: (signal?: AbortSignal) =>
+    authenticatedRequest<AttendanceQrCode>('/api/attendance/qr', { signal }),
 
-  getAttendanceShifts: (date?: string) =>
+  getAttendanceShifts: (date?: string, signal?: AbortSignal) =>
     authenticatedRequest<AttendanceShift[]>('/api/attendance/shifts', {
       query: { date },
+      signal,
     }),
 };

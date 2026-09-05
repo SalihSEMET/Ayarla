@@ -23,7 +23,7 @@ export function ConversationsScreen({ audience = 'customer' }: ConversationsScre
   const router = useRouter();
   const queryScope = useSessionQueryScope();
   const conversations = useQuery({
-    queryFn: customerApi.getConversations,
+    queryFn: ({ signal }) => customerApi.getConversations(signal),
     queryKey: queryKeys.chat.conversations(queryScope),
   });
 

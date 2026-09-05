@@ -29,7 +29,7 @@ export function QueuePolicyEditor({
   const [afternoonStartsAt, setAfternoonStartsAt] = useState<string | null>(null);
   const policy = useQuery({
     enabled: expanded,
-    queryFn: () => queueApi.getPolicy(employeeServiceId),
+    queryFn: ({ signal }) => queueApi.getPolicy(employeeServiceId, signal),
     queryKey: queryKeys.queue.policy.byService(queryScope, employeeServiceId),
   });
 

@@ -19,7 +19,7 @@ import { MetricCard } from '../../owner/components/metric-card';
 export function AdminOverviewScreen() {
   const queryScope = useSessionQueryScope();
   const summary = useQuery({
-    queryFn: adminApi.getSummary,
+    queryFn: ({ signal }) => adminApi.getSummary(signal),
     queryKey: queryKeys.admin.summary(queryScope),
     refetchInterval: 60_000,
   });

@@ -35,7 +35,7 @@ export function EmployeeServicesScreen() {
   const [duration, setDuration] = useState('30');
   const [buffer, setBuffer] = useState('0');
   const services = useQuery({
-    queryFn: employeeApi.getServices,
+    queryFn: ({ signal }) => employeeApi.getServices(signal),
     queryKey: queryKeys.employee.services(queryScope),
   });
   const proposal = useMutation({

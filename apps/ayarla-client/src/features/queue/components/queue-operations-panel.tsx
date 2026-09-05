@@ -43,7 +43,7 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
   const queryScope = useSessionQueryScope();
   const entries = useQuery({
     enabled: !date || /^\d{4}-\d{2}-\d{2}$/.test(date),
-    queryFn: () => queueApi.getStaffEntries(date),
+    queryFn: ({ signal }) => queueApi.getStaffEntries(date, signal),
     queryKey: queryKeys.queue.staffEntries.byDate(
       queryScope,
       date ?? 'today',

@@ -48,7 +48,7 @@ export function CustomerAccountScreen() {
   const signOut = useSessionStore((state) => state.signOut);
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
   const reminders = useQuery({
-    queryFn: customerApi.getReminders,
+    queryFn: ({ signal }) => customerApi.getReminders(signal),
     queryKey: queryKeys.customer.reminders(queryScope),
   });
   const permission = useQuery({

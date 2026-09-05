@@ -40,7 +40,7 @@ export function BookAppointmentScreen() {
 
   const business = useQuery({
     enabled: Boolean(businessId),
-    queryFn: () => customerApi.getBusiness(businessId),
+    queryFn: ({ signal }) => customerApi.getBusiness(businessId, signal),
     queryKey: queryKeys.public.business.detail(businessId),
   });
   const dates = useMemo(() => {
@@ -55,12 +55,13 @@ export function BookAppointmentScreen() {
   const activeDate = selectedDate ?? dates[0];
   const slots = useQuery({
     enabled: Boolean(businessId && employeeId && serviceId && activeDate),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       customerApi.getAvailableSlots(
         businessId,
         employeeId,
         serviceId,
         activeDate ?? '',
+        signal,
       ),
     queryKey: queryKeys.public.slots(
       businessId,

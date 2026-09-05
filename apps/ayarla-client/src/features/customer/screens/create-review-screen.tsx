@@ -27,7 +27,7 @@ export function CreateReviewScreen() {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const appointments = useQuery({
-    queryFn: customerApi.getAppointments,
+    queryFn: ({ signal }) => customerApi.getAppointments(signal),
     queryKey: queryKeys.customer.appointments(queryScope),
   });
   const appointment = appointments.data?.find(

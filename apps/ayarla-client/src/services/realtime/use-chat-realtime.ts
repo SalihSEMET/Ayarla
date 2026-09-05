@@ -1,6 +1,6 @@
-import { HubConnectionState } from '@microsoft/signalr';
+import { HubConnectionState, type HubConnection } from '@microsoft/signalr';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback } from 'react';
 
 import type { ChatMessage } from '@/services/api/contracts';
 import { queryKeys } from '@/services/query/query-keys';
@@ -9,77 +9,96 @@ import {
   useOptionalSessionQueryScope,
 } from '@/services/query/use-session-query-scope';
 
-import { createHubConnection } from './connection-factory';
+import { getRealtimeStatus } from './realtime-status';
+import { useRealtimeConnection } from './use-realtime-connection';
 
 export function useChatRealtime(conversationId: string) {
   const queryClient = useQueryClient();
   const queryScope = useOptionalSessionQueryScope();
-  const connectionRef = useRef<ReturnType<typeof createHubConnection> | null>(null);
-  const [connected, setConnected] = useState(false);
+  const enabled = Boolean(queryScope && conversationId);
+  const connectionKey = queryScope
+    ? `chat:${queryScope.sessionEpoch}:${conversationId}`
+    : 'chat:disabled';
 
-  useEffect(() => {
-    if (!queryScope || !conversationId) return;
+  const configureConnection = useCallback(
+    (connection: HubConnection) => {
+      const receive = (message: ChatMessage) => {
+        if (!queryScope || !isCurrentSessionQueryScope(queryScope)) return;
 
-    let active = true;
-    const conversationsKey = queryKeys.chat.conversations(queryScope);
-    const messagesKey = queryKeys.chat.messages(queryScope, conversationId);
-    const connection = createHubConnection('/hubs/chat');
-    connectionRef.current = connection;
-    const receive = (message: ChatMessage) => {
-      if (!isCurrentSessionQueryScope(queryScope)) return;
-      queryClient.setQueryData<ChatMessage[]>(
-        messagesKey,
-        (current = []) =>
-          current.some(
-            (item) =>
-              item.messageId === message.messageId ||
-              item.clientMessageId === message.clientMessageId,
-          )
-            ? current
-            : [...current, message],
-      );
-      void queryClient.invalidateQueries({ queryKey: conversationsKey });
-    };
-    const join = async () => {
+        queryClient.setQueryData<ChatMessage[]>(
+          queryKeys.chat.messages(queryScope, conversationId),
+          (current = []) =>
+            current.some(
+              (item) =>
+                item.messageId === message.messageId ||
+                item.clientMessageId === message.clientMessageId,
+            )
+              ? current
+              : [...current, message],
+        );
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.chat.conversations(queryScope),
+        });
+      };
+
+      connection.on('MessageReceived', receive);
+      connection.on('MessageAcknowledged', receive);
+      return () => {
+        connection.off('MessageReceived', receive);
+        connection.off('MessageAcknowledged', receive);
+      };
+    },
+    [conversationId, queryClient, queryScope],
+  );
+
+  const recoverConversation = useCallback(
+    async ({ connection }: { connection: HubConnection }) => {
+      if (!queryScope || !isCurrentSessionQueryScope(queryScope)) {
+        throw new Error('The chat session scope is no longer current.');
+      }
+
       await connection.invoke('JoinConversation', conversationId);
-      if (active && isCurrentSessionQueryScope(queryScope)) setConnected(true);
-    };
+      if (!isCurrentSessionQueryScope(queryScope)) {
+        throw new Error('The chat session changed while joining.');
+      }
 
-    connection.on('MessageReceived', receive);
-    connection.on('MessageAcknowledged', receive);
-    connection.onreconnecting(() => {
-      if (active) setConnected(false);
-    });
-    connection.onreconnected(() => {
-      void join().catch(() => {
-        if (active) setConnected(false);
-      });
-    });
-    connection.onclose(() => {
-      if (active) setConnected(false);
-    });
-    void connection
-      .start()
-      .then(join)
-      .catch(() => {
-        if (active) setConnected(false);
-      });
+      // A resumed/reconnected channel may have missed both messages and the
+      // conversation preview. Refetching both closes that delivery gap.
+      await Promise.allSettled([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.chat.messages(queryScope, conversationId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.chat.conversations(queryScope),
+        }),
+      ]);
+    },
+    [conversationId, queryClient, queryScope],
+  );
 
-    return () => {
-      active = false;
-      connection.off('MessageReceived', receive);
-      connection.off('MessageAcknowledged', receive);
-      connectionRef.current = null;
-      void connection.stop();
-    };
-  }, [conversationId, queryClient, queryScope]);
+  const realtime = useRealtimeConnection({
+    configureConnection,
+    connectionKey,
+    connectionName: 'chat',
+    enabled,
+    onConnected: recoverConversation,
+    path: '/hubs/chat',
+  });
+  const { connected, connection, retryNow, snapshot } = realtime;
 
   const sendMessage = useCallback(
     async (clientMessageId: string, body: string) => {
-      const connection = connectionRef.current;
-      if (!connection || connection.state !== HubConnectionState.Connected) {
+      if (!queryScope || !isCurrentSessionQueryScope(queryScope)) {
+        throw new Error('The chat session scope is no longer current.');
+      }
+
+      if (
+        !connected ||
+        connection.state !== HubConnectionState.Connected
+      ) {
         return false;
       }
+
       try {
         await connection.invoke('SendMessage', conversationId, {
           body,
@@ -87,12 +106,18 @@ export function useChatRealtime(conversationId: string) {
         });
         return true;
       } catch {
-        setConnected(false);
+        retryNow();
         return false;
       }
     },
-    [conversationId],
+    [connected, connection, conversationId, queryScope, retryNow],
   );
 
-  return { connected, sendMessage };
+  return {
+    connected,
+    phase: snapshot.phase,
+    retryNow,
+    sendMessage,
+    status: getRealtimeStatus(snapshot.phase),
+  };
 }

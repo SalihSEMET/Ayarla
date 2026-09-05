@@ -33,12 +33,13 @@ export function ConversationScreen() {
   const [body, setBody] = useState('');
   const realtime = useChatRealtime(conversationId);
   const conversations = useQuery({
-    queryFn: customerApi.getConversations,
+    queryFn: ({ signal }) => customerApi.getConversations(signal),
     queryKey: queryKeys.chat.conversations(queryScope),
   });
   const messages = useQuery({
     enabled: Boolean(conversationId),
-    queryFn: () => customerApi.getMessages(conversationId),
+    queryFn: ({ signal }) =>
+      customerApi.getMessages(conversationId, undefined, signal),
     queryKey: queryKeys.chat.messages(queryScope, conversationId),
     refetchInterval: realtime.connected ? false : 10_000,
   });
@@ -81,8 +82,8 @@ export function ConversationScreen() {
         actions={
           <View style={styles.topActions}>
             <StatusPill
-              label={realtime.connected ? 'Canlı' : 'REST yedeği'}
-              tone={realtime.connected ? 'success' : 'neutral'}
+              label={realtime.status.label}
+              tone={realtime.status.tone}
             />
             <AppButton label="Geri" onPress={() => router.back()} variant="ghost" />
           </View>
@@ -90,6 +91,22 @@ export function ConversationScreen() {
         eyebrow="Mesajlar"
         title={conversation?.businessName ?? 'Konuşma'}
       />
+      {realtime.phase === 'failed' ? (
+        <AppCard style={styles.realtimeRecovery}>
+          <View style={styles.realtimeRecoveryCopy}>
+            <AppText variant="bodyStrong">Canlı bağlantı kurulamadı</AppText>
+            <AppText muted variant="caption">
+              Mesajlar REST üzerinden yenilenmeye devam eder. İstersen canlı bağlantıyı
+              şimdi yeniden deneyebilirsin.
+            </AppText>
+          </View>
+          <AppButton
+            label="Canlı bağlantıyı yeniden dene"
+            onPress={realtime.retryNow}
+            variant="secondary"
+          />
+        </AppCard>
+      ) : null}
       <View style={styles.messages}>
         {messages.isPending ? <LoadingState label="Mesajlar yükleniyor…" /> : null}
         {messages.isError ? (
@@ -167,5 +184,14 @@ const styles = StyleSheet.create({
   messageRow: { alignItems: 'flex-start' },
   messageRowMine: { alignItems: 'flex-end' },
   messages: { gap: spacing.sm, paddingTop: spacing.xxl },
+  realtimeRecovery: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+    justifyContent: 'space-between',
+    marginTop: spacing.lg,
+  },
+  realtimeRecoveryCopy: { flex: 1, gap: spacing.xs, minWidth: 240 },
   topActions: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm },
 });

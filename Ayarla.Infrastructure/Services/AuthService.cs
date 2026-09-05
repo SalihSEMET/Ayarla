@@ -7,7 +7,6 @@ using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Authentication;
-using Microsoft.EntityFrameworkCore;
 
 namespace Ayarla.Infrastructure.Services;
 
@@ -113,8 +112,19 @@ public class AuthService : IAuthService
 
     public async Task<AuthResponseDto> RefreshAsync(
         string refreshToken,
+        Guid refreshAttemptId,
         CancellationToken cancellationToken = default)
     {
+        if (refreshAttemptId == Guid.Empty)
+        {
+            throw new RequestValidationException(
+                "Refresh attempt ID is required.",
+                new Dictionary<string, string[]>
+                {
+                    ["RefreshAttemptId"] = ["Refresh attempt ID is required."]
+                });
+        }
+
         var tokenHash = _refreshTokenProvider.HashToken(refreshToken);
         var session = await _identityRepository.FindSessionByTokenHashAsync(tokenHash, cancellationToken)
             ?? throw new AuthenticationFailedException("Refresh token is invalid.");
@@ -122,6 +132,17 @@ public class AuthService : IAuthService
 
         if (session.RevokedAtUtc is not null)
         {
+            if (session.RefreshAttemptId == refreshAttemptId &&
+                string.Equals(session.RevocationReason, "Rotated", StringComparison.Ordinal))
+            {
+                return await ReplayRotationAsync(
+                    session,
+                    refreshToken,
+                    refreshAttemptId,
+                    nowUtc,
+                    cancellationToken);
+            }
+
             await _identityRepository.RevokeSessionFamilyAsync(
                 session.FamilyId,
                 nowUtc,
@@ -143,8 +164,10 @@ public class AuthService : IAuthService
         var assignments = await _identityRepository.GetRoleAssignmentsAsync(user.Id, cancellationToken);
         ValidateTenantAccess(session.TenantId, assignments, authenticationFailure: true);
 
-        var replacementToken = _refreshTokenProvider.GenerateToken();
-        session.Rotate(nowUtc, replacementToken.Hash);
+        var replacementToken = _refreshTokenProvider.GenerateReplacementToken(
+            refreshToken,
+            refreshAttemptId);
+        session.Rotate(nowUtc, replacementToken.Hash, refreshAttemptId);
 
         var replacementSession = AuthSession.Create(
             user.Id,
@@ -155,22 +178,76 @@ public class AuthService : IAuthService
         await _identityRepository.AddSessionAsync(replacementSession, cancellationToken);
 
         var accessToken = GenerateAccessToken(user, assignments, session.TenantId);
-        try
-        {
-            await _identityRepository.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException exception)
-        {
-            throw new AuthenticationFailedException(
-                "Refresh token was already used.",
-                exception);
-        }
+        await _identityRepository.SaveChangesAsync(cancellationToken);
 
         return BuildResponse(
             user,
             assignments,
             session.TenantId,
             accessToken,
+            replacementToken.Token,
+            replacementSession.ExpiresAtUtc);
+    }
+
+    private async Task<AuthResponseDto> ReplayRotationAsync(
+        AuthSession rotatedSession,
+        string currentRefreshToken,
+        Guid refreshAttemptId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        var replacementToken = _refreshTokenProvider.GenerateReplacementToken(
+            currentRefreshToken,
+            refreshAttemptId);
+        if (!string.Equals(
+                rotatedSession.ReplacedByTokenHash,
+                replacementToken.Hash,
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "The recorded refresh rotation does not match its deterministic replacement.");
+        }
+
+        var replacementSession = await _identityRepository.FindSessionByTokenHashAsync(
+            replacementToken.Hash,
+            cancellationToken);
+        if (replacementSession is null ||
+            replacementSession.FamilyId != rotatedSession.FamilyId ||
+            replacementSession.UserId != rotatedSession.UserId ||
+            replacementSession.TenantId != rotatedSession.TenantId ||
+            !string.Equals(
+                replacementSession.RefreshTokenHash,
+                rotatedSession.ReplacedByTokenHash,
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "The replacement refresh session failed its integrity checks.");
+        }
+
+        if (!replacementSession.IsUsable(nowUtc))
+        {
+            throw new AuthenticationFailedException(
+                "The replacement refresh token is no longer usable.");
+        }
+
+        var user = await _identityRepository.GetUserByIdAsync(
+            replacementSession.UserId,
+            cancellationToken)
+            ?? throw new AuthenticationFailedException(
+                "The user for this session no longer exists.");
+        var assignments = await _identityRepository.GetRoleAssignmentsAsync(
+            user.Id,
+            cancellationToken);
+        ValidateTenantAccess(
+            replacementSession.TenantId,
+            assignments,
+            authenticationFailure: true);
+
+        return BuildResponse(
+            user,
+            assignments,
+            replacementSession.TenantId,
+            GenerateAccessToken(user, assignments, replacementSession.TenantId),
             replacementToken.Token,
             replacementSession.ExpiresAtUtc);
     }

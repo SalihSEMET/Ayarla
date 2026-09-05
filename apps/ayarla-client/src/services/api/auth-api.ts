@@ -1,3 +1,5 @@
+import { randomUUID } from 'expo-crypto';
+
 import { apiRequest } from './api-client';
 import type {
   AuthResponse,
@@ -25,9 +27,9 @@ export const authApi = {
       method: 'POST',
     }),
 
-  refresh: (refreshToken: string) =>
+  refresh: (refreshToken: string, refreshAttemptId = randomUUID()) =>
     apiRequest<AuthResponse>('/api/auth/refresh', {
-      body: { refreshToken },
+      body: { refreshAttemptId, refreshToken },
       method: 'POST',
     }),
 

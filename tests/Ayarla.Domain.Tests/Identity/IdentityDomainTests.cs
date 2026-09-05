@@ -48,12 +48,28 @@ public class IdentityDomainTests
             Guid.CreateVersion7(),
             new string('A', 64),
             now.AddDays(30));
+        var refreshAttemptId = Guid.CreateVersion7();
 
-        session.Rotate(now, new string('B', 64));
+        session.Rotate(now, new string('B', 64), refreshAttemptId);
 
         Assert.False(session.IsUsable(now.AddSeconds(1)));
         Assert.Equal(now, session.RevokedAtUtc);
         Assert.Equal("Rotated", session.RevocationReason);
         Assert.Equal(new string('B', 64), session.ReplacedByTokenHash);
+        Assert.Equal(refreshAttemptId, session.RefreshAttemptId);
+    }
+
+    [Fact]
+    public void Rotating_session_requires_a_refresh_attempt_id()
+    {
+        var now = DateTime.UtcNow;
+        var session = AuthSession.Create(
+            Guid.CreateVersion7(),
+            tenantId: null,
+            new string('A', 64),
+            now.AddDays(30));
+
+        Assert.Throws<ArgumentException>(() =>
+            session.Rotate(now, new string('B', 64), Guid.Empty));
     }
 }

@@ -89,6 +89,9 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<Guid?>("RefreshAttemptId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("RefreshTokenHash")
                         .IsRequired()
                         .HasMaxLength(64)

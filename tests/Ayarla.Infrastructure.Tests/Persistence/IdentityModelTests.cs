@@ -54,10 +54,13 @@ public class IdentityModelTests
         using var context = CreateContext();
         var entityType = context.Model.FindEntityType(typeof(AuthSession));
         var rowVersion = entityType?.FindProperty(nameof(AuthSession.RowVersion));
+        var refreshAttemptId = entityType?.FindProperty(nameof(AuthSession.RefreshAttemptId));
 
         Assert.NotNull(rowVersion);
         Assert.True(rowVersion.IsConcurrencyToken);
         Assert.Equal(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.OnAddOrUpdate, rowVersion.ValueGenerated);
+        Assert.NotNull(refreshAttemptId);
+        Assert.True(refreshAttemptId.IsNullable);
     }
 
     [Fact]

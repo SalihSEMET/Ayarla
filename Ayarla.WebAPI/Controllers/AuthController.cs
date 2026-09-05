@@ -41,10 +41,13 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh(
-        [FromBody] RefreshTokenDto request,
+        [FromBody] RefreshSessionDto request,
         CancellationToken cancellationToken)
     {
-        return Ok(await _authService.RefreshAsync(request.RefreshToken, cancellationToken));
+        return Ok(await _authService.RefreshAsync(
+            request.RefreshToken,
+            request.RefreshAttemptId ?? Guid.CreateVersion7(),
+            cancellationToken));
     }
 
     [AllowAnonymous]

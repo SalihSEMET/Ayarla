@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.Analytics;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Persistence.Contexts;
@@ -72,7 +73,7 @@ public sealed class AnalyticsManager : IAnalyticsManager
     {
         if (!_context.TenantId.HasValue)
         {
-            throw new UnauthorizedAccessException("A tenant context is required for this operation.");
+            throw new ForbiddenException("A tenant context is required for this operation.");
         }
     }
 }

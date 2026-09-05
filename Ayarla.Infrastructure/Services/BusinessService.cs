@@ -1,6 +1,7 @@
 using System.Text;
 using Ayarla.Application.DTOs.Auth;
 using Ayarla.Application.DTOs.Business;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
@@ -52,7 +53,7 @@ public class BusinessService : IBusinessService
         {
             if (!BCrypt.Net.BCrypt.Verify(request.OwnerPassword, user.PasswordHash))
             {
-                throw new UnauthorizedAccessException(
+                throw new AuthenticationFailedException(
                     "This email address is registered, but the password is incorrect.");
             }
 
@@ -60,13 +61,13 @@ public class BusinessService : IBusinessService
             if (existingAssignments.All(assignment =>
                     assignment.Role != UserRole.Customer || assignment.TenantId is not null))
             {
-                throw new InvalidOperationException(
+                throw new ForbiddenException(
                     "Only a customer account can create a business through self-service registration.");
             }
 
             if (existingAssignments.Any(assignment => assignment.Role == UserRole.BusinessOwner))
             {
-                throw new InvalidOperationException("This user already owns a tenant.");
+                throw new ConflictException("This user already owns a tenant.");
             }
         }
 

@@ -1,5 +1,6 @@
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.DTOs.Attendance;
+using Ayarla.Application.Exceptions;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Domain.Enums;
@@ -53,7 +54,7 @@ public sealed class SqlServerAttendanceIntegrationTests
 
             var successfulCheckIn = Assert.Single(outcomes, outcome => outcome.Result is not null);
             Assert.Equal(AttendanceAction.CheckIn, successfulCheckIn.Result!.Action);
-            Assert.Single(outcomes, outcome => outcome.Exception is InvalidOperationException);
+            Assert.Single(outcomes, outcome => outcome.Exception is ConflictException);
 
             await using (var crossTenantContext = CreateContext(connectionString, scenario.FirstTenantId))
             {
@@ -62,7 +63,7 @@ public sealed class SqlServerAttendanceIntegrationTests
                     tokenProvider,
                     timeProvider);
                 var otherBusinessToken = tokenProvider.Issue(scenario.SecondBusinessId).Token;
-                await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                await Assert.ThrowsAsync<ForbiddenException>(() =>
                     crossTenantManager.ScanAsync(scenario.EmployeeUserId, otherBusinessToken));
             }
 

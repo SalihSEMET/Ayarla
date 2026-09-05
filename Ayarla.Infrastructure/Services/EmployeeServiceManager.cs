@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.EmployeeService;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
@@ -18,14 +19,19 @@ public sealed class EmployeeServiceManager : IEmployeeServiceManager
     public async Task<Guid> AddServiceAsync(CreateEmployeeServiceDto request)
     {
         var tenantId = GetRequiredTenantId();
+        if (request.EmployeeId == Guid.Empty)
+        {
+            throw new RequestValidationException("Employee ID is required.");
+        }
+
         await EnsureEmployeeExistsAsync(request.EmployeeId);
-        var service = ServiceEntity.CreateApproved(
+        var service = ExecuteValidated(() => ServiceEntity.CreateApproved(
             tenantId,
             request.EmployeeId,
             request.ServiceName,
             request.DurationInMinutes,
             request.BufferInMinutes,
-            request.Price);
+            request.Price));
 
         _context.EmployeeServices.Add(service);
         await _context.SaveChangesAsync();
@@ -41,15 +47,15 @@ public sealed class EmployeeServiceManager : IEmployeeServiceManager
             .SingleOrDefaultAsync();
         if (employeeId == Guid.Empty)
         {
-            throw new UnauthorizedAccessException("An active employee profile is required.");
+            throw new ForbiddenException("An active employee profile is required.");
         }
 
-        var service = ServiceEntity.Propose(
+        var service = ExecuteValidated(() => ServiceEntity.Propose(
             tenantId,
             employeeId,
             request.ServiceName,
             request.ProposedDurationInMinutes,
-            request.ProposedBufferInMinutes);
+            request.ProposedBufferInMinutes));
         _context.EmployeeServices.Add(service);
         await _context.SaveChangesAsync();
         return service.Id;
@@ -81,28 +87,34 @@ public sealed class EmployeeServiceManager : IEmployeeServiceManager
         var service = await GetServiceAsync(id);
         if (service.EmployeeId != request.EmployeeId)
         {
-            throw new InvalidOperationException("A service cannot be transferred to another employee.");
+            throw new ConflictException("A service cannot be transferred to another employee.");
         }
 
-        service.UpdateProposal(
-            request.ServiceName,
-            request.DurationInMinutes,
-            request.BufferInMinutes);
-        service.Approve(request.DurationInMinutes, request.BufferInMinutes, request.Price);
+        ExecuteValidated(() =>
+        {
+            service.UpdateProposal(
+                request.ServiceName,
+                request.DurationInMinutes,
+                request.BufferInMinutes);
+            service.Approve(request.DurationInMinutes, request.BufferInMinutes, request.Price);
+        });
         await _context.SaveChangesAsync();
     }
 
     public async Task ApproveServiceAsync(Guid id, ApproveEmployeeServiceDto request)
     {
         var service = await GetServiceAsync(id);
-        service.Approve(request.DurationInMinutes, request.BufferInMinutes, request.Price);
+        ExecuteValidated(() => service.Approve(
+            request.DurationInMinutes,
+            request.BufferInMinutes,
+            request.Price));
         await _context.SaveChangesAsync();
     }
 
     public async Task RejectServiceAsync(Guid id, RejectEmployeeServiceDto request)
     {
         var service = await GetServiceAsync(id);
-        service.Reject(request.Reason);
+        ExecuteValidated(() => service.Reject(request.Reason));
         await _context.SaveChangesAsync();
     }
 
@@ -116,17 +128,41 @@ public sealed class EmployeeServiceManager : IEmployeeServiceManager
 
     private async Task<ServiceEntity> GetServiceAsync(Guid id) =>
         await _context.EmployeeServices.SingleOrDefaultAsync(service => service.Id == id)
-        ?? throw new KeyNotFoundException("Service not found.");
+        ?? throw new ResourceNotFoundException("Service not found.");
 
     private async Task EnsureEmployeeExistsAsync(Guid employeeId)
     {
         if (!await _context.Employees.AnyAsync(employee => employee.Id == employeeId))
         {
-            throw new KeyNotFoundException("Employee not found.");
+            throw new ResourceNotFoundException("Employee not found.");
         }
     }
 
     private Guid GetRequiredTenantId() =>
-        _context.TenantId ?? throw new UnauthorizedAccessException(
+        _context.TenantId ?? throw new ForbiddenException(
             "A tenant context is required for this operation.");
+
+    private static T ExecuteValidated<T>(Func<T> operation)
+    {
+        try
+        {
+            return operation();
+        }
+        catch (ArgumentException exception)
+        {
+            throw new RequestValidationException(exception.Message);
+        }
+    }
+
+    private static void ExecuteValidated(Action operation)
+    {
+        try
+        {
+            operation();
+        }
+        catch (ArgumentException exception)
+        {
+            throw new RequestValidationException(exception.Message);
+        }
+    }
 }

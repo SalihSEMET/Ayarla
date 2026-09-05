@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.EmployeeSchedule;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Infrastructure.Persistence.Contexts;
@@ -18,6 +19,7 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
     public async Task<Guid> AddScheduleAsync(CreateEmployeeScheduleDto request)
     {
         var tenantId = GetRequiredTenantId();
+        ValidateRequest(request);
         await EnsureEmployeeExistsAsync(request.EmployeeId);
         await EnsureScheduleDoesNotOverlapAsync(
             request.EmployeeId,
@@ -25,13 +27,13 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
             request.StartsAt,
             request.EndsAt);
 
-        var schedule = EmployeeSchedule.Create(
+        var schedule = ExecuteValidated(() => EmployeeSchedule.Create(
             tenantId,
             request.EmployeeId,
             request.WorkDate,
             request.StartsAt,
             request.EndsAt,
-            request.Notes);
+            request.Notes));
         _context.EmployeeSchedules.Add(schedule);
         await _context.SaveChangesAsync();
         return schedule.Id;
@@ -56,10 +58,11 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
 
     public async Task UpdateScheduleAsync(Guid id, CreateEmployeeScheduleDto request)
     {
+        ValidateRequest(request);
         var schedule = await GetScheduleAsync(id);
         if (schedule.EmployeeId != request.EmployeeId)
         {
-            throw new InvalidOperationException("A schedule cannot be transferred to another employee.");
+            throw new ConflictException("A schedule cannot be transferred to another employee.");
         }
 
         await EnsureScheduleDoesNotOverlapAsync(
@@ -68,7 +71,11 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
             request.StartsAt,
             request.EndsAt,
             id);
-        schedule.Update(request.WorkDate, request.StartsAt, request.EndsAt, request.Notes);
+        ExecuteValidated(() => schedule.Update(
+            request.WorkDate,
+            request.StartsAt,
+            request.EndsAt,
+            request.Notes));
         await _context.SaveChangesAsync();
     }
 
@@ -95,7 +102,7 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
             endsAt > schedule.StartsAt);
         if (overlaps)
         {
-            throw new InvalidOperationException("The employee already has an overlapping schedule window.");
+            throw new ConflictException("The employee already has an overlapping schedule window.");
         }
     }
 
@@ -103,15 +110,53 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
     {
         if (!await _context.Employees.AnyAsync(employee => employee.Id == employeeId))
         {
-            throw new KeyNotFoundException("Employee not found.");
+            throw new ResourceNotFoundException("Employee not found.");
         }
     }
 
     private async Task<EmployeeSchedule> GetScheduleAsync(Guid id) =>
         await _context.EmployeeSchedules.SingleOrDefaultAsync(schedule => schedule.Id == id)
-        ?? throw new KeyNotFoundException("Employee schedule not found.");
+        ?? throw new ResourceNotFoundException("Employee schedule not found.");
 
     private Guid GetRequiredTenantId() =>
-        _context.TenantId ?? throw new UnauthorizedAccessException(
+        _context.TenantId ?? throw new ForbiddenException(
             "A tenant context is required for this operation.");
+
+    private static void ValidateRequest(CreateEmployeeScheduleDto request)
+    {
+        if (request.EmployeeId == Guid.Empty)
+        {
+            throw new RequestValidationException("Employee ID is required.");
+        }
+
+        if (request.EndsAt <= request.StartsAt)
+        {
+            throw new RequestValidationException(
+                "Schedule end time must be after its start time.");
+        }
+    }
+
+    private static T ExecuteValidated<T>(Func<T> operation)
+    {
+        try
+        {
+            return operation();
+        }
+        catch (ArgumentException exception)
+        {
+            throw new RequestValidationException(exception.Message);
+        }
+    }
+
+    private static void ExecuteValidated(Action operation)
+    {
+        try
+        {
+            operation();
+        }
+        catch (ArgumentException exception)
+        {
+            throw new RequestValidationException(exception.Message);
+        }
+    }
 }

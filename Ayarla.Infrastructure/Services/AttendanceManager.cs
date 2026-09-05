@@ -1,5 +1,6 @@
 using System.Data;
 using Ayarla.Application.DTOs.Attendance;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Application.Models.Attendance;
@@ -40,16 +41,16 @@ public sealed class AttendanceManager : IAttendanceManager
     {
         if (userId == Guid.Empty)
         {
-            throw new ArgumentException("User ID is required.", nameof(userId));
+            throw new RequestValidationException("User ID is required.");
         }
 
         var tenantId = GetRequiredTenantId();
-        var qr = _tokenProvider.Validate(token);
+        var qr = ValidateToken(token);
         var belongsToTenant = await _context.Businesses
             .AnyAsync(business => business.Id == qr.BusinessId && business.TenantId == tenantId);
         if (!belongsToTenant)
         {
-            throw new UnauthorizedAccessException("The QR code belongs to another business.");
+            throw new ForbiddenException("The QR code belongs to another business.");
         }
 
         var employeeId = await _context.Employees
@@ -58,7 +59,7 @@ public sealed class AttendanceManager : IAttendanceManager
             .SingleOrDefaultAsync();
         if (employeeId == Guid.Empty)
         {
-            throw new UnauthorizedAccessException("An active employee membership is required.");
+            throw new ForbiddenException("An active employee membership is required.");
         }
 
         await using var transaction = await _context.Database.BeginTransactionAsync(
@@ -70,14 +71,14 @@ public sealed class AttendanceManager : IAttendanceManager
                 employee => employee.AttendanceRevision + 1));
         if (lockedEmployees != 1)
         {
-            throw new UnauthorizedAccessException("An active employee membership is required.");
+            throw new ForbiddenException("An active employee membership is required.");
         }
 
         var alreadyRedeemed = await _context.AttendanceScans
             .AnyAsync(scan => scan.EmployeeId == employeeId && scan.TokenId == qr.TokenId);
         if (alreadyRedeemed)
         {
-            throw new InvalidOperationException("This QR code was already used by the employee.");
+            throw new ConflictException("This QR code was already used by the employee.");
         }
 
         var scannedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
@@ -92,7 +93,20 @@ public sealed class AttendanceManager : IAttendanceManager
         }
         else
         {
-            shift.CheckOut(scannedAtUtc);
+            try
+            {
+                shift.CheckOut(scannedAtUtc);
+            }
+            catch (InvalidOperationException exception)
+            {
+                throw new ConflictException(exception.Message, exception);
+            }
+            catch (ArgumentException exception)
+            {
+                throw new InvalidOperationException(
+                    "Attendance shift timeline is invalid.",
+                    exception);
+            }
             action = AttendanceAction.CheckOut;
         }
 
@@ -123,7 +137,7 @@ public sealed class AttendanceManager : IAttendanceManager
     {
         if (userId == Guid.Empty)
         {
-            throw new ArgumentException("User ID is required.", nameof(userId));
+            throw new RequestValidationException("User ID is required.");
         }
 
         var employeeId = await _context.Employees
@@ -132,7 +146,7 @@ public sealed class AttendanceManager : IAttendanceManager
             .SingleOrDefaultAsync();
         if (employeeId == Guid.Empty)
         {
-            throw new UnauthorizedAccessException("An active employee membership is required.");
+            throw new ForbiddenException("An active employee membership is required.");
         }
 
         return await QueryShiftsAsync(employeeId, localDate);
@@ -217,8 +231,20 @@ public sealed class AttendanceManager : IAttendanceManager
     }
 
     private Guid GetRequiredTenantId() =>
-        _context.TenantId ?? throw new UnauthorizedAccessException(
+        _context.TenantId ?? throw new ForbiddenException(
             "A tenant context is required for attendance operations.");
+
+    private AttendanceQrTokenResult ValidateToken(string token)
+    {
+        try
+        {
+            return _tokenProvider.Validate(token);
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new RequestValidationException(exception.Message);
+        }
+    }
 
     private AttendanceQrCodeDto ToDto(AttendanceQrTokenResult token) => new()
     {

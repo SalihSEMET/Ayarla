@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.Notifications;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Infrastructure.Persistence.Contexts;
@@ -24,11 +25,11 @@ public sealed class PushDeviceService : IPushDeviceService
     {
         if (!await _context.Users.AnyAsync(user => user.Id == userId, cancellationToken))
         {
-            throw new UnauthorizedAccessException("An active user is required.");
+            throw new AuthenticationFailedException("An active user is required.");
         }
 
-        var token = request.ExpoPushToken.Trim();
-        var installationId = request.DeviceInstallationId.Trim();
+        var token = request.ExpoPushToken?.Trim() ?? string.Empty;
+        var installationId = request.DeviceInstallationId?.Trim() ?? string.Empty;
         var matching = await _context.DevicePushTokens
             .IgnoreQueryFilters()
             .Where(item =>
@@ -43,19 +44,26 @@ public sealed class PushDeviceService : IPushDeviceService
         }
 
         var registration = matching.FirstOrDefault(item => item.ExpoPushToken == token);
-        if (registration is null)
+        try
         {
-            registration = DevicePushToken.Register(
-                userId,
-                token,
-                installationId,
-                request.Platform,
-                nowUtc);
-            _context.DevicePushTokens.Add(registration);
+            if (registration is null)
+            {
+                registration = DevicePushToken.Register(
+                    userId,
+                    token,
+                    installationId,
+                    request.Platform,
+                    nowUtc);
+                _context.DevicePushTokens.Add(registration);
+            }
+            else
+            {
+                registration.Refresh(userId, installationId, request.Platform, nowUtc);
+            }
         }
-        else
+        catch (ArgumentException exception)
         {
-            registration.Refresh(userId, installationId, request.Platform, nowUtc);
+            throw new RequestValidationException(exception.Message);
         }
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -68,9 +76,7 @@ public sealed class PushDeviceService : IPushDeviceService
     {
         if (string.IsNullOrWhiteSpace(deviceInstallationId))
         {
-            throw new ArgumentException(
-                "Device installation ID is required.",
-                nameof(deviceInstallationId));
+            throw new RequestValidationException("Device installation ID is required.");
         }
 
         var registrations = await _context.DevicePushTokens

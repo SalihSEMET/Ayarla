@@ -67,11 +67,11 @@ Tamamlanma ölçütü: Yüksek önem dereceli güvenlik uyarısı sessizce gizle
 
 ### 0.5 — Merkezi API hata sözleşmesi
 
-- [ ] Merkezi exception handler ve `ProblemDetails` sözleşmesi ekle.
-- [ ] 400, 401, 403, 404, 409, 429 ve 500 eşlemesini tanımla.
-- [ ] Dahili `Exception.Message` değerlerini istemciye göndermeyi kaldır.
-- [ ] Correlation ID üret ve loglara ekle.
-- [ ] İstemcinin alan bazlı validation hatalarını gösterebilmesini sağla.
+- [x] Merkezi exception handler ve `ProblemDetails` sözleşmesi ekle.
+- [x] 400, 401, 403, 404, 409, 429 ve 500 eşlemesini tanımla.
+- [x] Dahili `Exception.Message` değerlerini istemciye göndermeyi kaldır.
+- [x] Correlation ID üret ve loglara ekle.
+- [x] İstemcinin alan bazlı validation hatalarını gösterebilmesini sağla.
 
 Tamamlanma ölçütü: Aynı hata türü bütün controller'larda aynı HTTP statüsü ve
 kararlı hata koduyla dönmeli.
@@ -472,6 +472,7 @@ Paket 8–10 ihtiyaç ve kullanıcı verisine göre uygulanır. Marketplace ve �
 
 ## Sıradaki iş
 
-İlk uygulanacak paket **0.1 — Mevcut durum doğrulaması**dır. Sonraki çalışma
-başlatılırken yalnızca `0.1'e başla` denmesi yeterlidir. Her paket sonunda bu
-belgedeki ilgili madde güncellenir ve bir sonraki pakete geçmeden sonuç raporlanır.
+Birinci ana adım olan **0 — Güvenlik ağı ve geliştirme temeli** tamamlandı.
+Sıradaki ana adım **1 — Oturum ve istemci veri izolasyonu**dur; kullanıcı açıkça
+izin vermeden başlanmaz. Her ana adım ayrı `codex/` branch'inde ilerler, önemli
+alt işler İngilizce commit'lerle kaydedilir ve ana adım sonunda kontrol için durulur.

@@ -1,5 +1,6 @@
 using System.Data;
 using Ayarla.Application.DTOs.Review;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Domain.Enums;
@@ -23,17 +24,17 @@ public sealed class ReviewManager : IReviewManager
     {
         if (customerId == Guid.Empty)
         {
-            throw new ArgumentException("Customer ID is required.", nameof(customerId));
+            throw new RequestValidationException("Customer ID is required.");
         }
 
         if (request.BusinessId == Guid.Empty)
         {
-            throw new ArgumentException("Business ID is required.", nameof(request.BusinessId));
+            throw new RequestValidationException("Business ID is required.");
         }
 
         if (request.Rating is < 1 or > 5)
         {
-            throw new ArgumentOutOfRangeException(nameof(request.Rating), "Rating must be between 1 and 5.");
+            throw new RequestValidationException("Rating must be between 1 and 5.");
         }
 
         await using var transaction = await _context.Database.BeginTransactionAsync(
@@ -46,7 +47,7 @@ public sealed class ReviewManager : IReviewManager
                 changedAtUtc));
         if (lockedBusinesses != 1)
         {
-            throw new KeyNotFoundException("Business not found.");
+            throw new ResourceNotFoundException("Business not found.");
         }
 
         var tenantId = await _context.Businesses
@@ -58,11 +59,18 @@ public sealed class ReviewManager : IReviewManager
             .IgnoreQueryFilters()
             .SingleOrDefaultAsync(item =>
                 item.TenantId == tenantId &&
-                item.Id == request.AppointmentId &&
-                item.CustomerId == customerId &&
-                item.Status == AppointmentStatus.Completed)
-            ?? throw new InvalidOperationException(
-                "A completed appointment belonging to this customer is required.");
+                item.Id == request.AppointmentId)
+            ?? throw new ResourceNotFoundException("Appointment not found.");
+        if (appointment.CustomerId != customerId)
+        {
+            throw new ForbiddenException("You cannot review this appointment.");
+        }
+
+        if (appointment.Status != AppointmentStatus.Completed)
+        {
+            throw new ConflictException("Only a completed appointment can be reviewed.");
+        }
+
         var alreadyReviewed = await _context.Reviews
             .IgnoreQueryFilters()
             .AnyAsync(review =>
@@ -70,7 +78,7 @@ public sealed class ReviewManager : IReviewManager
                 review.AppointmentId == request.AppointmentId);
         if (alreadyReviewed)
         {
-            throw new InvalidOperationException("This appointment has already been reviewed.");
+            throw new ConflictException("This appointment has already been reviewed.");
         }
 
         _context.Reviews.Add(new Review
@@ -108,7 +116,7 @@ public sealed class ReviewManager : IReviewManager
     {
         if (businessId == Guid.Empty)
         {
-            throw new ArgumentException("Business ID is required.", nameof(businessId));
+            throw new RequestValidationException("Business ID is required.");
         }
 
         var tenantId = await _context.Businesses
@@ -116,7 +124,7 @@ public sealed class ReviewManager : IReviewManager
             .Where(business => business.Id == businessId)
             .Select(business => (Guid?)business.TenantId)
             .SingleOrDefaultAsync()
-            ?? throw new KeyNotFoundException("Business not found.");
+            ?? throw new ResourceNotFoundException("Business not found.");
         return await _context.Reviews
             .IgnoreQueryFilters()
             .AsNoTracking()

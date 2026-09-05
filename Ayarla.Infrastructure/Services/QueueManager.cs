@@ -1,5 +1,6 @@
 using System.Data;
 using Ayarla.Application.DTOs.Queue;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.Application.Models.Notifications;
@@ -77,39 +78,46 @@ public sealed class QueueManager : IQueueManager
             .SingleOrDefaultAsync(item =>
                 item.TenantId == service.TenantId &&
                 item.EmployeeServiceId == request.EmployeeServiceId);
-        if (policy is null)
+        try
         {
-            policy = EmployeeQueuePolicy.CreateDaily(
-                service.TenantId,
-                service.EmployeeId,
-                service.Id,
-                request.DailyQuota ?? request.MorningQuota ?? 1);
-            _context.EmployeeQueuePolicies.Add(policy);
-        }
-        else
-        {
-            policy.IsActive = true;
-        }
+            if (policy is null)
+            {
+                policy = EmployeeQueuePolicy.CreateDaily(
+                    service.TenantId,
+                    service.EmployeeId,
+                    service.Id,
+                    request.DailyQuota ?? request.MorningQuota ?? 1);
+                _context.EmployeeQueuePolicies.Add(policy);
+            }
+            else
+            {
+                policy.IsActive = true;
+            }
 
-        switch (request.CapacityMode)
+            switch (request.CapacityMode)
+            {
+                case QueueCapacityMode.Daily:
+                    policy.ConfigureDaily(request.DailyQuota
+                        ?? throw new RequestValidationException("Daily quota is required."));
+                    break;
+                case QueueCapacityMode.SplitDay:
+                    policy.ConfigureSplitDay(
+                        request.MorningQuota
+                            ?? throw new RequestValidationException("Morning quota is required."),
+                        request.AfternoonQuota
+                            ?? throw new RequestValidationException("Afternoon quota is required."),
+                        request.AfternoonStartsAt
+                            ?? throw new RequestValidationException(
+                                "Afternoon start time is required."));
+                    break;
+                default:
+                    throw new RequestValidationException(
+                        "Unsupported queue capacity mode.");
+            }
+        }
+        catch (ArgumentException exception)
         {
-            case QueueCapacityMode.Daily:
-                policy.ConfigureDaily(request.DailyQuota
-                    ?? throw new ArgumentException("Daily quota is required."));
-                break;
-            case QueueCapacityMode.SplitDay:
-                policy.ConfigureSplitDay(
-                    request.MorningQuota
-                        ?? throw new ArgumentException("Morning quota is required."),
-                    request.AfternoonQuota
-                        ?? throw new ArgumentException("Afternoon quota is required."),
-                    request.AfternoonStartsAt
-                        ?? throw new ArgumentException("Afternoon start time is required."));
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(
-                    nameof(request.CapacityMode),
-                    "Unsupported queue capacity mode.");
+            throw new RequestValidationException(exception.Message);
         }
 
         await _context.SaveChangesAsync();
@@ -190,7 +198,7 @@ public sealed class QueueManager : IQueueManager
     {
         if (customerId == Guid.Empty)
         {
-            throw new ArgumentException("Customer ID is required.", nameof(customerId));
+            throw new RequestValidationException("Customer ID is required.");
         }
 
         await using var transaction = await _context.Database.BeginTransactionAsync(
@@ -198,7 +206,7 @@ public sealed class QueueManager : IQueueManager
         var reference = await GetQueueReferenceAsync(request.BusinessId, request.EmployeeServiceId);
         if (reference.Policy is null)
         {
-            throw new InvalidOperationException("Queue is not enabled for this service.");
+            throw new ConflictException("Queue is not enabled for this service.");
         }
 
         var lockedEmployees = await _context.Employees
@@ -212,7 +220,7 @@ public sealed class QueueManager : IQueueManager
                 employee => employee.BookingRevision + 1));
         if (lockedEmployees != 1)
         {
-            throw new KeyNotFoundException("Active employee not found.");
+            throw new ResourceNotFoundException("Active employee not found.");
         }
 
         var localNow = GetLocalNow(reference.TimeZoneId);
@@ -228,7 +236,7 @@ public sealed class QueueManager : IQueueManager
                 ActiveFlowStatuses.Contains(entry.Status) &&
                 entry.IsActive))
         {
-            throw new InvalidOperationException("You already have an active place in this queue.");
+            throw new ConflictException("You already have an active place in this queue.");
         }
 
         var admittedCount = await CountAdmittedAsync(
@@ -238,7 +246,7 @@ public sealed class QueueManager : IQueueManager
             period);
         if (admittedCount >= reference.Policy.GetQuota(period))
         {
-            throw new InvalidOperationException("The queue quota for this period is full.");
+            throw new ConflictException("The queue quota for this period is full.");
         }
 
         var lastNumber = await _context.QueueEntries
@@ -269,7 +277,7 @@ public sealed class QueueManager : IQueueManager
     {
         if (customerId == Guid.Empty)
         {
-            throw new ArgumentException("Customer ID is required.", nameof(customerId));
+            throw new RequestValidationException("Customer ID is required.");
         }
 
         var entries = await QueryEntries(customerId)
@@ -286,10 +294,14 @@ public sealed class QueueManager : IQueueManager
             .IgnoreQueryFilters()
             .SingleOrDefaultAsync(item =>
                 item.Id == queueEntryId &&
-                item.CustomerId == customerId &&
                 item.IsActive)
-            ?? throw new KeyNotFoundException("Queue entry not found.");
-        entry.Cancel(_timeProvider.GetUtcNow().UtcDateTime);
+            ?? throw new ResourceNotFoundException("Queue entry not found.");
+        if (entry.CustomerId != customerId)
+        {
+            throw new ForbiddenException("You cannot cancel this queue entry.");
+        }
+
+        ExecuteQueueTransition(() => entry.Cancel(_timeProvider.GetUtcNow().UtcDateTime));
         await _context.SaveChangesAsync();
     }
 
@@ -299,7 +311,7 @@ public sealed class QueueManager : IQueueManager
         bool isOwner)
     {
         var tenantId = _context.TenantId
-            ?? throw new UnauthorizedAccessException("A tenant context is required.");
+            ?? throw new ForbiddenException("A tenant context is required.");
         Guid? employeeId = null;
         if (!isOwner)
         {
@@ -307,7 +319,7 @@ public sealed class QueueManager : IQueueManager
                 .Where(employee => employee.UserId == userId)
                 .Select(employee => (Guid?)employee.Id)
                 .SingleOrDefaultAsync()
-                ?? throw new UnauthorizedAccessException("An active employee profile is required.");
+                ?? throw new ForbiddenException("An active employee profile is required.");
         }
 
         var queueDate = localDate ?? DateOnly.FromDateTime(
@@ -335,7 +347,7 @@ public sealed class QueueManager : IQueueManager
         var queueDate = DateOnly.FromDateTime(localNow);
         var policy = await _context.EmployeeQueuePolicies
             .SingleOrDefaultAsync(item => item.EmployeeServiceId == employeeServiceId)
-            ?? throw new InvalidOperationException("Queue is not enabled for this service.");
+            ?? throw new ConflictException("Queue is not enabled for this service.");
         var period = policy.ResolvePeriod(TimeOnly.FromDateTime(localNow));
         if (await _context.QueueEntries.AnyAsync(entry =>
             entry.EmployeeServiceId == employeeServiceId &&
@@ -344,7 +356,7 @@ public sealed class QueueManager : IQueueManager
             (entry.Status == QueueEntryStatus.Called ||
              entry.Status == QueueEntryStatus.Serving)))
         {
-            throw new InvalidOperationException(
+            throw new ConflictException(
                 "Finish the currently called customer before calling the next one.");
         }
 
@@ -356,8 +368,8 @@ public sealed class QueueManager : IQueueManager
                 entry.Status == QueueEntryStatus.Waiting)
             .OrderBy(entry => entry.QueueNumber)
             .FirstOrDefaultAsync()
-            ?? throw new InvalidOperationException("There is no waiting customer in this queue.");
-        next.Call(_timeProvider.GetUtcNow().UtcDateTime);
+            ?? throw new ConflictException("There is no waiting customer in this queue.");
+        ExecuteQueueTransition(() => next.Call(_timeProvider.GetUtcNow().UtcDateTime));
         await _context.SaveChangesAsync();
         await transaction.CommitAsync();
         var result = await GetStaffEntryAsync(next.Id);
@@ -386,7 +398,7 @@ public sealed class QueueManager : IQueueManager
         bool isOwner)
     {
         var entry = await GetAuthorizedStaffEntryAsync(userId, queueEntryId, isOwner);
-        entry.StartService(_timeProvider.GetUtcNow().UtcDateTime);
+        ExecuteQueueTransition(() => entry.StartService(_timeProvider.GetUtcNow().UtcDateTime));
         await _context.SaveChangesAsync();
         return await GetStaffEntryAsync(entry.Id);
     }
@@ -397,7 +409,7 @@ public sealed class QueueManager : IQueueManager
         bool isOwner)
     {
         var entry = await GetAuthorizedStaffEntryAsync(userId, queueEntryId, isOwner);
-        entry.Complete(_timeProvider.GetUtcNow().UtcDateTime);
+        ExecuteQueueTransition(() => entry.Complete(_timeProvider.GetUtcNow().UtcDateTime));
         await _context.SaveChangesAsync();
         return await GetStaffEntryAsync(entry.Id);
     }
@@ -408,20 +420,20 @@ public sealed class QueueManager : IQueueManager
         bool isOwner)
     {
         var tenantId = _context.TenantId
-            ?? throw new UnauthorizedAccessException("A tenant context is required.");
+            ?? throw new ForbiddenException("A tenant context is required.");
         var service = await _context.EmployeeServices
             .Include(item => item.Employee)
             .SingleOrDefaultAsync(item => item.Id == employeeServiceId)
-            ?? throw new KeyNotFoundException("Service not found.");
+            ?? throw new ResourceNotFoundException("Service not found.");
         if (service.TenantId != tenantId ||
             (!isOwner && service.Employee.UserId != userId))
         {
-            throw new UnauthorizedAccessException("You cannot manage this queue.");
+            throw new ForbiddenException("You cannot manage this queue.");
         }
 
         if (service.ApprovalStatus != ServiceApprovalStatus.Approved)
         {
-            throw new InvalidOperationException("Only an approved service can use a queue.");
+            throw new ConflictException("Only an approved service can use a queue.");
         }
 
         return service;
@@ -433,14 +445,14 @@ public sealed class QueueManager : IQueueManager
         bool isOwner)
     {
         var tenantId = _context.TenantId
-            ?? throw new UnauthorizedAccessException("A tenant context is required.");
+            ?? throw new ForbiddenException("A tenant context is required.");
         var entry = await _context.QueueEntries
             .Include(item => item.Employee)
             .SingleOrDefaultAsync(item => item.Id == queueEntryId)
-            ?? throw new KeyNotFoundException("Queue entry not found.");
+            ?? throw new ResourceNotFoundException("Queue entry not found.");
         if (entry.TenantId != tenantId || (!isOwner && entry.Employee.UserId != userId))
         {
-            throw new UnauthorizedAccessException("You cannot manage this queue entry.");
+            throw new ForbiddenException("You cannot manage this queue entry.");
         }
 
         return entry;
@@ -455,7 +467,7 @@ public sealed class QueueManager : IQueueManager
             .Where(item => item.Id == businessId)
             .Select(item => new { item.TenantId, item.TimeZoneId })
             .SingleOrDefaultAsync()
-            ?? throw new KeyNotFoundException("Business not found.");
+            ?? throw new ResourceNotFoundException("Business not found.");
         var service = await _context.EmployeeServices
             .IgnoreQueryFilters()
             .AsNoTracking()
@@ -470,7 +482,8 @@ public sealed class QueueManager : IQueueManager
                 DurationInMinutes = item.DurationInMinutes!.Value
             })
             .SingleOrDefaultAsync()
-            ?? throw new KeyNotFoundException("Approved service not found for this business.");
+            ?? throw new ResourceNotFoundException(
+                "Approved service not found for this business.");
         var policy = await _context.EmployeeQueuePolicies
             .IgnoreQueryFilters()
             .AsNoTracking()
@@ -633,7 +646,19 @@ public sealed class QueueManager : IQueueManager
                 employee => employee.BookingRevision + 1));
         if (lockedEmployees != 1)
         {
-            throw new KeyNotFoundException("Active employee not found.");
+            throw new ResourceNotFoundException("Active employee not found.");
+        }
+    }
+
+    private static void ExecuteQueueTransition(Action transition)
+    {
+        try
+        {
+            transition();
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new ConflictException(exception.Message, exception);
         }
     }
 

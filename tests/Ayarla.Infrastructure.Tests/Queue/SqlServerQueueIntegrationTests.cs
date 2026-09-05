@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.Queue;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.Application.Models.Notifications;
@@ -40,14 +41,14 @@ public sealed class SqlServerQueueIntegrationTests
                 .ToList();
             Assert.Equal(2, joined.Count);
             Assert.Equal([1, 2], joined.Select(item => item.QueueNumber).ToArray());
-            Assert.Single(outcomes, item => item.Error is InvalidOperationException);
+            Assert.Single(outcomes, item => item.Error is ConflictException);
 
             var firstCustomerId = outcomes.Single(item => item.Entry?.QueueNumber == 1).CustomerId;
             var otherCustomerId = outcomes.Single(item => item.Entry?.QueueNumber == 2).CustomerId;
             await using (var ownershipContext = CreateContext(connectionString, null))
             {
                 var manager = new QueueManager(ownershipContext, new FixedTimeProvider(Now));
-                await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+                await Assert.ThrowsAsync<ForbiddenException>(() =>
                     manager.CancelAsync(otherCustomerId, joined[0].Id));
                 await manager.CancelAsync(firstCustomerId, joined[0].Id);
             }
@@ -77,7 +78,7 @@ public sealed class SqlServerQueueIntegrationTests
                     scenario.EmployeeUserId,
                     scenario.ServiceId,
                     isOwner: false));
-                await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                await Assert.ThrowsAsync<ForbiddenException>(() =>
                     manager.GetPolicyAsync(
                         scenario.EmployeeUserId,
                         scenario.OtherServiceId,
@@ -93,12 +94,12 @@ public sealed class SqlServerQueueIntegrationTests
                     isOwner: false);
                 Assert.Equal(2, called.QueueNumber);
                 Assert.True(called.CanStart);
-                await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                await Assert.ThrowsAsync<ForbiddenException>(() =>
                     manager.CallNextAsync(
                         scenario.EmployeeUserId,
                         scenario.OtherServiceId,
                         isOwner: false));
-                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                await Assert.ThrowsAsync<ConflictException>(() =>
                     manager.CallNextAsync(
                         scenario.OwnerId,
                         scenario.ServiceId,

@@ -8,6 +8,7 @@ import { AppText } from '@/components/ui/app-text';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { useSessionStore } from '@/services/session/session-store';
 
 type RoleHomeScreenProps = {
@@ -18,12 +19,14 @@ type RoleHomeScreenProps = {
 
 export function RoleHomeScreen({ description, roleLabel, title }: RoleHomeScreenProps) {
   const router = useRouter();
+  const theme = useAppTheme();
+  const error = useSessionStore((state) => state.error);
   const session = useSessionStore((state) => state.session);
   const signOut = useSessionStore((state) => state.signOut);
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
 
-  const changeAccess = () => {
-    showAccessSelection();
+  const changeAccess = async () => {
+    await showAccessSelection();
     router.replace('/select-access');
   };
 
@@ -58,12 +61,25 @@ export function RoleHomeScreen({ description, roleLabel, title }: RoleHomeScreen
           {session?.tenants.length ? (
             <AppButton
               label="Erişimi değiştir"
-              onPress={changeAccess}
+              onPress={() => void changeAccess().catch(() => undefined)}
               variant="secondary"
             />
           ) : null}
-          <AppButton label="Çıkış yap" onPress={() => void logout()} variant="ghost" />
+          <AppButton
+            label="Çıkış yap"
+            onPress={() => void logout().catch(() => undefined)}
+            variant="ghost"
+          />
         </View>
+        {error ? (
+          <AppText
+            accessibilityLiveRegion="assertive"
+            accessibilityRole="alert"
+            style={{ color: theme.danger }}
+            variant="caption">
+            {error}
+          </AppText>
+        ) : null}
       </AppCard>
     </AppScreen>
   );

@@ -15,6 +15,11 @@ export type RefreshAttempt = Readonly<{
   refreshToken: string;
 }>;
 
+export type SignOutCredential = Readonly<{
+  persistedCredentialRemoved: boolean;
+  refreshToken: string | null;
+}>;
+
 let credentialInMemory: RefreshCredentialEnvelope | null = null;
 let credentialLoaded = false;
 let credentialOperation: Promise<void> = Promise.resolve();
@@ -75,6 +80,22 @@ function serializeCredential(credential: RefreshCredentialEnvelope) {
   return JSON.stringify(credential);
 }
 
+async function erasePersistedCredential() {
+  try {
+    await sessionStorage.clearCredential();
+    return true;
+  } catch {
+    // Some keychains can reject deletion while still allowing replacement.
+    // An empty tombstone prevents a stale token from returning on restart.
+    try {
+      await sessionStorage.writeCredential('');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
 async function persistCredential(credential: RefreshCredentialEnvelope) {
   await sessionStorage.writeCredential(serializeCredential(credential));
   credentialInMemory = credential;
@@ -96,6 +117,19 @@ async function loadCredentialUnderLock() {
     credentialInMemory = envelope;
     credentialLoaded = true;
     return envelope;
+  }
+
+  const normalizedStoredCredential = storedCredential.trim();
+  if (
+    normalizedStoredCredential.startsWith('{') ||
+    normalizedStoredCredential.startsWith('[')
+  ) {
+    // Never reinterpret a corrupt or newer structured envelope as an opaque
+    // legacy token and send it over the network.
+    await erasePersistedCredential();
+    credentialInMemory = null;
+    credentialLoaded = true;
+    return null;
   }
 
   // Older releases stored the opaque refresh token directly. Rewrite it as
@@ -199,10 +233,7 @@ export async function clearRefreshAttempt(attempt: RefreshAttempt) {
     }
 
     try {
-      await sessionStorage.clearCredential();
-    } catch {
-      // A definitely invalid credential must disappear from this process even
-      // when the platform keychain cannot be updated at this moment.
+      await erasePersistedCredential();
     } finally {
       credentialInMemory = null;
       credentialLoaded = true;
@@ -211,16 +242,38 @@ export async function clearRefreshAttempt(attempt: RefreshAttempt) {
   });
 }
 
+async function removeRefreshTokenUnderLock() {
+  let current: RefreshCredentialEnvelope | null = null;
+  try {
+    current = await loadCredentialUnderLock();
+  } catch {
+    // A keychain read failure must not prevent a best-effort durable erase.
+  }
+
+  const persistedCredentialRemoved = await erasePersistedCredential();
+  if (persistedCredentialRemoved) {
+    credentialInMemory = null;
+    credentialLoaded = true;
+  }
+  return {
+    persistedCredentialRemoved,
+    refreshToken: current?.refreshToken ?? null,
+  } satisfies SignOutCredential;
+}
+
 export async function clearRefreshToken() {
   await withCredentialLock(async () => {
-    try {
-      await sessionStorage.clearCredential();
-    } catch {
-      // Signing out remains a local security boundary. The best-effort server
-      // revoke makes a stale platform copy unusable when deletion fails.
-    } finally {
-      credentialInMemory = null;
-      credentialLoaded = true;
-    }
+    await removeRefreshTokenUnderLock();
+    credentialInMemory = null;
+    credentialLoaded = true;
   });
+}
+
+/**
+ * Returns the exact token that won the lock and whether restart-safe removal
+ * succeeded. The credential stays in memory when durable removal fails so the
+ * caller can keep the current session active unless server revocation succeeds.
+ */
+export async function takeRefreshTokenForSignOut() {
+  return withCredentialLock(removeRefreshTokenUnderLock);
 }

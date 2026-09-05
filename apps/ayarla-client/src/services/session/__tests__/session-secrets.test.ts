@@ -5,6 +5,7 @@ import {
   loadRefreshToken,
   resetSessionSecretsForTesting,
   saveRefreshToken,
+  takeRefreshTokenForSignOut,
 } from '../session-secrets';
 
 let mockStoredCredential: string | null = null;
@@ -73,6 +74,26 @@ describe('session credential envelope', () => {
     });
   });
 
+  it('reuses the persisted attempt after the module is restarted', async () => {
+    await saveRefreshToken('refresh-token');
+    const originalAttempt = await beginRefreshAttempt();
+
+    resetSessionSecretsForTesting();
+
+    await expect(beginRefreshAttempt()).resolves.toEqual(originalAttempt);
+    expect(mockRandomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards an unsupported structured envelope instead of sending it as a token', async () => {
+    mockStoredCredential = JSON.stringify({
+      refreshToken: 'future-refresh-token',
+      version: 2,
+    });
+    await expect(loadRefreshToken()).resolves.toBeNull();
+    expect(mockClearCredential).toHaveBeenCalledTimes(1);
+    expect(mockWriteCredential).not.toHaveBeenCalled();
+  });
+
   it('keeps the prior credential in memory when atomic rotation storage fails', async () => {
     await saveRefreshToken('refresh-token');
     const attempt = await beginRefreshAttempt();
@@ -85,6 +106,46 @@ describe('session credential envelope', () => {
 
     expect(mockStoredCredential).toBe(persistedAttempt);
     await expect(loadRefreshToken()).resolves.toBe('refresh-token');
+
+    resetSessionSecretsForTesting();
+    await expect(beginRefreshAttempt()).resolves.toEqual(attempt);
+  });
+
+  it('takes and clears the exact credential that wins the sign-out lock', async () => {
+    await saveRefreshToken('latest-refresh-token');
+
+    await expect(takeRefreshTokenForSignOut()).resolves.toEqual({
+      persistedCredentialRemoved: true,
+      refreshToken: 'latest-refresh-token',
+    });
+    await expect(loadRefreshToken()).resolves.toBeNull();
+    expect(mockStoredCredential).toBeNull();
+  });
+
+  it('reports a non-durable sign-out and retains the token when erase paths fail', async () => {
+    await saveRefreshToken('refresh-token');
+    mockClearCredential.mockRejectedValueOnce(new Error('delete unavailable'));
+    mockWriteCredential.mockRejectedValueOnce(new Error('tombstone unavailable'));
+
+    await expect(takeRefreshTokenForSignOut()).resolves.toEqual({
+      persistedCredentialRemoved: false,
+      refreshToken: 'refresh-token',
+    });
+    await expect(loadRefreshToken()).resolves.toBe('refresh-token');
+
+    resetSessionSecretsForTesting();
+    await expect(loadRefreshToken()).resolves.toBe('refresh-token');
+  });
+
+  it('signs out durably when credential reading fails but deletion succeeds', async () => {
+    mockReadCredential.mockRejectedValueOnce(new Error('read unavailable'));
+
+    await expect(takeRefreshTokenForSignOut()).resolves.toEqual({
+      persistedCredentialRemoved: true,
+      refreshToken: null,
+    });
+    await expect(loadRefreshToken()).resolves.toBeNull();
+    expect(mockClearCredential).toHaveBeenCalledTimes(1);
   });
 
   it('clears the process credential even when keychain deletion fails', async () => {
@@ -93,6 +154,7 @@ describe('session credential envelope', () => {
 
     await expect(clearRefreshToken()).resolves.toBeUndefined();
     await expect(loadRefreshToken()).resolves.toBeNull();
-    expect(mockStoredCredential).not.toBeNull();
+    expect(mockWriteCredential).toHaveBeenCalledWith('');
+    expect(mockStoredCredential).toBe('');
   });
 });

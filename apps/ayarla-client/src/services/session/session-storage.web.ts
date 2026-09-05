@@ -3,6 +3,6 @@
 // instead of placing the long-lived credential in localStorage.
 export const sessionStorage = {
   clearCredential: async () => undefined,
-  readCredential: async () => null,
+  readCredential: async (): Promise<string | null> => null,
   writeCredential: async (_serializedCredential: string) => undefined,
 };

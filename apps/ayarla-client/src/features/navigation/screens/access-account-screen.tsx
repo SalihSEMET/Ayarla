@@ -8,16 +8,19 @@ import { AppText } from '@/components/ui/app-text';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { useSessionStore } from '@/services/session/session-store';
 
 export function AccessAccountScreen({ roleLabel }: { roleLabel: string }) {
   const router = useRouter();
+  const theme = useAppTheme();
+  const error = useSessionStore((state) => state.error);
   const session = useSessionStore((state) => state.session);
   const signOut = useSessionStore((state) => state.signOut);
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
 
-  const switchAccess = () => {
-    showAccessSelection();
+  const switchAccess = async () => {
+    await showAccessSelection();
     router.replace('/select-access');
   };
 
@@ -49,14 +52,23 @@ export function AccessAccountScreen({ roleLabel }: { roleLabel: string }) {
           <AppButton
             fullWidth
             label="Erişimi değiştir"
-            onPress={switchAccess}
+            onPress={() => void switchAccess().catch(() => undefined)}
             variant="secondary"
           />
+        ) : null}
+        {error ? (
+          <AppText
+            accessibilityLiveRegion="assertive"
+            accessibilityRole="alert"
+            style={{ color: theme.danger }}
+            variant="caption">
+            {error}
+          </AppText>
         ) : null}
         <AppButton
           fullWidth
           label="Çıkış yap"
-          onPress={() => void logout()}
+          onPress={() => void logout().catch(() => undefined)}
           variant="ghost"
         />
       </AppCard>

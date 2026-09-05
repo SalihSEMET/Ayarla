@@ -101,6 +101,14 @@ async function waitForApiCalls(expectedCalls: number) {
   throw new Error(`API call ${expectedCalls} did not start.`);
 }
 
+async function waitForTenantSelectionCall() {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (authApiMock.selectTenant.mock.calls.length > 0) return;
+    await Promise.resolve();
+  }
+  throw new Error('Tenant selection did not start.');
+}
+
 async function switchToNewSessionBoundary() {
   await saveRefreshToken('user-b-refresh-token');
   useSessionStore.setState({
@@ -159,6 +167,44 @@ describe('shared refresh coordinator', () => {
       'renewed-access-token',
     ]);
     expect(authApiMock.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes through the newest boundary when a later caller joins', async () => {
+    const refreshResponse = deferred<AuthResponse>();
+    const tenantResponse = deferred<AuthResponse>();
+    authApiMock.refresh.mockReturnValue(refreshResponse.promise);
+    authApiMock.selectTenant.mockReturnValue(tenantResponse.promise);
+
+    const firstRefresh = useSessionStore.getState().refresh();
+    await waitForRefreshCall();
+    const selection = useSessionStore.getState().selectTenant('tenant-b');
+    await waitForTenantSelectionCall();
+    const joinedRefresh = useSessionStore.getState().refresh();
+
+    expect(joinedRefresh).toBe(firstRefresh);
+    refreshResponse.resolve(response());
+    await expect(Promise.all([firstRefresh, joinedRefresh])).resolves.toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(useSessionStore.getState().session?.accessToken).toBe(
+      'renewed-access-token',
+    );
+
+    tenantResponse.resolve(
+      response({
+        tenantId: 'tenant-b',
+        tenants: [
+          {
+            roles: ['BusinessOwner'],
+            tenantId: 'tenant-b',
+            tenantName: 'Tenant B',
+          },
+        ],
+      }),
+    );
+    await selection;
+    expect(useSessionStore.getState().session?.tenantId).toBe('tenant-b');
   });
 
   it('does not replay a late REST 401 inside a newer session boundary', async () => {

@@ -31,6 +31,12 @@ describe('clearSessionQueryBoundary', () => {
     let oldRequestWasAborted = false;
 
     queryClient.setQueryData(publicKey, { name: 'Public business' });
+    queryClient.setQueryData(queryKeys.device.notificationPermission, 'granted');
+    queryClient.getMutationCache().build(queryClient, {
+      gcTime: Infinity,
+      mutationFn: async () => 'private-result',
+      mutationKey: ['session', 'private-mutation'],
+    });
     const oldFetch = queryClient.fetchQuery({
       queryFn: async ({ signal }) => {
         signal.addEventListener('abort', () => {
@@ -52,6 +58,10 @@ describe('clearSessionQueryBoundary', () => {
     expect(queryClient.getQueryData(publicKey)).toEqual({
       name: 'Public business',
     });
+    expect(
+      queryClient.getQueryData(queryKeys.device.notificationPermission),
+    ).toBe('granted');
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
     queryClient.clear();
   });
 

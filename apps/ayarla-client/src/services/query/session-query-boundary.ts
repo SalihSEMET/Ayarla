@@ -21,5 +21,9 @@ export async function clearSessionQueryBoundary(
       queryKey: queryKeys.session.all,
       type: 'all',
     });
+    // Mutation variables and responses can contain session-owned data. This
+    // removes them from the cache; authenticatedRequest separately guards
+    // late network completions before consumer callbacks receive a result.
+    queryClient.getMutationCache().clear();
   }
 }

@@ -14,11 +14,16 @@ const maximumRetryDelayMilliseconds = 5_000;
 const retryDelayMilliseconds = [250, 750] as const;
 
 type RefreshCoordinatorCallbacks = {
-  onInvalidCredentials: () => void;
-  onRefreshSucceeded: (response: AuthResponse) => void;
+  onInvalidCredentials: () => Promise<void> | void;
+  onRefreshSucceeded: (response: AuthResponse) => Promise<void> | void;
 };
 
-let activeRefresh: Promise<void> | null = null;
+type ActiveRefresh = {
+  callbacks: RefreshCoordinatorCallbacks;
+  promise: Promise<void>;
+};
+
+let activeRefresh: ActiveRefresh | null = null;
 
 export class RefreshSupersededError extends Error {
   constructor() {
@@ -55,10 +60,10 @@ function wait(milliseconds: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 }
 
-async function runRefresh(callbacks: RefreshCoordinatorCallbacks) {
+async function runRefresh(getCallbacks: () => RefreshCoordinatorCallbacks) {
   const attempt = await beginRefreshAttempt();
   if (!attempt) {
-    callbacks.onInvalidCredentials();
+    await getCallbacks().onInvalidCredentials();
     throw new ApiError(401, 'Oturum yenileme bilgisi bulunamadı.');
   }
 
@@ -75,7 +80,7 @@ async function runRefresh(callbacks: RefreshCoordinatorCallbacks) {
       if (isInvalidCredentialError(error)) {
         const cleared = await clearRefreshAttempt(attempt);
         if (!cleared) throw new RefreshSupersededError();
-        callbacks.onInvalidCredentials();
+        await getCallbacks().onInvalidCredentials();
         throw error;
       }
 
@@ -97,15 +102,24 @@ async function runRefresh(callbacks: RefreshCoordinatorCallbacks) {
   const completed = await completeRefreshAttempt(attempt, response.refreshToken);
   if (!completed) throw new RefreshSupersededError();
 
-  callbacks.onRefreshSucceeded(response);
+  await getCallbacks().onRefreshSucceeded(response);
 }
 
 export function coordinateSessionRefresh(callbacks: RefreshCoordinatorCallbacks) {
-  if (activeRefresh) return activeRefresh;
+  if (activeRefresh) {
+    // All callers share the network/storage operation, while the newest store
+    // boundary owns publication if the session changed during the request.
+    activeRefresh.callbacks = callbacks;
+    return activeRefresh.promise;
+  }
 
-  const operation = runRefresh(callbacks).finally(() => {
-    if (activeRefresh === operation) activeRefresh = null;
+  const entry: ActiveRefresh = {
+    callbacks,
+    promise: Promise.resolve(),
+  };
+  entry.promise = runRefresh(() => entry.callbacks).finally(() => {
+    if (activeRefresh === entry) activeRefresh = null;
   });
-  activeRefresh = operation;
-  return operation;
+  activeRefresh = entry;
+  return entry.promise;
 }

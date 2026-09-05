@@ -1,11 +1,8 @@
 import type { AuthResponse } from '@/services/api/contracts';
 
 import { authApi } from '../../api/auth-api';
-import {
-  clearRefreshToken,
-  loadRefreshToken,
-  saveRefreshToken,
-} from '../session-secrets';
+import { clearSessionQueryBoundary } from '../../query/session-query-boundary';
+import { saveRefreshToken } from '../session-secrets';
 import { type Session, useSessionStore } from '../session-store';
 
 jest.mock('../../api/auth-api', () => ({
@@ -23,6 +20,10 @@ jest.mock('../../notifications/device-notifications', () => ({
   getDeviceInstallationId: jest.fn().mockResolvedValue(null),
 }));
 
+jest.mock('../../query/session-query-boundary', () => ({
+  clearSessionQueryBoundary: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('../session-secrets', () => ({
   beginRefreshAttempt: jest.fn().mockResolvedValue({
     refreshAttemptId: '019cba83-5d7a-7000-8000-000000000001',
@@ -34,11 +35,11 @@ jest.mock('../session-secrets', () => ({
   isRefreshAttemptCurrent: jest.fn().mockResolvedValue(true),
   loadRefreshToken: jest.fn(),
   saveRefreshToken: jest.fn(),
+  takeRefreshTokenForSignOut: jest.fn(),
 }));
 
 const authApiMock = jest.mocked(authApi);
-const clearRefreshTokenMock = jest.mocked(clearRefreshToken);
-const loadRefreshTokenMock = jest.mocked(loadRefreshToken);
+const clearSessionQueryBoundaryMock = jest.mocked(clearSessionQueryBoundary);
 const saveRefreshTokenMock = jest.mocked(saveRefreshToken);
 
 function response(overrides: Partial<AuthResponse> = {}): AuthResponse {
@@ -78,8 +79,7 @@ function session(authResponse: AuthResponse): Session {
 describe('session query epoch lifecycle', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    clearRefreshTokenMock.mockResolvedValue(undefined);
-    loadRefreshTokenMock.mockResolvedValue('refresh-token');
+    clearSessionQueryBoundaryMock.mockResolvedValue(undefined);
     saveRefreshTokenMock.mockResolvedValue(undefined);
     const current = response();
     useSessionStore.setState({
@@ -105,6 +105,7 @@ describe('session query epoch lifecycle', () => {
         sessionEpoch: 7,
       }),
     );
+    expect(clearSessionQueryBoundaryMock).not.toHaveBeenCalled();
   });
 
   it('increments the epoch when tenant selection changes the tenant', async () => {
@@ -129,10 +130,11 @@ describe('session query epoch lifecycle', () => {
         sessionEpoch: 8,
       }),
     );
+    expect(clearSessionQueryBoundaryMock).toHaveBeenCalledTimes(1);
   });
 
-  it('increments the epoch when the active mode changes', () => {
-    useSessionStore.getState().continueAsCustomer();
+  it('increments the epoch when the active mode changes', async () => {
+    await useSessionStore.getState().continueAsCustomer();
 
     expect(useSessionStore.getState()).toEqual(
       expect.objectContaining({
@@ -140,5 +142,6 @@ describe('session query epoch lifecycle', () => {
         sessionEpoch: 8,
       }),
     );
+    expect(clearSessionQueryBoundaryMock).toHaveBeenCalledTimes(1);
   });
 });

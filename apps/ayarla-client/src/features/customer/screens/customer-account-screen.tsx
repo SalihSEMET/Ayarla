@@ -11,6 +11,7 @@ import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import {
   AppointmentReminderType,
@@ -42,8 +43,10 @@ const reminderStatuses = {
 
 export function CustomerAccountScreen() {
   const router = useRouter();
+  const theme = useAppTheme();
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
+  const error = useSessionStore((state) => state.error);
   const session = useSessionStore((state) => state.session);
   const signOut = useSessionStore((state) => state.signOut);
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
@@ -66,8 +69,8 @@ export function CustomerAccountScreen() {
     },
   });
 
-  const switchAccess = () => {
-    showAccessSelection();
+  const switchAccess = async () => {
+    await showAccessSelection();
     router.replace('/select-access');
   };
 
@@ -93,11 +96,24 @@ export function CustomerAccountScreen() {
         {session?.tenants.length ? (
           <AppButton
             label="İşletme erişimine geç"
-            onPress={switchAccess}
+            onPress={() => void switchAccess().catch(() => undefined)}
             variant="secondary"
           />
         ) : null}
-        <AppButton label="Çıkış yap" onPress={() => void logout()} variant="ghost" />
+        {error ? (
+          <AppText
+            accessibilityLiveRegion="assertive"
+            accessibilityRole="alert"
+            style={{ color: theme.danger }}
+            variant="caption">
+            {error}
+          </AppText>
+        ) : null}
+        <AppButton
+          label="Çıkış yap"
+          onPress={() => void logout().catch(() => undefined)}
+          variant="ghost"
+        />
       </AppCard>
 
       <AppCard style={styles.permissionCard}>

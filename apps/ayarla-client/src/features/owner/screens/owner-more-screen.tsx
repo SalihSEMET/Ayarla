@@ -174,7 +174,9 @@ function OpeningHoursEditor({
 
 export function OwnerMoreScreen() {
   const router = useRouter();
+  const theme = useAppTheme();
   const queryScope = useSessionQueryScope();
+  const error = useSessionStore((state) => state.error);
   const session = useSessionStore((state) => state.session);
   const signOut = useSessionStore((state) => state.signOut);
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
@@ -189,8 +191,8 @@ export function OwnerMoreScreen() {
     queryKey: queryKeys.owner.attendanceShifts.byDate(queryScope, shiftDate),
   });
 
-  const switchAccess = () => {
-    showAccessSelection();
+  const switchAccess = async () => {
+    await showAccessSelection();
     router.replace('/select-access');
   };
   const logout = async () => {
@@ -272,8 +274,25 @@ export function OwnerMoreScreen() {
         <SectionHeading title="Hesap" />
         <AppCard style={styles.accountCard}>
           <AppText variant="bodyStrong">{session?.email}</AppText>
-          <AppButton label="Erişimi değiştir" onPress={switchAccess} variant="secondary" />
-          <AppButton label="Çıkış yap" onPress={() => void logout()} variant="ghost" />
+          <AppButton
+            label="Erişimi değiştir"
+            onPress={() => void switchAccess().catch(() => undefined)}
+            variant="secondary"
+          />
+          {error ? (
+            <AppText
+              accessibilityLiveRegion="assertive"
+              accessibilityRole="alert"
+              style={{ color: theme.danger }}
+              variant="caption">
+              {error}
+            </AppText>
+          ) : null}
+          <AppButton
+            label="Çıkış yap"
+            onPress={() => void logout().catch(() => undefined)}
+            variant="ghost"
+          />
         </AppCard>
       </View>
     </AppScreen>

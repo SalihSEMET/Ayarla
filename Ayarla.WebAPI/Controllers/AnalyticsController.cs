@@ -20,28 +20,14 @@ public class AnalyticsController : ControllerBase
     [HttpGet("stats")]
     public async Task<IActionResult> GetGeneralStats([FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
     {
-        try
-        {
-            var stats = await _analyticsManager.GetGeneralStatsAsync(startDate, endDate);
-            return Ok(stats);
-        }
-        catch (Exception ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
+        var stats = await _analyticsManager.GetGeneralStatsAsync(startDate, endDate);
+        return Ok(stats);
     }
 
     [HttpGet("performance")]
     public async Task<IActionResult> GetEmployeePerformance([FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
     {
-        try
-        {
-            var performance = await _analyticsManager.GetEmployeePerformancesAsync(startDate, endDate);
-            return Ok(performance);
-        }
-        catch (Exception ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
+        var performance = await _analyticsManager.GetEmployeePerformancesAsync(startDate, endDate);
+        return Ok(performance);
     }
 }

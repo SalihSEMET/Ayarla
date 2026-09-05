@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Ayarla.Application.DTOs.Auth;
 using Ayarla.Application.DTOs.Business;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
@@ -59,7 +60,7 @@ public class IdentitySessionTests
             Guid.CreateVersion7()));
         var service = CreateAuthService(repository);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.LoginAsync(new LoginDto
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.LoginAsync(new LoginDto
         {
             Email = user.Email,
             Password = "StrongPassword123!",
@@ -122,7 +123,7 @@ public class IdentitySessionTests
         Assert.Equal(originalSession.FamilyId, repository.Sessions[1].FamilyId);
         Assert.True(repository.Sessions[1].IsUsable(Now.UtcDateTime));
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+        await Assert.ThrowsAsync<AuthenticationFailedException>(() =>
             service.RefreshAsync(registration.RefreshToken));
 
         Assert.All(repository.Sessions, session => Assert.NotNull(session.RevokedAtUtc));
@@ -142,7 +143,7 @@ public class IdentitySessionTests
         });
         repository.FailNextSaveWithConcurrency = true;
 
-        var exception = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+        var exception = await Assert.ThrowsAsync<AuthenticationFailedException>(() =>
             service.RefreshAsync(registration.RefreshToken));
 
         Assert.Equal("Refresh token was already used.", exception.Message);
@@ -155,15 +156,9 @@ public class IdentitySessionTests
         var user = CreateUser("admin@example.com");
         var identityRepository = new InMemoryIdentityRepository(user);
         identityRepository.RoleAssignments.Add(UserRoleAssignment.Create(user.Id, UserRole.SuperAdmin));
-        var service = new BusinessService(
-            identityRepository,
-            new InMemoryRepository<Tenant>(),
-            new InMemoryRepository<Business>(),
-            new StubUnitOfWork(),
-            CreateAuthService(identityRepository),
-            new StubBusinessLocationVerificationService());
+        var service = CreateBusinessService(identityRepository);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var exception = await Assert.ThrowsAsync<ForbiddenException>(() =>
             service.RegisterBusinessAsync(new RegisterBusinessDto
             {
                 OwnerEmail = user.Email,
@@ -184,6 +179,78 @@ public class IdentitySessionTests
             identityRepository.RoleAssignments,
             assignment => assignment.Role == UserRole.BusinessOwner);
     }
+
+    [Fact]
+    public async Task Business_registration_rejects_an_incorrect_existing_account_password()
+    {
+        var user = CreateUser("customer@example.com");
+        var identityRepository = new InMemoryIdentityRepository(user);
+        identityRepository.RoleAssignments.Add(UserRoleAssignment.Create(user.Id, UserRole.Customer));
+        var service = CreateBusinessService(identityRepository);
+
+        var exception = await Assert.ThrowsAsync<AuthenticationFailedException>(() =>
+            service.RegisterBusinessAsync(new RegisterBusinessDto
+            {
+                OwnerEmail = user.Email,
+                OwnerPassword = "IncorrectPassword123!",
+                BusinessName = "Customer Salon",
+                ProvinceId = 34,
+                DistrictId = 1103,
+                NeighborhoodId = 40139,
+                Street = "Test Street",
+                AddressDetail = "No 1",
+                LocationVerificationToken = "verified-location-token"
+            }));
+
+        Assert.Equal(
+            "This email address is registered, but the password is incorrect.",
+            exception.Message);
+        Assert.DoesNotContain(
+            identityRepository.RoleAssignments,
+            assignment => assignment.Role == UserRole.BusinessOwner);
+    }
+
+    [Fact]
+    public async Task Business_registration_rejects_an_existing_business_owner()
+    {
+        var user = CreateUser("owner@example.com");
+        var identityRepository = new InMemoryIdentityRepository(user);
+        identityRepository.RoleAssignments.Add(UserRoleAssignment.Create(user.Id, UserRole.Customer));
+        identityRepository.RoleAssignments.Add(UserRoleAssignment.Create(
+            user.Id,
+            UserRole.BusinessOwner,
+            Guid.CreateVersion7()));
+        var service = CreateBusinessService(identityRepository);
+
+        var exception = await Assert.ThrowsAsync<ConflictException>(() =>
+            service.RegisterBusinessAsync(new RegisterBusinessDto
+            {
+                OwnerEmail = user.Email,
+                OwnerPassword = "StrongPassword123!",
+                BusinessName = "Second Salon",
+                ProvinceId = 34,
+                DistrictId = 1103,
+                NeighborhoodId = 40139,
+                Street = "Test Street",
+                AddressDetail = "No 1",
+                LocationVerificationToken = "verified-location-token"
+            }));
+
+        Assert.Equal("This user already owns a tenant.", exception.Message);
+        Assert.Single(
+            identityRepository.RoleAssignments,
+            assignment => assignment.Role == UserRole.BusinessOwner);
+    }
+
+    private static BusinessService CreateBusinessService(
+        InMemoryIdentityRepository identityRepository) =>
+        new(
+            identityRepository,
+            new InMemoryRepository<Tenant>(),
+            new InMemoryRepository<Business>(),
+            new StubUnitOfWork(),
+            CreateAuthService(identityRepository),
+            new StubBusinessLocationVerificationService());
 
     private static AuthService CreateAuthService(
         InMemoryIdentityRepository repository,

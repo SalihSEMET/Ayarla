@@ -78,3 +78,26 @@ The backend and real SQL Server test baseline is green. Client source checks are
 green individually; the only initial failure is Expo dependency compatibility.
 Phase 0 changes must keep the backend/SQL checks green and make the combined
 client verification green.
+
+## Phase 0 completion verification
+
+Phase 0 was re-verified on 2026-09-06 on `codex/step-01-foundation` after the
+interrupted work was resumed.
+
+| Check | Final result |
+| --- | --- |
+| SQL Server Express service | Running; `Ayarla` has all 12 migrations applied |
+| Release build with `--warnaserror` | Passed, 0 warnings and 0 errors |
+| Solution tests without SQL Server opt-in | 130 passed, 9 SQL tests skipped |
+| Infrastructure tests with local SQL Server | 49 passed, 0 skipped |
+| Frozen pnpm install and supply-chain policy | Passed |
+| Expo compatibility, TypeScript, ESLint and Jest | Passed; 8 suites and 19 tests |
+| NuGet vulnerability audit | No vulnerable direct or transitive packages |
+| pnpm vulnerability audit | Only the documented build-time UUID exception remains |
+
+The API now emits a single Problem Details contract with stable error codes for
+400, 401, 403, 404, 409, 429, 500 and dependency failures. Responses include a
+validated or generated correlation ID, internal exception details are hidden,
+and the client can bind field validation errors to forms. Controller-level broad
+exception catches were removed; the two remaining controller catches are scoped
+to external HTTP provider failures.

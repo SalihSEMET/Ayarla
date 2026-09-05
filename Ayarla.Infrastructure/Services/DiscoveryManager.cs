@@ -1,5 +1,6 @@
 using Ayarla.Application.DTOs.Common;
 using Ayarla.Application.DTOs.Discovery;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
@@ -76,7 +77,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
     {
         if (businessId == Guid.Empty)
         {
-            throw new ArgumentException("Business ID is required.", nameof(businessId));
+            throw new RequestValidationException("Business ID is required.");
         }
 
         var business = await _context.Businesses
@@ -100,7 +101,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
                 ReviewCount = item.ReviewCount
             })
             .SingleOrDefaultAsync()
-            ?? throw new KeyNotFoundException("Business not found.");
+            ?? throw new ResourceNotFoundException("Business not found.");
         var openingHours = await _context.BusinessOpeningHours
             .AsNoTracking()
             .Where(item => item.BusinessId == business.BusinessId)
@@ -407,46 +408,48 @@ public sealed class DiscoveryManager : IDiscoveryManager
         var hasLongitude = request.Longitude.HasValue;
         if (hasLatitude != hasLongitude)
         {
-            throw new ArgumentException("Latitude and longitude must be supplied together.");
+            throw new RequestValidationException(
+                "Latitude and longitude must be supplied together.");
         }
 
         if (hasLatitude &&
             (!double.IsFinite(request.Latitude!.Value) || request.Latitude is < -90 or > 90 ||
              !double.IsFinite(request.Longitude!.Value) || request.Longitude is < -180 or > 180))
         {
-            throw new ArgumentOutOfRangeException(nameof(request), "Coordinates are invalid.");
+            throw new RequestValidationException("Coordinates are invalid.");
         }
 
         if (request.RadiusKilometers.HasValue && !hasLatitude)
         {
-            throw new ArgumentException("A radius requires latitude and longitude.");
+            throw new RequestValidationException("A radius requires latitude and longitude.");
         }
 
         if (request.RadiusKilometers is <= 0 or > 100)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(request.RadiusKilometers),
+            throw new RequestValidationException(
                 "Radius must be between 0.1 and 100 kilometers.");
         }
 
         if (!Enum.IsDefined(request.Sort))
         {
-            throw new ArgumentOutOfRangeException(nameof(request.Sort));
+            throw new RequestValidationException("Sort option is invalid.");
         }
 
         if (request.Sort == BusinessSortOption.Distance && !hasLatitude)
         {
-            throw new ArgumentException("Distance sorting requires latitude and longitude.");
+            throw new RequestValidationException(
+                "Distance sorting requires latitude and longitude.");
         }
 
         if (request.OpenNow && !hasLatitude && string.IsNullOrWhiteSpace(request.City))
         {
-            throw new ArgumentException("Open-now searches require coordinates or a city filter.");
+            throw new RequestValidationException(
+                "Open-now searches require coordinates or a city filter.");
         }
 
         if (request.Page < 1 || request.PageSize is < 1 or > 50)
         {
-            throw new ArgumentOutOfRangeException(nameof(request), "Pagination values are invalid.");
+            throw new RequestValidationException("Pagination values are invalid.");
         }
     }
 

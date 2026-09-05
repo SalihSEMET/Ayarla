@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Ayarla.Application.Exceptions;
 using Ayarla.Infrastructure.Services;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -46,8 +47,10 @@ public sealed class BusinessAddressProviderTests
         Assert.Equal("Burgazada", address.NeighborhoodName);
         Assert.Equal(address, cachedAddress);
         Assert.Equal(3, handler.RequestCount);
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Assert.ThrowsAsync<RequestValidationException>(() =>
             client.ResolveAsync(34, 9999, 40139));
+        await Assert.ThrowsAsync<RequestValidationException>(() =>
+            client.GetDistrictsAsync(0));
     }
 
     [Fact]
@@ -65,7 +68,7 @@ public sealed class BusinessAddressProviderTests
         var geocoder = new NominatimAddressGeocoder(
             new HttpClient(handler) { BaseAddress = new Uri("https://geocoder.test/") },
             cache,
-            TimeProvider.System);
+            new SteppingTimeProvider());
         var address = new Ayarla.Application.Models.BusinessLocation.CanonicalBusinessAddress(
             34,
             "İstanbul",
@@ -81,6 +84,54 @@ public sealed class BusinessAddressProviderTests
         Assert.Equal(29.07, first.Longitude);
         Assert.Equal(first, second);
         Assert.Equal(1, handler.RequestCount);
+    }
+
+    [Fact]
+    public async Task Geocoder_reports_no_match_as_request_validation()
+    {
+        var handler = new RoutingHttpMessageHandler(_ => Json("[]"));
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var geocoder = new NominatimAddressGeocoder(
+            new HttpClient(handler) { BaseAddress = new Uri("https://geocoder.test/") },
+            cache,
+            new SteppingTimeProvider());
+        var address = new Ayarla.Application.Models.BusinessLocation.CanonicalBusinessAddress(
+            34,
+            "İstanbul",
+            1103,
+            "Adalar",
+            40139,
+            "Burgazada");
+
+        await Assert.ThrowsAsync<RequestValidationException>(() =>
+            geocoder.GeocodeAsync(address, "Bilinmeyen Sokak", "Geçersiz adres"));
+
+        Assert.Equal(3, handler.RequestCount);
+    }
+
+    [Fact]
+    public async Task Providers_preserve_external_http_failures()
+    {
+        var handler = new RoutingHttpMessageHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://provider.test/") };
+        var catalog = new TurkiyeAddressCatalogClient(httpClient, cache);
+        var geocoder = new NominatimAddressGeocoder(
+            httpClient,
+            cache,
+            new SteppingTimeProvider());
+        var address = new Ayarla.Application.Models.BusinessLocation.CanonicalBusinessAddress(
+            34,
+            "İstanbul",
+            1103,
+            "Adalar",
+            40139,
+            "Burgazada");
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => catalog.GetProvincesAsync());
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            geocoder.GeocodeAsync(address, "Kalpazankaya Sokak", "No 1"));
     }
 
     private static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK)
@@ -106,5 +157,13 @@ public sealed class BusinessAddressProviderTests
             RequestCount++;
             return Task.FromResult(_route(request));
         }
+    }
+
+    private sealed class SteppingTimeProvider : TimeProvider
+    {
+        private static long _utcTicks = DateTimeOffset.UtcNow.AddYears(1).Ticks;
+
+        public override DateTimeOffset GetUtcNow() =>
+            new(Interlocked.Add(ref _utcTicks, TimeSpan.TicksPerDay), TimeSpan.Zero);
     }
 }

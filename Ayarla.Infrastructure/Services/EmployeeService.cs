@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.Employee;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
@@ -23,7 +24,7 @@ public sealed class EmployeeService : IEmployeeService
         var normalizedEmail = request.Email.Trim().ToUpperInvariant();
         var user = await _context.Users.SingleOrDefaultAsync(candidate =>
             candidate.NormalizedEmail == normalizedEmail)
-            ?? throw new InvalidOperationException(
+            ?? throw new ResourceNotFoundException(
                 "The employee must register an Ayarla account before being added to a business.");
 
         var existingProfile = await _context.Employees
@@ -31,10 +32,10 @@ public sealed class EmployeeService : IEmployeeService
             .AnyAsync(employee => employee.TenantId == tenantId && employee.UserId == user.Id);
         if (existingProfile)
         {
-            throw new InvalidOperationException("This user is already an employee of the tenant.");
+            throw new ConflictException("This user is already an employee of the tenant.");
         }
 
-        var employee = Employee.Create(tenantId, user.Id, request.Title);
+        var employee = ExecuteValidated(() => Employee.Create(tenantId, user.Id, request.Title));
         var employeeRole = UserRoleAssignment.Create(user.Id, UserRole.Employee, tenantId);
         _context.Employees.Add(employee);
         _context.UserRoleAssignments.Add(employeeRole);
@@ -77,7 +78,7 @@ public sealed class EmployeeService : IEmployeeService
                 CreatedAt = item.CreatedAt
             })
             .SingleOrDefaultAsync()
-            ?? throw new KeyNotFoundException("Employee not found.");
+            ?? throw new ResourceNotFoundException("Employee not found.");
 
         return employee;
     }
@@ -92,10 +93,10 @@ public sealed class EmployeeService : IEmployeeService
             .SingleAsync();
         if (!string.Equals(currentEmail, normalizedEmail, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("An employee profile cannot be transferred to another user.");
+            throw new ConflictException("An employee profile cannot be transferred to another user.");
         }
 
-        employee.UpdateTitle(request.Title);
+        ExecuteValidated(() => employee.UpdateTitle(request.Title));
         await _context.SaveChangesAsync();
     }
 
@@ -120,10 +121,34 @@ public sealed class EmployeeService : IEmployeeService
 
     private async Task<Employee> GetEmployeeAsync(Guid id) =>
         await _context.Employees.SingleOrDefaultAsync(employee => employee.Id == id)
-        ?? throw new KeyNotFoundException("Employee not found.");
+        ?? throw new ResourceNotFoundException("Employee not found.");
 
     private Guid GetRequiredTenantId() =>
-        _context.TenantId ?? throw new UnauthorizedAccessException(
+        _context.TenantId ?? throw new ForbiddenException(
             "A tenant context is required for this operation.");
+
+    private static T ExecuteValidated<T>(Func<T> operation)
+    {
+        try
+        {
+            return operation();
+        }
+        catch (ArgumentException exception)
+        {
+            throw new RequestValidationException(exception.Message);
+        }
+    }
+
+    private static void ExecuteValidated(Action operation)
+    {
+        try
+        {
+            operation();
+        }
+        catch (ArgumentException exception)
+        {
+            throw new RequestValidationException(exception.Message);
+        }
+    }
 
 }

@@ -21,14 +21,7 @@ public class BusinessController : ControllerBase
     [HttpPost("register")]
     public async Task<IActionResult> RegisterBusiness([FromBody] RegisterBusinessDto request)
     {
-        try
-        {
-            var result = await _businessService.RegisterBusinessAsync(request);
-            return Ok(result);
-        }
-        catch(Exception ex)
-        {
-            return BadRequest(new {message = ex.Message});
-        }
+        var result = await _businessService.RegisterBusinessAsync(request);
+        return Ok(result);
     }
 }

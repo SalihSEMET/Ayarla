@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.BusinessLocation;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.WebAPI.Authorization;
 using Microsoft.AspNetCore.Authorization;
@@ -56,17 +57,12 @@ public sealed class LocationController : ControllerBase
         {
             return Ok(await _locationVerification.VerifyAsync(request, cancellationToken));
         }
-        catch (Exception exception) when (
-            exception is ArgumentException or InvalidOperationException)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
         catch (HttpRequestException exception)
         {
             _logger.LogWarning(exception, "Business location verification provider failed.");
-            return StatusCode(
-                StatusCodes.Status503ServiceUnavailable,
-                new { message = "Adres doğrulama servisine şu anda ulaşılamıyor. Lütfen tekrar dene." });
+            throw new ExternalDependencyException(
+                "Adres doğrulama servisine şu anda ulaşılamıyor. Lütfen tekrar dene.",
+                exception);
         }
     }
 
@@ -76,16 +72,12 @@ public sealed class LocationController : ControllerBase
         {
             return Ok(await operation());
         }
-        catch (ArgumentException exception)
-        {
-            return BadRequest(new { message = exception.Message });
-        }
         catch (HttpRequestException exception)
         {
             _logger.LogWarning(exception, "Business address catalog provider failed.");
-            return StatusCode(
-                StatusCodes.Status503ServiceUnavailable,
-                new { message = "Adres listesi şu anda yüklenemiyor. Lütfen tekrar dene." });
+            throw new ExternalDependencyException(
+                "Adres listesi şu anda yüklenemiyor. Lütfen tekrar dene.",
+                exception);
         }
     }
 }

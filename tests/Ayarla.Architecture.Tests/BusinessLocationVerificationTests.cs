@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.BusinessLocation;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Application.Models.BusinessLocation;
 using Ayarla.WebAPI.Services;
@@ -45,7 +46,7 @@ public sealed class BusinessLocationVerificationTests
         var request = CreateRequest(40.88, 29.071);
         var verification = await service.VerifyAsync(request);
 
-        Assert.Throws<InvalidOperationException>(() => service.ReadVerifiedLocation(
+        Assert.Throws<RequestValidationException>(() => service.ReadVerifiedLocation(
             verification.VerificationToken,
             request.ProvinceId,
             request.DistrictId,
@@ -54,7 +55,7 @@ public sealed class BusinessLocationVerificationTests
             request.AddressDetail));
 
         timeProvider.Advance(TimeSpan.FromMinutes(11));
-        Assert.Throws<InvalidOperationException>(() => service.ReadVerifiedLocation(
+        Assert.Throws<RequestValidationException>(() => service.ReadVerifiedLocation(
             verification.VerificationToken,
             request.ProvinceId,
             request.DistrictId,
@@ -68,7 +69,7 @@ public sealed class BusinessLocationVerificationTests
     {
         var service = CreateService(new MutableTimeProvider(Now), 40.879, 29.07);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
             service.VerifyAsync(CreateRequest(39.92, 32.85)));
 
         Assert.Contains("çok uzakta", exception.Message);

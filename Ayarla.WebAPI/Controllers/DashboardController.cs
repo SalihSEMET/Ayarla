@@ -21,32 +21,14 @@ public class DashboardController : ControllerBase
     [HttpGet("appointments")]
     public async Task<IActionResult> GetAppointments()
     {
-        try
-        {
-            var appointments = await _dashboardManager.GetAppointmentsAsync();
-            return Ok(appointments);
-        }
-        catch (Exception ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
+        var appointments = await _dashboardManager.GetAppointmentsAsync();
+        return Ok(appointments);
     }
 
     [HttpPut("appointments/{appointmentId}/status")]
     public async Task<IActionResult> UpdateStatus(Guid appointmentId, [FromBody] UpdateAppointmentStatusDto request)
     {
-        try
-        {
-            var success = await _dashboardManager.UpdateAppointmentStatusAsync(appointmentId, request.NewStatus);
-            if (success)
-            {
-                return Ok(new { message = "Appointment status successfully updated." });
-            }
-            return BadRequest(new { message = "The appointment could not be found or updated." });
-        }
-        catch (Exception ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
+        await _dashboardManager.UpdateAppointmentStatusAsync(appointmentId, request.NewStatus);
+        return Ok(new { message = "Appointment status successfully updated." });
     }
 }

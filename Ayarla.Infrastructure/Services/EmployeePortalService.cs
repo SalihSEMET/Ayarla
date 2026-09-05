@@ -1,6 +1,7 @@
 using Ayarla.Application.DTOs.Dashboard;
 using Ayarla.Application.DTOs.Employee;
 using Ayarla.Application.DTOs.EmployeeService;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +32,7 @@ public sealed class EmployeePortalService : IEmployeePortalService
                 CreatedAt = item.CreatedAt
             })
             .SingleOrDefaultAsync();
-        return employee ?? throw new UnauthorizedAccessException(
+        return employee ?? throw new ForbiddenException(
             "An active employee profile is required.");
     }
 
@@ -98,7 +99,7 @@ public sealed class EmployeePortalService : IEmployeePortalService
     {
         if (userId == Guid.Empty)
         {
-            throw new ArgumentException("User ID is required.", nameof(userId));
+            throw new RequestValidationException("User ID is required.");
         }
         EnsureTenantContext();
         return _context.Employees
@@ -112,7 +113,7 @@ public sealed class EmployeePortalService : IEmployeePortalService
             .Select(employee => employee.Id)
             .SingleOrDefaultAsync();
         return employeeId == Guid.Empty
-            ? throw new UnauthorizedAccessException("An active employee profile is required.")
+            ? throw new ForbiddenException("An active employee profile is required.")
             : employeeId;
     }
 
@@ -147,6 +148,6 @@ public sealed class EmployeePortalService : IEmployeePortalService
     }
 
     private Guid EnsureTenantContext() =>
-        _context.TenantId ?? throw new UnauthorizedAccessException(
+        _context.TenantId ?? throw new ForbiddenException(
             "A tenant context is required for employee operations.");
 }

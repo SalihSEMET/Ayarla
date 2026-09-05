@@ -22,6 +22,8 @@ import {
   requestDeviceNotificationPermission,
 } from '@/services/notifications/device-notifications';
 import { syncCurrentPushDevice } from '@/services/notifications/push-registration';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
 
@@ -41,16 +43,17 @@ const reminderStatuses = {
 export function CustomerAccountScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const session = useSessionStore((state) => state.session);
   const signOut = useSessionStore((state) => state.signOut);
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
   const reminders = useQuery({
     queryFn: customerApi.getReminders,
-    queryKey: ['customer', 'reminders'],
+    queryKey: queryKeys.customer.reminders(queryScope),
   });
   const permission = useQuery({
     queryFn: getDeviceNotificationPermission,
-    queryKey: ['device', 'notification-permission'],
+    queryKey: queryKeys.device.notificationPermission,
   });
   const requestPermission = useMutation({
     mutationFn: async () => {
@@ -59,7 +62,7 @@ export function CustomerAccountScreen() {
       return result;
     },
     onSuccess: (result) => {
-      queryClient.setQueryData(['device', 'notification-permission'], result);
+      queryClient.setQueryData(queryKeys.device.notificationPermission, result);
     },
   });
 

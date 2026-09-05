@@ -10,6 +10,8 @@ import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { QueueCapacityMode } from '@/services/api/contracts';
 import { queueApi } from '@/services/api/queue-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 
 export function QueuePolicyEditor({
   employeeServiceId,
@@ -18,6 +20,7 @@ export function QueuePolicyEditor({
 }) {
   const theme = useAppTheme();
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const [expanded, setExpanded] = useState(false);
   const [mode, setMode] = useState<QueueCapacityMode | null>(null);
   const [dailyQuota, setDailyQuota] = useState<string | null>(null);
@@ -27,7 +30,7 @@ export function QueuePolicyEditor({
   const policy = useQuery({
     enabled: expanded,
     queryFn: () => queueApi.getPolicy(employeeServiceId),
-    queryKey: ['queue', 'policy', employeeServiceId],
+    queryKey: queryKeys.queue.policy.byService(queryScope, employeeServiceId),
   });
 
   const selectedMode = mode ?? policy.data?.capacityMode ?? QueueCapacityMode.Daily;
@@ -57,7 +60,7 @@ export function QueuePolicyEditor({
       ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
-        queryKey: ['queue', 'policy', employeeServiceId],
+        queryKey: queryKeys.queue.policy.byService(queryScope, employeeServiceId),
       });
     },
   });
@@ -70,7 +73,7 @@ export function QueuePolicyEditor({
       setAfternoonQuota(null);
       setAfternoonStartsAt(null);
       await queryClient.invalidateQueries({
-        queryKey: ['queue', 'policy', employeeServiceId],
+        queryKey: queryKeys.queue.policy.byService(queryScope, employeeServiceId),
       });
     },
   });

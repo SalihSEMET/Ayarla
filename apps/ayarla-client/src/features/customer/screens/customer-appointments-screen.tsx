@@ -23,6 +23,8 @@ import {
 } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
 import { queueApi } from '@/services/api/queue-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 
 const statusDetails = {
@@ -158,28 +160,33 @@ function AppointmentCard({
 export function CustomerAppointmentsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const appointments = useQuery({
     queryFn: customerApi.getAppointments,
-    queryKey: ['customer', 'appointments'],
+    queryKey: queryKeys.customer.appointments(queryScope),
   });
   const queues = useQuery({
     queryFn: queueApi.getMine,
-    queryKey: ['customer', 'queues'],
+    queryKey: queryKeys.customer.queues(queryScope),
     refetchInterval: 10_000,
   });
   const cancel = useMutation({
     mutationFn: customerApi.cancelAppointment,
     onSuccess: async () => {
       setConfirmingId(null);
-      await queryClient.invalidateQueries({ queryKey: ['customer', 'appointments'] });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.customer.appointments(queryScope),
+      });
     },
   });
   const cancelQueue = useMutation({
     mutationFn: queueApi.cancel,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['customer', 'queues'] });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.customer.queues(queryScope),
+      });
     },
   });
 

@@ -11,6 +11,8 @@ import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
 import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatDateTime } from '@/utils/formatters';
 
 type ConversationsScreenProps = {
@@ -19,9 +21,10 @@ type ConversationsScreenProps = {
 
 export function ConversationsScreen({ audience = 'customer' }: ConversationsScreenProps) {
   const router = useRouter();
+  const queryScope = useSessionQueryScope();
   const conversations = useQuery({
     queryFn: customerApi.getConversations,
-    queryKey: ['customer', 'conversations'],
+    queryKey: queryKeys.chat.conversations(queryScope),
   });
 
   return (

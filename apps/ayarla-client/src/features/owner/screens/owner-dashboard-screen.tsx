@@ -20,6 +20,8 @@ import {
   type TenantAppointment,
 } from '@/services/api/contracts';
 import { ownerApi } from '@/services/api/owner-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, formatDateTime, getLocalDateKey } from '@/utils/formatters';
 
 import { MetricCard } from '../components/metric-card';
@@ -62,6 +64,7 @@ function allowedTransitions(status: AppointmentStatus): TransitionStatus[] {
 
 export function OwnerDashboardScreen() {
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
   const [startDate, setStartDate] = useState(startDateInitial);
   const [endDate, setEndDate] = useState(endDateInitial);
@@ -76,16 +79,20 @@ export function OwnerDashboardScreen() {
   const stats = useQuery({
     enabled: validRange,
     queryFn: () => ownerApi.getStats(startDate, endDate),
-    queryKey: ['owner', 'stats', startDate, endDate],
+    queryKey: queryKeys.owner.stats.range(queryScope, startDate, endDate),
   });
   const performance = useQuery({
     enabled: validRange,
     queryFn: () => ownerApi.getPerformance(startDate, endDate),
-    queryKey: ['owner', 'performance', startDate, endDate],
+    queryKey: queryKeys.owner.performance.range(
+      queryScope,
+      startDate,
+      endDate,
+    ),
   });
   const appointments = useQuery({
     queryFn: ownerApi.getAppointments,
-    queryKey: ['owner', 'appointments'],
+    queryKey: queryKeys.owner.appointments(queryScope),
   });
   const updateStatus = useMutation({
     mutationFn: ({ appointment, status }: NonNullable<typeof pendingTransition>) =>
@@ -93,9 +100,15 @@ export function OwnerDashboardScreen() {
     onSuccess: async () => {
       setPendingTransition(null);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['owner', 'appointments'] }),
-        queryClient.invalidateQueries({ queryKey: ['owner', 'stats'] }),
-        queryClient.invalidateQueries({ queryKey: ['owner', 'performance'] }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.owner.appointments(queryScope),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.owner.stats.all(queryScope),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.owner.performance.all(queryScope),
+        }),
       ]);
     },
   });

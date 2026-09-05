@@ -7,18 +7,23 @@ import type {
 } from '@/services/api/contracts';
 import { ReminderDeliveryStatus } from '@/services/api/contracts';
 import { presentAppointmentReminder } from '@/services/notifications/device-notifications';
+import { queryKeys } from '@/services/query/query-keys';
+import {
+  isCurrentSessionQueryScope,
+  useOptionalSessionQueryScope,
+} from '@/services/query/use-session-query-scope';
 import { createHubConnection } from '@/services/realtime/connection-factory';
-import { useSessionStore } from '@/services/session/session-store';
 
 export function RealtimeNotificationBridge() {
   const queryClient = useQueryClient();
-  const customerMode = useSessionStore((state) => state.mode === 'customer');
-  const userId = useSessionStore((state) => state.session?.userId);
+  const queryScope = useOptionalSessionQueryScope();
 
   useEffect(() => {
-    if (!customerMode || !userId) return;
+    if (queryScope?.mode !== 'customer') return;
+    const reminderKey = queryKeys.customer.reminders(queryScope);
     const connection = createHubConnection('/hubs/notifications');
     const receive = (notification: AppointmentReminderNotification) => {
+      if (!isCurrentSessionQueryScope(queryScope)) return;
       const reminder: AppointmentReminder = {
         appointmentId: notification.appointmentId,
         appointmentStartAtUtc: notification.appointmentStartAtUtc,
@@ -30,7 +35,7 @@ export function RealtimeNotificationBridge() {
         type: notification.type,
       };
       queryClient.setQueryData<AppointmentReminder[]>(
-        ['customer', 'reminders'],
+        reminderKey,
         (current = []) => [
           reminder,
           ...current.filter((item) => item.reminderId !== reminder.reminderId),
@@ -47,7 +52,7 @@ export function RealtimeNotificationBridge() {
       connection.off('AppointmentReminderReceived', receive);
       void connection.stop();
     };
-  }, [customerMode, queryClient, userId]);
+  }, [queryClient, queryScope]);
 
   return null;
 }

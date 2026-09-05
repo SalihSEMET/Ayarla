@@ -11,6 +11,10 @@ import type {
   UserRole,
 } from '@/services/api/contracts';
 import { getDeviceInstallationId } from '@/services/notifications/device-notifications';
+import {
+  getNextSessionEpoch,
+  type SessionQueryIdentity,
+} from '@/services/query/query-keys';
 
 import { inferSessionMode, type SessionMode } from './session-routing';
 import {
@@ -37,6 +41,7 @@ type SessionState = {
   error: string | null;
   mode: SessionMode | null;
   session: Session | null;
+  sessionEpoch: number;
   status: SessionStatus;
   clearError: () => void;
   continueAsCustomer: () => void;
@@ -72,6 +77,15 @@ function getErrorMessage(error: unknown) {
   return 'Beklenmeyen bir hata oluştu.';
 }
 
+function getSessionQueryIdentity(
+  session: Session | null,
+  mode: SessionMode | null,
+): SessionQueryIdentity | null {
+  return session && mode
+    ? { mode, tenantId: session.tenantId, userId: session.userId }
+    : null;
+}
+
 export const useSessionStore = create<SessionState>((set, get) => {
   const commit = async (
     response: AuthResponse,
@@ -83,16 +97,22 @@ export const useSessionStore = create<SessionState>((set, get) => {
       preferredMode === 'customer' && session.roles.includes('Customer');
     const canPreserveSelection =
       preferredMode === 'selection' && session.tenants.length > 0;
-    set({
+    const mode =
+      canPreserveCustomer || canPreserveSelection
+        ? preferredMode
+        : inferSessionMode(session.tenantId, session.roles, session.tenants.length);
+    set((state) => ({
       busy: false,
       error: null,
-      mode:
-        canPreserveCustomer || canPreserveSelection
-          ? preferredMode
-          : inferSessionMode(session.tenantId, session.roles, session.tenants.length),
+      mode,
       session,
+      sessionEpoch: getNextSessionEpoch(
+        state.sessionEpoch,
+        getSessionQueryIdentity(state.session, state.mode),
+        getSessionQueryIdentity(session, mode),
+      ),
       status: 'authenticated',
-    });
+    }));
   };
 
   const runAuthentication = async (operation: () => Promise<AuthResponse>) => {
@@ -110,15 +130,25 @@ export const useSessionStore = create<SessionState>((set, get) => {
     error: null,
     mode: null,
     session: null,
+    sessionEpoch: 0,
     status: 'hydrating',
 
     clearError: () => set({ error: null }),
 
     continueAsCustomer: () => {
-      const session = get().session;
-      if (session?.roles.includes('Customer')) {
-        set({ mode: 'customer' });
-      }
+      set((state) => {
+        if (!state.session?.roles.includes('Customer') || state.mode === 'customer') {
+          return {};
+        }
+        return {
+          mode: 'customer',
+          sessionEpoch: getNextSessionEpoch(
+            state.sessionEpoch,
+            getSessionQueryIdentity(state.session, state.mode),
+            getSessionQueryIdentity(state.session, 'customer'),
+          ),
+        };
+      });
     },
 
     hydrate: async () => {
@@ -126,13 +156,29 @@ export const useSessionStore = create<SessionState>((set, get) => {
         try {
           const refreshToken = await loadRefreshToken();
           if (!refreshToken) {
-            set({ status: 'anonymous' });
+            set((state) => ({
+              sessionEpoch: getNextSessionEpoch(
+                state.sessionEpoch,
+                getSessionQueryIdentity(state.session, state.mode),
+                null,
+              ),
+              status: 'anonymous',
+            }));
             return;
           }
           await commit(await authApi.refresh(refreshToken));
         } catch {
           await clearRefreshToken();
-          set({ mode: null, session: null, status: 'anonymous' });
+          set((state) => ({
+            mode: null,
+            session: null,
+            sessionEpoch: getNextSessionEpoch(
+              state.sessionEpoch,
+              getSessionQueryIdentity(state.session, state.mode),
+              null,
+            ),
+            status: 'anonymous',
+          }));
         }
       })();
 
@@ -144,7 +190,16 @@ export const useSessionStore = create<SessionState>((set, get) => {
     refresh: async () => {
       const refreshToken = await loadRefreshToken();
       if (!refreshToken) {
-        set({ mode: null, session: null, status: 'anonymous' });
+        set((state) => ({
+          mode: null,
+          session: null,
+          sessionEpoch: getNextSessionEpoch(
+            state.sessionEpoch,
+            getSessionQueryIdentity(state.session, state.mode),
+            null,
+          ),
+          status: 'anonymous',
+        }));
         throw new Error('Oturum yenileme bilgisi bulunamadı.');
       }
 
@@ -152,7 +207,16 @@ export const useSessionStore = create<SessionState>((set, get) => {
         await commit(await authApi.refresh(refreshToken), get().mode);
       } catch (error) {
         await clearRefreshToken();
-        set({ mode: null, session: null, status: 'anonymous' });
+        set((state) => ({
+          mode: null,
+          session: null,
+          sessionEpoch: getNextSessionEpoch(
+            state.sessionEpoch,
+            getSessionQueryIdentity(state.session, state.mode),
+            null,
+          ),
+          status: 'anonymous',
+        }));
         throw error;
       }
     },
@@ -172,22 +236,37 @@ export const useSessionStore = create<SessionState>((set, get) => {
     },
 
     showAccessSelection: () => {
-      if (get().session?.tenants.length) {
-        set({ mode: 'selection' });
-      }
+      set((state) => {
+        if (!state.session?.tenants.length || state.mode === 'selection') {
+          return {};
+        }
+        return {
+          mode: 'selection',
+          sessionEpoch: getNextSessionEpoch(
+            state.sessionEpoch,
+            getSessionQueryIdentity(state.session, state.mode),
+            getSessionQueryIdentity(state.session, 'selection'),
+          ),
+        };
+      });
     },
 
     signOut: async () => {
       const refreshToken = await loadRefreshToken();
       const deviceInstallationId = await getDeviceInstallationId();
       await clearRefreshToken();
-      set({
+      set((state) => ({
         busy: false,
         error: null,
         mode: null,
         session: null,
+        sessionEpoch: getNextSessionEpoch(
+          state.sessionEpoch,
+          getSessionQueryIdentity(state.session, state.mode),
+          null,
+        ),
         status: 'anonymous',
-      });
+      }));
 
       if (refreshToken) {
         try {

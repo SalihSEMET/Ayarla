@@ -15,6 +15,8 @@ import {
   QueuePeriod,
 } from '@/services/api/contracts';
 import { queueApi } from '@/services/api/queue-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 
 const statusDetails = {
   [QueueEntryStatus.Waiting]: { label: 'Bekliyor', tone: 'warning' },
@@ -38,10 +40,14 @@ type QueueOperation = {
 
 export function QueueOperationsPanel({ date }: { date?: string }) {
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const entries = useQuery({
     enabled: !date || /^\d{4}-\d{2}-\d{2}$/.test(date),
     queryFn: () => queueApi.getStaffEntries(date),
-    queryKey: ['staff', 'queues', date ?? 'today'],
+    queryKey: queryKeys.queue.staffEntries.byDate(
+      queryScope,
+      date ?? 'today',
+    ),
     refetchInterval: 5_000,
   });
   const operation = useMutation({
@@ -51,7 +57,9 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
       return queueApi.completeService(id);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['staff', 'queues'] });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.queue.staffEntries.all(queryScope),
+      });
     },
   });
 

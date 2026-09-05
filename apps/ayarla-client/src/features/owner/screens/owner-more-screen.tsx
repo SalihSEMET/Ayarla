@@ -20,6 +20,8 @@ import type {
   BusinessProfile,
 } from '@/services/api/contracts';
 import { ownerApi } from '@/services/api/owner-api';
+import { queryKeys, type SessionQueryScope } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime, getLocalDateKey } from '@/utils/formatters';
 
@@ -42,14 +44,22 @@ function normalizeHours(profile: BusinessProfile) {
   });
 }
 
-function OpeningHoursEditor({ profile }: { profile: BusinessProfile }) {
+function OpeningHoursEditor({
+  profile,
+  queryScope,
+}: {
+  profile: BusinessProfile;
+  queryScope: SessionQueryScope;
+}) {
   const queryClient = useQueryClient();
   const theme = useAppTheme();
   const [days, setDays] = useState(() => normalizeHours(profile));
   const update = useMutation({
     mutationFn: () => ownerApi.updateOpeningHours(days),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['owner', 'profile'] });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.owner.profile(queryScope),
+      });
     },
   });
 
@@ -164,15 +174,19 @@ function OpeningHoursEditor({ profile }: { profile: BusinessProfile }) {
 
 export function OwnerMoreScreen() {
   const router = useRouter();
+  const queryScope = useSessionQueryScope();
   const session = useSessionStore((state) => state.session);
   const signOut = useSessionStore((state) => state.signOut);
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
   const [shiftDate, setShiftDate] = useState(initialShiftDate);
-  const profile = useQuery({ queryFn: ownerApi.getProfile, queryKey: ['owner', 'profile'] });
+  const profile = useQuery({
+    queryFn: ownerApi.getProfile,
+    queryKey: queryKeys.owner.profile(queryScope),
+  });
   const shifts = useQuery({
     enabled: /^\d{4}-\d{2}-\d{2}$/.test(shiftDate),
     queryFn: () => ownerApi.getAttendanceShifts(shiftDate),
-    queryKey: ['owner', 'attendance-shifts', shiftDate],
+    queryKey: queryKeys.owner.attendanceShifts.byDate(queryScope, shiftDate),
   });
 
   const switchAccess = () => {
@@ -206,7 +220,11 @@ export function OwnerMoreScreen() {
             description={`${profile.data.neighborhood}, ${profile.data.district}, ${profile.data.city} · ${profile.data.timeZoneId}`}
             title="Çalışma saatleri"
           />
-          <OpeningHoursEditor key={profile.data.businessId} profile={profile.data} />
+          <OpeningHoursEditor
+            key={profile.data.businessId}
+            profile={profile.data}
+            queryScope={queryScope}
+          />
         </View>
       ) : null}
 

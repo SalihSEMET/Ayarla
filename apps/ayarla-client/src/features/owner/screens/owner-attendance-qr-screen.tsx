@@ -13,14 +13,17 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
 import { ApiError } from '@/services/api/api-client';
 import { ownerApi } from '@/services/api/owner-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { useAttendanceQrRealtime } from '@/services/realtime/use-attendance-qr-realtime';
 import { formatDateTime } from '@/utils/formatters';
 
 export function OwnerAttendanceQrScreen() {
+  const queryScope = useSessionQueryScope();
   const realtimeConnected = useAttendanceQrRealtime();
   const qr = useQuery({
     queryFn: ownerApi.getAttendanceQr,
-    queryKey: ['owner', 'attendance-qr'],
+    queryKey: queryKeys.owner.attendanceQr(queryScope),
     refetchInterval: 30_000,
     refetchIntervalInBackground: true,
   });

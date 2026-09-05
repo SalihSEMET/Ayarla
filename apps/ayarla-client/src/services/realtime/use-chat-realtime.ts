@@ -3,26 +3,32 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ChatMessage } from '@/services/api/contracts';
-import { useSessionStore } from '@/services/session/session-store';
+import { queryKeys } from '@/services/query/query-keys';
+import {
+  isCurrentSessionQueryScope,
+  useOptionalSessionQueryScope,
+} from '@/services/query/use-session-query-scope';
 
 import { createHubConnection } from './connection-factory';
 
 export function useChatRealtime(conversationId: string) {
   const queryClient = useQueryClient();
-  const authenticated = useSessionStore((state) => state.status === 'authenticated');
-  const userId = useSessionStore((state) => state.session?.userId);
+  const queryScope = useOptionalSessionQueryScope();
   const connectionRef = useRef<ReturnType<typeof createHubConnection> | null>(null);
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    if (!authenticated || !conversationId || !userId) return;
+    if (!queryScope || !conversationId) return;
 
     let active = true;
+    const conversationsKey = queryKeys.chat.conversations(queryScope);
+    const messagesKey = queryKeys.chat.messages(queryScope, conversationId);
     const connection = createHubConnection('/hubs/chat');
     connectionRef.current = connection;
     const receive = (message: ChatMessage) => {
+      if (!isCurrentSessionQueryScope(queryScope)) return;
       queryClient.setQueryData<ChatMessage[]>(
-        ['chat', conversationId, 'messages'],
+        messagesKey,
         (current = []) =>
           current.some(
             (item) =>
@@ -32,11 +38,11 @@ export function useChatRealtime(conversationId: string) {
             ? current
             : [...current, message],
       );
-      void queryClient.invalidateQueries({ queryKey: ['customer', 'conversations'] });
+      void queryClient.invalidateQueries({ queryKey: conversationsKey });
     };
     const join = async () => {
       await connection.invoke('JoinConversation', conversationId);
-      if (active) setConnected(true);
+      if (active && isCurrentSessionQueryScope(queryScope)) setConnected(true);
     };
 
     connection.on('MessageReceived', receive);
@@ -66,7 +72,7 @@ export function useChatRealtime(conversationId: string) {
       connectionRef.current = null;
       void connection.stop();
     };
-  }, [authenticated, conversationId, queryClient, userId]);
+  }, [conversationId, queryClient, queryScope]);
 
   const sendMessage = useCallback(
     async (clientMessageId: string, body: string) => {

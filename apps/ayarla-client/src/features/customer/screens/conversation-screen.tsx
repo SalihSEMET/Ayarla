@@ -17,6 +17,8 @@ import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import type { ChatMessage } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { useChatRealtime } from '@/services/realtime/use-chat-realtime';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
@@ -25,18 +27,19 @@ export function ConversationScreen() {
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
   const userId = useSessionStore((state) => state.session?.userId);
   const [body, setBody] = useState('');
   const realtime = useChatRealtime(conversationId);
   const conversations = useQuery({
     queryFn: customerApi.getConversations,
-    queryKey: ['customer', 'conversations'],
+    queryKey: queryKeys.chat.conversations(queryScope),
   });
   const messages = useQuery({
     enabled: Boolean(conversationId),
     queryFn: () => customerApi.getMessages(conversationId),
-    queryKey: ['chat', conversationId, 'messages'],
+    queryKey: queryKeys.chat.messages(queryScope, conversationId),
     refetchInterval: realtime.connected ? false : 10_000,
   });
   const send = useMutation({
@@ -50,14 +53,16 @@ export function ConversationScreen() {
     onSuccess: (message) => {
       if (message) {
         queryClient.setQueryData<ChatMessage[]>(
-          ['chat', conversationId, 'messages'],
+          queryKeys.chat.messages(queryScope, conversationId),
           (current = []) =>
             current.some((item) => item.messageId === message.messageId)
               ? current
               : [...current, message],
         );
       }
-      void queryClient.invalidateQueries({ queryKey: ['customer', 'conversations'] });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.chat.conversations(queryScope),
+      });
       setBody('');
     },
   });

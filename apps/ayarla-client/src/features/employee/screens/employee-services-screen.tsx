@@ -17,6 +17,8 @@ import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { ServiceApprovalStatus } from '@/services/api/contracts';
 import { employeeApi } from '@/services/api/employee-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency } from '@/utils/formatters';
 
 const serviceStatuses = {
@@ -27,13 +29,14 @@ const serviceStatuses = {
 
 export function EmployeeServicesScreen() {
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
   const [serviceName, setServiceName] = useState('');
   const [duration, setDuration] = useState('30');
   const [buffer, setBuffer] = useState('0');
   const services = useQuery({
     queryFn: employeeApi.getServices,
-    queryKey: ['employee', 'services'],
+    queryKey: queryKeys.employee.services(queryScope),
   });
   const proposal = useMutation({
     mutationFn: () =>
@@ -46,7 +49,9 @@ export function EmployeeServicesScreen() {
       setServiceName('');
       setDuration('30');
       setBuffer('0');
-      await queryClient.invalidateQueries({ queryKey: ['employee', 'services'] });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.employee.services(queryScope),
+      });
     },
   });
   const valid =

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Application.Models.BusinessLocation;
 using Microsoft.Extensions.Caching.Memory;
@@ -53,7 +54,7 @@ public sealed class NominatimAddressGeocoder : IAddressGeocoder
             }
         }
 
-        throw new InvalidOperationException(
+        throw new RequestValidationException(
             "Adres harita üzerinde bulunamadı. Cadde, sokak ve adres detayını kontrol et.");
     }
 

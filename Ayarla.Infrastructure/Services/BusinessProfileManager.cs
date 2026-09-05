@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.Business;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Infrastructure.Persistence.Contexts;
@@ -20,7 +21,7 @@ public sealed class BusinessProfileManager : IBusinessProfileManager
     public async Task<BusinessProfileDto> GetProfileAsync()
     {
         var tenantId = _context.TenantId
-            ?? throw new UnauthorizedAccessException("A tenant context is required.");
+            ?? throw new ForbiddenException("A tenant context is required.");
         var business = await _context.Businesses
             .AsNoTracking()
             .Where(item => item.TenantId == tenantId)
@@ -48,17 +49,17 @@ public sealed class BusinessProfileManager : IBusinessProfileManager
                     .ToList()
             })
             .SingleOrDefaultAsync();
-        return business ?? throw new KeyNotFoundException("Business not found.");
+        return business ?? throw new ResourceNotFoundException("Business not found.");
     }
 
     public async Task ReplaceOpeningHoursAsync(UpdateBusinessOpeningHoursDto request)
     {
         ValidateRequest(request);
         var tenantId = _context.TenantId
-            ?? throw new UnauthorizedAccessException("A tenant context is required.");
+            ?? throw new ForbiddenException("A tenant context is required.");
         var business = await _context.Businesses
             .SingleOrDefaultAsync(item => item.TenantId == tenantId)
-            ?? throw new KeyNotFoundException("Business not found.");
+            ?? throw new ResourceNotFoundException("Business not found.");
         var existing = await _context.BusinessOpeningHours
             .IgnoreQueryFilters()
             .Where(item => item.BusinessId == business.Id)
@@ -86,7 +87,8 @@ public sealed class BusinessProfileManager : IBusinessProfileManager
             request.Days.Select(item => item.DayOfWeek).Distinct().Count() != 7 ||
             request.Days.Any(item => !Enum.IsDefined(item.DayOfWeek)))
         {
-            throw new ArgumentException("Opening hours must contain every day exactly once.");
+            throw new RequestValidationException(
+                "Opening hours must contain every day exactly once.");
         }
 
         foreach (var day in request.Days)
@@ -100,7 +102,8 @@ public sealed class BusinessProfileManager : IBusinessProfileManager
                                day.OpensAt != day.ClosesAt;
             if (!closedState && !alwaysOpenState && !regularState)
             {
-                throw new ArgumentException($"Opening hours for {day.DayOfWeek} are invalid.");
+                throw new RequestValidationException(
+                    $"Opening hours for {day.DayOfWeek} are invalid.");
             }
         }
     }

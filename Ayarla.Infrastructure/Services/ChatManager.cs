@@ -1,5 +1,6 @@
 using System.Data;
 using Ayarla.Application.DTOs.Chat;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Application.Models.Chat;
 using Ayarla.Domain.Entities.Tenant;
@@ -22,9 +23,14 @@ public sealed class ChatManager : IChatManager
 
     public async Task<ConversationDto> StartConversationAsync(Guid customerId, Guid businessId)
     {
-        if (customerId == Guid.Empty || businessId == Guid.Empty)
+        if (customerId == Guid.Empty)
         {
-            throw new ArgumentException("Customer and business identifiers are required.");
+            throw new AuthenticationFailedException("An active user is required.");
+        }
+
+        if (businessId == Guid.Empty)
+        {
+            throw new RequestValidationException("Business ID is required.");
         }
 
         await EnsureActiveCustomerAsync(customerId);
@@ -35,7 +41,7 @@ public sealed class ChatManager : IChatManager
             .Where(item => item.Id == businessId)
             .Select(item => new { item.Id, item.TenantId, item.Name })
             .SingleOrDefaultAsync()
-            ?? throw new KeyNotFoundException("Business not found.");
+            ?? throw new ResourceNotFoundException("Business not found.");
         var existing = await _context.Conversations
             .IgnoreQueryFilters()
             .SingleOrDefaultAsync(conversation =>
@@ -52,7 +58,8 @@ public sealed class ChatManager : IChatManager
         var customerName = await _context.Users
             .Where(user => user.Id == customerId)
             .Select(user => user.FirstName + " " + user.LastName)
-            .SingleAsync();
+            .SingleOrDefaultAsync()
+            ?? throw new AuthenticationFailedException("An active user is required.");
         await transaction.CommitAsync();
         return new ConversationDto
         {
@@ -123,7 +130,7 @@ public sealed class ChatManager : IChatManager
     {
         if (pageSize is < 1 or > 100)
         {
-            throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 100.");
+            throw new RequestValidationException("Page size must be between 1 and 100.");
         }
 
         var access = await GetConversationAccessAsync(actor, conversationId);
@@ -178,7 +185,18 @@ public sealed class ChatManager : IChatManager
     {
         if (clientMessageId == Guid.Empty)
         {
-            throw new ArgumentException("Client message ID is required.", nameof(clientMessageId));
+            throw new RequestValidationException("Client message ID is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            throw new RequestValidationException("Message body is required.");
+        }
+
+        if (body.Trim().Length > ChatMessage.MaximumBodyLength)
+        {
+            throw new RequestValidationException(
+                $"Message body cannot exceed {ChatMessage.MaximumBodyLength} characters.");
         }
 
         var access = await GetConversationAccessAsync(actor, conversationId);
@@ -196,7 +214,7 @@ public sealed class ChatManager : IChatManager
                 sentAtUtc));
         if (lockedConversations != 1)
         {
-            throw new KeyNotFoundException("Conversation not found.");
+            throw new ResourceNotFoundException("Conversation not found.");
         }
 
         var existing = await _context.ChatMessages
@@ -235,9 +253,10 @@ public sealed class ChatManager : IChatManager
 
         var conversation = await _context.Conversations
             .IgnoreQueryFilters()
-            .SingleAsync(item =>
+            .SingleOrDefaultAsync(item =>
                 item.TenantId == access.TenantId &&
-                item.Id == conversationId);
+                item.Id == conversationId)
+            ?? throw new ResourceNotFoundException("Conversation not found.");
         var message = ChatMessage.Create(
             access.TenantId,
             conversationId,
@@ -245,13 +264,21 @@ public sealed class ChatManager : IChatManager
             clientMessageId,
             body,
             sentAtUtc);
-        conversation.RecordMessage(sentAtUtc);
+        try
+        {
+            conversation.RecordMessage(sentAtUtc);
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new ConflictException(exception.Message, exception);
+        }
         _context.ChatMessages.Add(message);
         await _context.SaveChangesAsync();
         var senderName = await _context.Users
             .Where(user => user.Id == actor.UserId)
             .Select(user => user.FirstName + " " + user.LastName)
-            .SingleAsync();
+            .SingleOrDefaultAsync()
+            ?? throw new AuthenticationFailedException("An active user is required.");
         await transaction.CommitAsync();
 
         return new ChatMessageDto
@@ -272,7 +299,7 @@ public sealed class ChatManager : IChatManager
     {
         if (conversationId == Guid.Empty)
         {
-            throw new ArgumentException("Conversation ID is required.", nameof(conversationId));
+            throw new RequestValidationException("Conversation ID is required.");
         }
 
         var conversation = await _context.Conversations
@@ -281,13 +308,13 @@ public sealed class ChatManager : IChatManager
             .Where(item => item.Id == conversationId && item.IsActive)
             .Select(item => new ConversationAccess(item.TenantId, item.CustomerId))
             .SingleOrDefaultAsync()
-            ?? throw new KeyNotFoundException("Conversation not found.");
+            ?? throw new ResourceNotFoundException("Conversation not found.");
         var scope = await ResolveActorScopeAsync(actor);
         var canAccessAsBusiness = scope.TenantId == conversation.TenantId;
         var canAccessAsCustomer = scope.IsCustomer && conversation.CustomerId == actor.UserId;
         if (!canAccessAsBusiness && !canAccessAsCustomer)
         {
-            throw new UnauthorizedAccessException("Conversation access was denied.");
+            throw new ForbiddenException("Conversation access was denied.");
         }
 
         return conversation;
@@ -297,7 +324,7 @@ public sealed class ChatManager : IChatManager
     {
         if (actor.UserId == Guid.Empty || !await _context.Users.AnyAsync(user => user.Id == actor.UserId))
         {
-            throw new UnauthorizedAccessException("An active user is required.");
+            throw new AuthenticationFailedException("An active user is required.");
         }
 
         var claimsBusinessRole = actor.TenantId.HasValue && actor.Roles.Any(role =>
@@ -320,15 +347,19 @@ public sealed class ChatManager : IChatManager
             return new ActorScope(TenantId: null, IsCustomer: true);
         }
 
-        throw new UnauthorizedAccessException("An active chat membership is required.");
+        throw new ForbiddenException("An active chat membership is required.");
     }
 
     private async Task EnsureActiveCustomerAsync(Guid customerId)
     {
-        if (!await _context.Users.AnyAsync(user => user.Id == customerId) ||
-            !await IsActiveCustomerAsync(customerId))
+        if (!await _context.Users.AnyAsync(user => user.Id == customerId))
         {
-            throw new UnauthorizedAccessException("An active customer membership is required.");
+            throw new AuthenticationFailedException("An active user is required.");
+        }
+
+        if (!await IsActiveCustomerAsync(customerId))
+        {
+            throw new ForbiddenException("An active customer membership is required.");
         }
     }
 

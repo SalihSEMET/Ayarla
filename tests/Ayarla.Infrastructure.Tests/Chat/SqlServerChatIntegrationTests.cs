@@ -1,3 +1,4 @@
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Models.Chat;
 using Ayarla.Domain.Entities.Shared;
@@ -49,6 +50,19 @@ public sealed class SqlServerChatIntegrationTests
 
             await using var customerContext = CreateContext(connectionString, null);
             var customerManager = new ChatManager(customerContext, new FixedTimeProvider(Now));
+            await Assert.ThrowsAsync<AuthenticationFailedException>(() =>
+                customerManager.StartConversationAsync(
+                    Guid.CreateVersion7(),
+                    scenario.FirstBusinessId));
+            await Assert.ThrowsAsync<ForbiddenException>(() =>
+                customerManager.StartConversationAsync(
+                    scenario.OwnerId,
+                    scenario.FirstBusinessId));
+            await Assert.ThrowsAsync<AuthenticationFailedException>(() =>
+                customerManager.GetConversationsAsync(new ChatActor(
+                    Guid.CreateVersion7(),
+                    TenantId: null,
+                    [UserRole.Customer])));
             var conversation = await customerManager.StartConversationAsync(
                 scenario.CustomerId,
                 scenario.FirstBusinessId);
@@ -80,6 +94,19 @@ public sealed class SqlServerChatIntegrationTests
                     "Hello customer");
             }
 
+            await using (var staleClockContext = CreateContext(connectionString, null))
+            {
+                var staleClockManager = new ChatManager(
+                    staleClockContext,
+                    new FixedTimeProvider(Now));
+                await Assert.ThrowsAsync<ConflictException>(() =>
+                    staleClockManager.SendMessageAsync(
+                        customerActor,
+                        conversation.ConversationId,
+                        Guid.CreateVersion7(),
+                        "Out-of-order message"));
+            }
+
             await using (var employeeContext = CreateContext(connectionString, scenario.FirstTenantId))
             {
                 var employeeManager = new ChatManager(
@@ -99,7 +126,7 @@ public sealed class SqlServerChatIntegrationTests
                     scenario.OtherCustomerId,
                     TenantId: null,
                     [UserRole.Customer]);
-                await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                await Assert.ThrowsAsync<ForbiddenException>(() =>
                     unauthorizedManager.GetMessagesAsync(
                         otherCustomerActor,
                         conversation.ConversationId,
@@ -116,7 +143,7 @@ public sealed class SqlServerChatIntegrationTests
                     scenario.OwnerId,
                     scenario.SecondTenantId,
                     [UserRole.BusinessOwner]);
-                await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                await Assert.ThrowsAsync<ForbiddenException>(() =>
                     crossTenantManager.EnsureConversationAccessAsync(
                         crossTenantActor,
                         conversation.ConversationId));

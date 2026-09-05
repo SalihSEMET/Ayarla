@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using Ayarla.Application.DTOs.BusinessLocation;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Application.Models.BusinessLocation;
 using Microsoft.Extensions.Caching.Memory;
@@ -58,16 +59,17 @@ public sealed class TurkiyeAddressCatalogClient : IBusinessAddressCatalog
                 "v2/provinces?limit=100&fields=id,name",
                 cancellationToken))
             .SingleOrDefault(item => item.Id == provinceId)
-            ?? throw new ArgumentException("Seçilen şehir adres kataloğunda bulunamadı.");
+            ?? throw new RequestValidationException(
+                "Seçilen şehir adres kataloğunda bulunamadı.");
         var district = (await GetDistrictResourcesAsync(provinceId, cancellationToken))
             .SingleOrDefault(item => item.Id == districtId && item.ProvinceId == provinceId)
-            ?? throw new ArgumentException("Seçilen ilçe şehre bağlı değil.");
+            ?? throw new RequestValidationException("Seçilen ilçe şehre bağlı değil.");
         var neighborhood = (await GetNeighborhoodResourcesAsync(districtId, cancellationToken))
             .SingleOrDefault(item =>
                 item.Id == neighborhoodId &&
                 item.DistrictId == districtId &&
                 item.ProvinceId == provinceId)
-            ?? throw new ArgumentException("Seçilen mahalle ilçeye bağlı değil.");
+            ?? throw new RequestValidationException("Seçilen mahalle ilçeye bağlı değil.");
 
         return new CanonicalBusinessAddress(
             province.Id,
@@ -129,7 +131,8 @@ public sealed class TurkiyeAddressCatalogClient : IBusinessAddressCatalog
     {
         if (value <= 0)
         {
-            throw new ArgumentOutOfRangeException(parameterName, "Adres kimliği pozitif olmalıdır.");
+            throw new RequestValidationException(
+                $"{parameterName} için adres kimliği pozitif olmalıdır.");
         }
     }
 

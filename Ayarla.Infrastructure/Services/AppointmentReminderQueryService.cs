@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.Notifications;
+using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,7 @@ public sealed class AppointmentReminderQueryService : IAppointmentReminderQueryS
     {
         if (customerId == Guid.Empty)
         {
-            throw new ArgumentException("Customer ID is required.", nameof(customerId));
+            throw new RequestValidationException("Customer ID is required.");
         }
 
         var reminders = await (

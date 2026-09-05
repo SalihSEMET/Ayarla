@@ -34,6 +34,7 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly payload?: ApiErrorPayload,
+    public readonly retryAfterMilliseconds: number | null = null,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -41,6 +42,18 @@ export class ApiError extends Error {
     this.fieldErrors = normalizeFieldErrors(payload?.errors);
     this.traceId = getNonEmptyString(payload?.traceId) ?? null;
   }
+}
+
+function parseRetryAfter(value: string | null) {
+  if (!value) return null;
+
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.round(seconds * 1_000);
+  }
+
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? null : Math.max(0, date - Date.now());
 }
 
 function getNonEmptyString(value: unknown) {
@@ -209,7 +222,12 @@ export async function apiRequest<T>(
       getNonEmptyString(payload) ??
       `İstek başarısız oldu (${response.status}).`;
 
-    throw new ApiError(response.status, message, errorPayload);
+    throw new ApiError(
+      response.status,
+      message,
+      errorPayload,
+      parseRetryAfter(response.headers.get('retry-after')),
+    );
   }
 
   return payload as T;

@@ -61,7 +61,26 @@ describe('apiRequest', () => {
         fieldErrors: {},
         message: 'Access denied.',
         name: 'ApiError',
+        retryAfterMilliseconds: null,
         status: 403,
+        traceId: null,
+      }),
+    );
+  });
+
+  it('exposes Retry-After seconds for bounded refresh backoff', async () => {
+    const throttledResponse = response(429, { message: 'Slow down.' });
+    throttledResponse.headers.set('retry-after', '2');
+    fetchMock.mockResolvedValue(throttledResponse);
+
+    await expect(apiRequest('/api/auth/refresh')).rejects.toEqual(
+      expect.objectContaining<ApiError>({
+        errorCode: null,
+        fieldErrors: {},
+        message: 'Slow down.',
+        name: 'ApiError',
+        retryAfterMilliseconds: 2_000,
+        status: 429,
         traceId: null,
       }),
     );
@@ -99,6 +118,7 @@ describe('apiRequest', () => {
         },
         message: 'Gönderilen alanları kontrol et.',
         name: 'ApiError',
+        retryAfterMilliseconds: null,
         status: 422,
         traceId: 'trace-123',
       }),
@@ -123,6 +143,7 @@ describe('apiRequest', () => {
         fieldErrors: { OwnerEmail: ['Bu e-posta adresi zaten kullanımda.'] },
         message: 'Bu e-posta adresi zaten kullanımda.',
         name: 'ApiError',
+        retryAfterMilliseconds: null,
         status: 400,
         traceId: null,
       }),
@@ -160,6 +181,7 @@ describe('apiRequest', () => {
         message:
           'Sunucu zamanında yanıt vermedi. API servisinin çalıştığını kontrol edip tekrar dene.',
         name: 'ApiError',
+        retryAfterMilliseconds: null,
         status: 0,
         traceId: null,
       }),
@@ -167,5 +189,26 @@ describe('apiRequest', () => {
     await jest.advanceTimersByTimeAsync(15000);
 
     await request;
+  });
+
+  it('forwards caller cancellation to the active fetch request', async () => {
+    const caller = new AbortController();
+    const fetchState: { signal?: AbortSignal } = {};
+    fetchMock.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          fetchState.signal = init.signal as AbortSignal;
+          init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    );
+
+    const request = apiRequest('/api/example', { signal: caller.signal });
+    expect(fetchState.signal).toBeDefined();
+    expect(fetchState.signal?.aborted).toBe(false);
+
+    caller.abort();
+
+    await expect(request).rejects.toBeDefined();
+    expect(fetchState.signal?.aborted).toBe(true);
   });
 });

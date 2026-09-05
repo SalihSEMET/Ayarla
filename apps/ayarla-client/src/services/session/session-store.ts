@@ -16,6 +16,7 @@ import {
   type SessionQueryIdentity,
 } from '@/services/query/query-keys';
 
+import { coordinateSessionRefresh } from './refresh-coordinator';
 import { inferSessionMode, type SessionMode } from './session-routing';
 import {
   clearRefreshToken,
@@ -34,7 +35,11 @@ export type Session = {
   tenants: TenantAccess[];
 };
 
-type SessionStatus = 'anonymous' | 'authenticated' | 'hydrating';
+type SessionStatus =
+  | 'anonymous'
+  | 'authenticated'
+  | 'hydrating'
+  | 'hydration-error';
 
 type SessionState = {
   busy: boolean;
@@ -87,11 +92,10 @@ function getSessionQueryIdentity(
 }
 
 export const useSessionStore = create<SessionState>((set, get) => {
-  const commit = async (
+  const commitState = (
     response: AuthResponse,
     preferredMode?: SessionMode | null,
   ) => {
-    await saveRefreshToken(response.refreshToken);
     const session = toSession(response);
     const canPreserveCustomer =
       preferredMode === 'customer' && session.roles.includes('Customer');
@@ -112,6 +116,29 @@ export const useSessionStore = create<SessionState>((set, get) => {
         getSessionQueryIdentity(session, mode),
       ),
       status: 'authenticated',
+    }));
+  };
+
+  const commit = async (
+    response: AuthResponse,
+    preferredMode?: SessionMode | null,
+  ) => {
+    await saveRefreshToken(response.refreshToken);
+    commitState(response, preferredMode);
+  };
+
+  const transitionToAnonymous = () => {
+    set((state) => ({
+      busy: false,
+      error: null,
+      mode: null,
+      session: null,
+      sessionEpoch: getNextSessionEpoch(
+        state.sessionEpoch,
+        getSessionQueryIdentity(state.session, state.mode),
+        null,
+      ),
+      status: 'anonymous',
     }));
   };
 
@@ -152,74 +179,40 @@ export const useSessionStore = create<SessionState>((set, get) => {
     },
 
     hydrate: async () => {
-      hydrationPromise ??= (async () => {
+      if (get().status === 'authenticated') return;
+      if (hydrationPromise) {
+        await hydrationPromise;
+        return;
+      }
+
+      set({ error: null, status: 'hydrating' });
+      const operation = (async () => {
         try {
-          const refreshToken = await loadRefreshToken();
-          if (!refreshToken) {
-            set((state) => ({
-              sessionEpoch: getNextSessionEpoch(
-                state.sessionEpoch,
-                getSessionQueryIdentity(state.session, state.mode),
-                null,
-              ),
-              status: 'anonymous',
-            }));
-            return;
+          await get().refresh();
+        } catch (error) {
+          // A 400/401 response already transitions to anonymous. Network,
+          // timeout, throttling and server errors retain the credential and
+          // expose a retryable bootstrap state instead.
+          if (get().status === 'hydrating') {
+            set({ error: getErrorMessage(error), status: 'hydration-error' });
           }
-          await commit(await authApi.refresh(refreshToken));
-        } catch {
-          await clearRefreshToken();
-          set((state) => ({
-            mode: null,
-            session: null,
-            sessionEpoch: getNextSessionEpoch(
-              state.sessionEpoch,
-              getSessionQueryIdentity(state.session, state.mode),
-              null,
-            ),
-            status: 'anonymous',
-          }));
         }
       })();
+      const trackedOperation = operation.finally(() => {
+        if (hydrationPromise === trackedOperation) hydrationPromise = null;
+      });
+      hydrationPromise = trackedOperation;
 
       await hydrationPromise;
     },
 
     login: (request) => runAuthentication(() => authApi.login(request)),
 
-    refresh: async () => {
-      const refreshToken = await loadRefreshToken();
-      if (!refreshToken) {
-        set((state) => ({
-          mode: null,
-          session: null,
-          sessionEpoch: getNextSessionEpoch(
-            state.sessionEpoch,
-            getSessionQueryIdentity(state.session, state.mode),
-            null,
-          ),
-          status: 'anonymous',
-        }));
-        throw new Error('Oturum yenileme bilgisi bulunamadı.');
-      }
-
-      try {
-        await commit(await authApi.refresh(refreshToken), get().mode);
-      } catch (error) {
-        await clearRefreshToken();
-        set((state) => ({
-          mode: null,
-          session: null,
-          sessionEpoch: getNextSessionEpoch(
-            state.sessionEpoch,
-            getSessionQueryIdentity(state.session, state.mode),
-            null,
-          ),
-          status: 'anonymous',
-        }));
-        throw error;
-      }
-    },
+    refresh: () =>
+      coordinateSessionRefresh({
+        onInvalidCredentials: transitionToAnonymous,
+        onRefreshSucceeded: (response) => commitState(response, get().mode),
+      }),
 
     registerBusiness: (request) =>
       runAuthentication(() => authApi.registerBusiness(request)),

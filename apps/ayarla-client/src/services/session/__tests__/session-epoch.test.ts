@@ -24,7 +24,14 @@ jest.mock('../../notifications/device-notifications', () => ({
 }));
 
 jest.mock('../session-secrets', () => ({
+  beginRefreshAttempt: jest.fn().mockResolvedValue({
+    refreshAttemptId: '019cba83-5d7a-7000-8000-000000000001',
+    refreshToken: 'refresh-token',
+  }),
+  clearRefreshAttempt: jest.fn().mockResolvedValue(true),
   clearRefreshToken: jest.fn(),
+  completeRefreshAttempt: jest.fn().mockResolvedValue(true),
+  isRefreshAttemptCurrent: jest.fn().mockResolvedValue(true),
   loadRefreshToken: jest.fn(),
   saveRefreshToken: jest.fn(),
 }));

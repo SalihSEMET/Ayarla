@@ -53,10 +53,10 @@ Kimlik uçları:
 - `POST /api/business/register`: yeni veya mevcut müşteri hesabı için işletme ve `BusinessOwner` üyeliği oluşturur.
 - `POST /api/auth/login`: isteğe bağlı `tenantId` seçimini üyelik üzerinden doğrular.
 - `POST /api/auth/select-tenant`: doğrulanmış kullanıcı için yeni tenant oturumu oluşturur.
-- `POST /api/auth/refresh`: refresh token'ı tek kullanımlık olarak döndürür ve token ailesini korur.
+- `POST /api/auth/refresh`: istemcinin kalıcı `refreshAttemptId` değeriyle refresh token'ı tek kullanımlık olarak döndürür. Aynı token ve attempt ile güvenli retry aynı rotation sonucunu üretir; farklı bir attempt ile token reuse algılanırsa tüm token ailesi kapatılır.
 - `POST /api/auth/revoke`: refresh oturumunu sonlandırır; bilinmeyen token'larda da güvenli biçimde aynı sonucu döndürür.
 
-Access token'lar kısa ömürlüdür ve yalnızca kullanıcı, rol ve güvenilir tenant claim'lerini taşır. Ham refresh token yalnızca istemciye döner; veritabanında SHA-256 özeti saklanır. Rotation işlemi SQL Server `rowversion` ile eşzamanlı kullanıma karşı korunur. Anonim kimlik uçları IP bazlı istek sınırına tabidir.
+Access token'lar kısa ömürlüdür ve yalnızca kullanıcı, rol ve güvenilir tenant claim'lerini taşır. Ham refresh token yalnızca istemciye döner; veritabanında SHA-256 özeti saklanır. Rotation işlemi SQL Server `rowversion`, idempotent attempt kimliği ve atomik token-family revoke ile eşzamanlı refresh/çıkış yarışlarına karşı korunur. Anonim kimlik uçları IP bazlı istek sınırına tabidir.
 
 ## Phase 2 Business and Booking Core
 

@@ -27,6 +27,9 @@ public static class AuthorizationServiceCollectionExtensions
             options.AddPolicy(AuthorizationPolicies.QueueStaff, policy =>
                 policy.RequireRole(nameof(UserRole.BusinessOwner), nameof(UserRole.Employee))
                     .RequireAssertion(HasValidTenantScope));
+            options.AddPolicy(AuthorizationPolicies.AppointmentStaff, policy =>
+                policy.RequireRole(nameof(UserRole.BusinessOwner), nameof(UserRole.Employee))
+                    .RequireAssertion(HasValidTenantScope));
         });
 
         return services;

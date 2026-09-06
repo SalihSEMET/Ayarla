@@ -40,8 +40,8 @@ public sealed class AppointmentNoShowService : IAppointmentNoShowService
             .Where(appointment =>
                 appointment.IsActive &&
                 appointment.Status == AppointmentStatus.Approved &&
-                appointment.StartAtUtc <= cutoffUtc)
-            .OrderBy(appointment => appointment.StartAtUtc)
+                appointment.EndAtUtc <= cutoffUtc)
+            .OrderBy(appointment => appointment.EndAtUtc)
             .Select(appointment => appointment.Id)
             .Take(_options.BatchSize)
             .ToListAsync(cancellationToken);
@@ -56,7 +56,7 @@ public sealed class AppointmentNoShowService : IAppointmentNoShowService
                     item => item.Id == appointmentId && item.IsActive,
                     cancellationToken);
             if (appointment?.Status != AppointmentStatus.Approved ||
-                appointment.StartAtUtc > cutoffUtc)
+                appointment.EndAtUtc > cutoffUtc)
             {
                 continue;
             }
@@ -69,7 +69,13 @@ public sealed class AppointmentNoShowService : IAppointmentNoShowService
                     reminder.Status != ReminderDeliveryStatus.Delivered &&
                     reminder.Status != ReminderDeliveryStatus.Suppressed)
                 .ToListAsync(cancellationToken);
-            appointment.TransitionTo(AppointmentStatus.NoShow, nowUtc);
+            appointment.TransitionTo(
+                AppointmentLifecycleAction.MarkNoShow,
+                AppointmentActorType.System,
+                actorUserId: null,
+                AppointmentStatusReason.AutomaticNoShow,
+                reasonNote: null,
+                nowUtc);
             foreach (var reminder in reminders)
             {
                 reminder.Suppress(nowUtc);

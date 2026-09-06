@@ -22,7 +22,7 @@ public sealed class SqlServerNoShowAutomationIntegrationTests
         new(2030, 1, 2, 10, 0, 0, TimeSpan.Zero);
 
     [SqlServerFact]
-    public async Task Only_overdue_approved_appointments_become_no_show_once()
+    public async Task Only_approved_appointments_past_service_end_and_grace_become_no_show_once()
     {
         var serverConnectionString = Environment.GetEnvironmentVariable(ConnectionStringVariable)
             ?? throw new InvalidOperationException(
@@ -54,6 +54,27 @@ public sealed class SqlServerNoShowAutomationIntegrationTests
             Assert.Equal(scenario.CustomerId, notification.RecipientUserId);
             Assert.Equal("appointment-no-show", notification.Data["type"]);
 
+            var expiryPush = new RecordingPushGateway();
+            await using (var context = CreateContext(connectionString))
+            {
+                var service = new AppointmentPendingExpiryService(
+                    context,
+                    new AppointmentLifecycleOptions { ExpiryBatchSize = 100 },
+                    expiryPush,
+                    new FixedTimeProvider(Now),
+                    NullLogger<AppointmentPendingExpiryService>.Instance);
+
+                Assert.Equal(1, await service.ProcessExpiredAsync());
+                Assert.Equal(0, await service.ProcessExpiredAsync());
+            }
+
+            var expiryNotification = Assert.Single(expiryPush.Notifications);
+            Assert.Equal(scenario.CustomerId, expiryNotification.RecipientUserId);
+            Assert.Equal("appointment-expired", expiryNotification.Data["type"]);
+            Assert.Equal(
+                $"appointment-expired-{scenario.OverduePendingId:N}",
+                expiryNotification.IdempotencyKey);
+
             await using var verification = CreateContext(connectionString);
             var appointments = await verification.Appointments
                 .IgnoreQueryFilters()
@@ -66,13 +87,33 @@ public sealed class SqlServerNoShowAutomationIntegrationTests
                 AppointmentStatus.Approved,
                 appointments[scenario.FutureApprovedId].Status);
             Assert.Equal(
-                AppointmentStatus.Pending,
+                AppointmentStatus.Approved,
+                appointments[scenario.InProgressApprovedId].Status);
+            Assert.Equal(
+                AppointmentStatus.Canceled,
                 appointments[scenario.OverduePendingId].Status);
-            var reminder = await verification.AppointmentReminders
+            Assert.Equal(
+                AppointmentStatusReason.ApprovalExpired,
+                appointments[scenario.OverduePendingId].StatusReason);
+            var reminders = await verification.AppointmentReminders
                 .IgnoreQueryFilters()
                 .AsNoTracking()
-                .SingleAsync(item => item.AppointmentId == scenario.OverdueApprovedId);
-            Assert.Equal(ReminderDeliveryStatus.Suppressed, reminder.Status);
+                .Where(item =>
+                    item.AppointmentId == scenario.OverdueApprovedId ||
+                    item.AppointmentId == scenario.OverduePendingId)
+                .ToListAsync();
+            Assert.Equal(2, reminders.Count);
+            Assert.All(
+                reminders,
+                reminder => Assert.Equal(ReminderDeliveryStatus.Suppressed, reminder.Status));
+            var expiryHistory = await verification.AppointmentStatusHistories
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .SingleAsync(history =>
+                    history.AppointmentId == scenario.OverduePendingId &&
+                    history.Reason == AppointmentStatusReason.ApprovalExpired);
+            Assert.Equal(AppointmentActorType.System, expiryHistory.ActorType);
+            Assert.Null(expiryHistory.ActorUserId);
         }
         finally
         {
@@ -111,14 +152,20 @@ public sealed class SqlServerNoShowAutomationIntegrationTests
             AddressDetail = "1",
             TimeZoneId = "Europe/Istanbul"
         };
-        var overdueStart = Now.UtcDateTime.AddMinutes(-20);
+        var overdueStart = Now.UtcDateTime.AddMinutes(-60);
         var overdueApproved = CreateAppointment(
             tenant.Id,
             customer.Id,
             employee.Id,
             service.Id,
             overdueStart);
-        overdueApproved.TransitionTo(AppointmentStatus.Approved, overdueStart.AddMinutes(-10));
+        overdueApproved.TransitionTo(
+            AppointmentLifecycleAction.Approve,
+            AppointmentActorType.BusinessOwner,
+            owner.Id,
+            AppointmentStatusReason.Approved,
+            reasonNote: null,
+            overdueStart.AddMinutes(-10));
         var futureApproved = CreateAppointment(
             tenant.Id,
             customer.Id,
@@ -126,8 +173,32 @@ public sealed class SqlServerNoShowAutomationIntegrationTests
             service.Id,
             Now.UtcDateTime.AddMinutes(30));
         futureApproved.TransitionTo(
-            AppointmentStatus.Approved,
+            AppointmentLifecycleAction.Approve,
+            AppointmentActorType.BusinessOwner,
+            owner.Id,
+            AppointmentStatusReason.Approved,
+            reasonNote: null,
             Now.UtcDateTime.AddMinutes(-5));
+        var inProgressStart = Now.UtcDateTime.AddMinutes(-20);
+        var inProgressApproved = Appointment.Create(
+            tenant.Id,
+            customer.Id,
+            employee.Id,
+            service.Id,
+            inProgressStart,
+            inProgressStart.AddMinutes(120),
+            inProgressStart.AddMinutes(120),
+            400m,
+            null,
+            inProgressStart.AddDays(-1),
+            inProgressStart);
+        inProgressApproved.TransitionTo(
+            AppointmentLifecycleAction.Approve,
+            AppointmentActorType.BusinessOwner,
+            owner.Id,
+            AppointmentStatusReason.Approved,
+            reasonNote: null,
+            Now.UtcDateTime.AddMinutes(-30));
         var overduePending = CreateAppointment(
             tenant.Id,
             customer.Id,
@@ -139,8 +210,15 @@ public sealed class SqlServerNoShowAutomationIntegrationTests
             overdueApproved.Id,
             customer.Id,
             AppointmentReminderType.TwoHoursBefore,
-            Now.UtcDateTime.AddMinutes(-30),
+            overdueStart.AddHours(-2),
             overdueStart);
+        var pendingReminder = AppointmentReminder.Create(
+            tenant.Id,
+            overduePending.Id,
+            customer.Id,
+            AppointmentReminderType.OneDayBefore,
+            overduePending.StartAtUtc.AddDays(-1),
+            overduePending.StartAtUtc);
 
         context.AddRange(
             tenant,
@@ -152,13 +230,16 @@ public sealed class SqlServerNoShowAutomationIntegrationTests
             business,
             overdueApproved,
             futureApproved,
+            inProgressApproved,
             overduePending,
-            reminder);
+            reminder,
+            pendingReminder);
         await context.SaveChangesAsync();
         return new NoShowScenario(
             customer.Id,
             overdueApproved.Id,
             futureApproved.Id,
+            inProgressApproved.Id,
             overduePending.Id);
     }
 
@@ -177,7 +258,9 @@ public sealed class SqlServerNoShowAutomationIntegrationTests
             startAtUtc.AddMinutes(30),
             startAtUtc.AddMinutes(30),
             400m,
-            null);
+            null,
+            startAtUtc.AddDays(-1),
+            startAtUtc);
 
     private static AppUser CreateUser(string email) => new()
     {
@@ -209,6 +292,7 @@ public sealed class SqlServerNoShowAutomationIntegrationTests
         Guid CustomerId,
         Guid OverdueApprovedId,
         Guid FutureApprovedId,
+        Guid InProgressApprovedId,
         Guid OverduePendingId);
 
     private sealed class RecordingPushGateway : IUserPushNotificationGateway

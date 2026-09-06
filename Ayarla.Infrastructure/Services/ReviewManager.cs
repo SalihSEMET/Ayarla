@@ -2,6 +2,7 @@ using System.Data;
 using Ayarla.Application.DTOs.Review;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.Application.Models.Auditing;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Persistence.Contexts;
@@ -13,11 +14,16 @@ public sealed class ReviewManager : IReviewManager
 {
     private readonly AppDbContext _context;
     private readonly TimeProvider _timeProvider;
+    private readonly ISecurityAuditWriter _auditWriter;
 
-    public ReviewManager(AppDbContext context, TimeProvider timeProvider)
+    public ReviewManager(
+        AppDbContext context,
+        TimeProvider timeProvider,
+        ISecurityAuditWriter auditWriter)
     {
         _context = context;
         _timeProvider = timeProvider;
+        _auditWriter = auditWriter;
     }
 
     public async Task<bool> CreateReviewAsync(Guid customerId, CreateReviewDto request)
@@ -43,8 +49,8 @@ public sealed class ReviewManager : IReviewManager
         var lockedBusinesses = await _context.Businesses
             .Where(business => business.Id == request.BusinessId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(
-                business => business.UpdatedAt,
-                changedAtUtc));
+                business => business.ReviewCount,
+                business => business.ReviewCount));
         if (lockedBusinesses != 1)
         {
             throw new ResourceNotFoundException("Business not found.");
@@ -69,6 +75,30 @@ public sealed class ReviewManager : IReviewManager
         if (appointment.Status != AppointmentStatus.Completed)
         {
             throw new ConflictException("Only a completed appointment can be reviewed.");
+        }
+
+        var hasPrivilegedTenantMembership = await _context.UserRoleAssignments
+            .IgnoreQueryFilters()
+            .AnyAsync(assignment =>
+                assignment.IsActive &&
+                assignment.UserId == customerId &&
+                assignment.TenantId == tenantId &&
+                (assignment.Role == UserRole.BusinessOwner ||
+                 assignment.Role == UserRole.Employee));
+        if (hasPrivilegedTenantMembership)
+        {
+            await _auditWriter.WriteAsync(new SecurityAuditWriteRequest(
+                tenantId,
+                SecurityAuditEventType.ReviewRejectedForPrivilegedTenantActor,
+                customerId,
+                "Appointment",
+                appointment.Id,
+                "privileged_tenant_actor",
+                "Review creation was rejected because the actor has an active privileged membership in the appointment tenant.",
+                changedAtUtc));
+            await transaction.CommitAsync();
+            throw new ForbiddenException(
+                "Owners and employees cannot review appointments at their own business.");
         }
 
         var alreadyReviewed = await _context.Reviews

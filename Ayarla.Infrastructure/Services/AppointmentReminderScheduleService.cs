@@ -40,6 +40,8 @@ public sealed class AppointmentReminderScheduleService : IAppointmentReminderSch
             .Where(reminder =>
                 ids.Contains(reminder.Id) &&
                 reminder.IsActive &&
+                reminder.Appointment.IsActive &&
+                reminder.Appointment.Status == AppointmentStatus.Approved &&
                 reminder.BackgroundJobId == null &&
                 (reminder.Status == ReminderDeliveryStatus.Pending ||
                  reminder.Status == ReminderDeliveryStatus.Failed))
@@ -73,6 +75,8 @@ public sealed class AppointmentReminderScheduleService : IAppointmentReminderSch
             .AsNoTracking()
             .Where(reminder =>
                 reminder.IsActive &&
+                reminder.Appointment.IsActive &&
+                reminder.Appointment.Status == AppointmentStatus.Approved &&
                 reminder.BackgroundJobId == null &&
                 (reminder.Status == ReminderDeliveryStatus.Pending ||
                  reminder.Status == ReminderDeliveryStatus.Failed))

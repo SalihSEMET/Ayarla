@@ -44,22 +44,60 @@ public class BookingPolicyTests
     public void Appointment_requires_utc_and_enforces_status_transitions()
     {
         var start = new DateTime(2026, 8, 20, 9, 0, 0, DateTimeKind.Utc);
+        var createdAt = start.AddDays(-1);
+        var customerId = Guid.CreateVersion7();
+        var ownerId = Guid.CreateVersion7();
+        var employeeUserId = Guid.CreateVersion7();
         var appointment = Appointment.Create(
             Guid.CreateVersion7(),
-            Guid.CreateVersion7(),
+            customerId,
             Guid.CreateVersion7(),
             Guid.CreateVersion7(),
             start,
             start.AddMinutes(30),
             start.AddMinutes(40),
             500m,
-            null);
+            null,
+            createdAt,
+            start);
 
         Assert.Throws<InvalidOperationException>(() =>
-            appointment.TransitionTo(AppointmentStatus.Completed, start));
+            appointment.TransitionTo(
+                AppointmentLifecycleAction.Complete,
+                AppointmentActorType.Employee,
+                employeeUserId,
+                AppointmentStatusReason.ServiceCompleted,
+                reasonNote: null,
+                start));
 
-        appointment.TransitionTo(AppointmentStatus.Approved, start);
-        appointment.TransitionTo(AppointmentStatus.Completed, start.AddMinutes(30));
+        appointment.TransitionTo(
+            AppointmentLifecycleAction.Approve,
+            AppointmentActorType.BusinessOwner,
+            ownerId,
+            AppointmentStatusReason.Approved,
+            reasonNote: null,
+            createdAt.AddHours(1));
+        appointment.TransitionTo(
+            AppointmentLifecycleAction.CheckIn,
+            AppointmentActorType.Employee,
+            employeeUserId,
+            AppointmentStatusReason.CheckedIn,
+            reasonNote: null,
+            start);
+        appointment.TransitionTo(
+            AppointmentLifecycleAction.StartService,
+            AppointmentActorType.Employee,
+            employeeUserId,
+            AppointmentStatusReason.ServiceStarted,
+            reasonNote: null,
+            start);
+        appointment.TransitionTo(
+            AppointmentLifecycleAction.Complete,
+            AppointmentActorType.Employee,
+            employeeUserId,
+            AppointmentStatusReason.ServiceCompleted,
+            reasonNote: null,
+            start.AddMinutes(30));
 
         Assert.Equal(AppointmentStatus.Completed, appointment.Status);
         Assert.False(appointment.BlocksAvailability);

@@ -120,16 +120,16 @@ gibi veri bütünlüğü problemlerini kapatmak.
 
 ### 2.1 — Acil NoShow düzeltmesi
 
-- [ ] Geçici güvenli kural olarak otomatik `NoShow` değerlendirmesini
+- [x] Geçici güvenli kural olarak otomatik `NoShow` değerlendirmesini
   `EndAtUtc + grace` sonrasına taşı.
-- [ ] Uzun hizmetin devam ederken `NoShow` olmadığını test et.
+- [x] Uzun hizmetin devam ederken `NoShow` olmadığını test et.
 
 Bu küçük düzeltme, daha kapsamlı durum modeli tamamlanana kadar yanlış terminal
 durumları engeller.
 
 ### 2.2 — Check-in ve hizmet durumları
 
-- [ ] `CheckedIn` ve `InProgress` durumlarını domain modeline ekle.
+- [~] `CheckedIn` ve `InProgress` durumlarını domain modeline ekle.
 - [ ] İzin verilen geçiş tablosunu tanımla.
 - [ ] Migration ve mevcut veri dönüşümünü oluştur.
 - [ ] Owner/employee API aksiyonlarını ekle.

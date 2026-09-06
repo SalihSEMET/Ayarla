@@ -18,11 +18,13 @@ public sealed class EmployeeOperationsExceptionMappingTests
         await using var context = CreateContext();
 
         await Assert.ThrowsAsync<ForbiddenException>(() =>
-            new EmployeeService(context).CreateEmployeeAsync(new CreateEmployeeDto()));
+            new EmployeeService(context, TimeProvider.System)
+                .CreateEmployeeAsync(new CreateEmployeeDto()));
         await Assert.ThrowsAsync<ForbiddenException>(() =>
-            new EmployeeServiceManager(context).AddServiceAsync(new CreateEmployeeServiceDto()));
+            new EmployeeServiceManager(context, TimeProvider.System)
+                .AddServiceAsync(new CreateEmployeeServiceDto()));
         await Assert.ThrowsAsync<ForbiddenException>(() =>
-            new EmployeeScheduleManager(context).AddScheduleAsync(
+            new EmployeeScheduleManager(context, TimeProvider.System).AddScheduleAsync(
                 new CreateEmployeeScheduleDto()));
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             new AnalyticsManager(context).GetGeneralStatsAsync(DateTime.UtcNow, DateTime.UtcNow));
@@ -38,7 +40,12 @@ public sealed class EmployeeOperationsExceptionMappingTests
             TimeProvider.System);
 
         await Assert.ThrowsAsync<RequestValidationException>(() =>
-            new EmployeePortalService(context).GetProfileAsync(Guid.Empty));
+            new EmployeePortalService(
+                    context,
+                    new AppointmentLifecycleOptions(),
+                    new AppointmentNoShowOptions(),
+                    TimeProvider.System)
+                .GetProfileAsync(Guid.Empty));
         await Assert.ThrowsAsync<RequestValidationException>(() =>
             attendance.ScanAsync(Guid.Empty, "token"));
         await Assert.ThrowsAsync<RequestValidationException>(() =>
@@ -51,10 +58,10 @@ public sealed class EmployeeOperationsExceptionMappingTests
         await using var context = CreateContext(Guid.CreateVersion7());
 
         await Assert.ThrowsAsync<RequestValidationException>(() =>
-            new EmployeeServiceManager(context).AddServiceAsync(
+            new EmployeeServiceManager(context, TimeProvider.System).AddServiceAsync(
                 new CreateEmployeeServiceDto { EmployeeId = Guid.Empty }));
         await Assert.ThrowsAsync<RequestValidationException>(() =>
-            new EmployeeScheduleManager(context).AddScheduleAsync(
+            new EmployeeScheduleManager(context, TimeProvider.System).AddScheduleAsync(
                 new CreateEmployeeScheduleDto
                 {
                     EmployeeId = Guid.CreateVersion7(),

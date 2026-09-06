@@ -4,6 +4,9 @@ namespace Ayarla.Application.DTOs.Appointment;
 
 public class CreateAppointmentDto
 {
+    [Required]
+    public Guid BookingRequestId { get; set; }
+
     public Guid BusinessId { get; set; }
     public Guid EmployeeId { get; set; }
     public Guid EmployeeServiceId { get; set; }

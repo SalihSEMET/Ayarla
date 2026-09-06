@@ -10,6 +10,7 @@ public class AppUser : BaseEntity
     public string Email { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
     public string NormalizedEmail { get; set; } = string.Empty;
+    public long AppointmentBookingRevision { get; private set; }
     public ICollection<UserRoleAssignment> RoleAssignments { get; set; } = new List<UserRoleAssignment>();
     public ICollection<AuthSession> Sessions { get; set; } = new List<AuthSession>();
     public ICollection<Business> OwnedBusinesses { get; set; } = new List<Business>();

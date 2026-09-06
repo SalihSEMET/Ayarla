@@ -12,9 +12,16 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-stat
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
+import {
+  getAppointmentReasonLabel,
+  getAppointmentStatusPresentation,
+  isActiveAppointmentStatus,
+} from '@/features/appointments/appointment-presentation';
+import { AppointmentTransitionConfirmation } from '@/features/appointments/components/appointment-transition-confirmation';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import {
+  AppointmentLifecycleAction,
   AppointmentStatus,
   type CustomerAppointment,
   type QueueEntry,
@@ -26,14 +33,6 @@ import { queueApi } from '@/services/api/queue-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
-
-const statusDetails = {
-  [AppointmentStatus.Pending]: { label: 'Onay bekliyor', tone: 'warning' },
-  [AppointmentStatus.Approved]: { label: 'Onaylandı', tone: 'success' },
-  [AppointmentStatus.Completed]: { label: 'Tamamlandı', tone: 'info' },
-  [AppointmentStatus.Canceled]: { label: 'İptal edildi', tone: 'danger' },
-  [AppointmentStatus.NoShow]: { label: 'Katılım olmadı', tone: 'neutral' },
-} as const;
 
 const queueStatusDetails = {
   [QueueEntryStatus.Waiting]: { label: 'Sırada bekliyor', tone: 'warning' },
@@ -98,16 +97,20 @@ function AppointmentCard({
   confirming,
   onCancel,
   onConfirm,
+  onReasonChange,
   onReview,
+  reason,
 }: {
   appointment: CustomerAppointment;
   canceling: boolean;
   confirming: boolean;
   onCancel: () => void;
   onConfirm: () => void;
+  onReasonChange: (reason: string) => void;
   onReview: () => void;
+  reason: string;
 }) {
-  const status = statusDetails[appointment.status];
+  const status = getAppointmentStatusPresentation(appointment.status);
 
   return (
     <AppCard style={styles.card}>
@@ -128,24 +131,33 @@ function AppointmentCard({
             Not: {appointment.customerNote}
           </AppText>
         ) : null}
+        <AppText muted variant="caption">
+          {getAppointmentReasonLabel(appointment.statusReason)} ·{' '}
+          {formatDateTime(appointment.statusChangedAtUtc)}
+        </AppText>
+        {appointment.statusReasonNote ? (
+          <AppText variant="caption">Neden: {appointment.statusReasonNote}</AppText>
+        ) : null}
+        {appointment.status === AppointmentStatus.Pending ? (
+          <AppText muted variant="caption">
+            İşletme onayı için son zaman: {formatDateTime(appointment.approvalDeadlineAtUtc)}
+          </AppText>
+        ) : null}
+        {appointment.canCancel ? (
+          <AppText muted variant="caption">
+            Online iptal için son zaman: {formatDateTime(appointment.cancelUntilUtc)}
+          </AppText>
+        ) : null}
       </View>
       {confirming ? (
-        <View style={styles.confirmation}>
-          <AppText variant="bodyStrong">Bu randevuyu iptal etmek istiyor musun?</AppText>
-          <View style={styles.actions}>
-            <AppButton
-              label="Vazgeç"
-              onPress={onCancel}
-              variant="ghost"
-            />
-            <AppButton
-              label="Evet, iptal et"
-              loading={canceling}
-              onPress={onConfirm}
-              variant="danger"
-            />
-          </View>
-        </View>
+        <AppointmentTransitionConfirmation
+          action={AppointmentLifecycleAction.Cancel}
+          loading={canceling}
+          onCancel={onCancel}
+          onConfirm={onConfirm}
+          onReasonChange={onReasonChange}
+          reason={reason}
+        />
       ) : null}
       {!confirming && appointment.canCancel ? (
         <AppButton label="Randevuyu iptal et" onPress={onCancel} variant="ghost" />
@@ -163,6 +175,7 @@ export function CustomerAppointmentsScreen() {
   const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [cancellationReason, setCancellationReason] = useState('');
   const appointments = useQuery({
     queryFn: ({ signal }) => customerApi.getAppointments(signal),
     queryKey: queryKeys.customer.appointments(queryScope),
@@ -173,9 +186,11 @@ export function CustomerAppointmentsScreen() {
     refetchInterval: 10_000,
   });
   const cancel = useMutation({
-    mutationFn: customerApi.cancelAppointment,
+    mutationFn: ({ appointmentId, reason }: { appointmentId: string; reason: string }) =>
+      customerApi.cancelAppointment(appointmentId, reason),
     onSuccess: async () => {
       setConfirmingId(null);
+      setCancellationReason('');
       await queryClient.invalidateQueries({
         queryKey: queryKeys.customer.appointments(queryScope),
       });
@@ -191,10 +206,8 @@ export function CustomerAppointmentsScreen() {
   });
 
   const upcoming =
-    appointments.data?.filter(
-      (appointment) =>
-        appointment.status === AppointmentStatus.Pending ||
-        appointment.status === AppointmentStatus.Approved,
+    appointments.data?.filter((appointment) =>
+      isActiveAppointmentStatus(appointment.status),
     ) ?? [];
   const history =
     appointments.data?.filter((appointment) => !upcoming.includes(appointment)) ?? [];
@@ -219,21 +232,31 @@ export function CustomerAppointmentsScreen() {
   const renderCard = (appointment: CustomerAppointment) => (
     <AppointmentCard
       appointment={appointment}
-      canceling={cancel.isPending && confirmingId === appointment.appointmentId}
+      canceling={
+        cancel.isPending && cancel.variables?.appointmentId === appointment.appointmentId
+      }
       confirming={confirmingId === appointment.appointmentId}
       key={appointment.appointmentId}
-      onCancel={() =>
+      onCancel={() => {
+        setCancellationReason('');
         setConfirmingId((current) =>
           current === appointment.appointmentId ? null : appointment.appointmentId,
-        )
+        );
+      }}
+      onConfirm={() =>
+        cancel.mutate({
+          appointmentId: appointment.appointmentId,
+          reason: cancellationReason.trim(),
+        })
       }
-      onConfirm={() => cancel.mutate(appointment.appointmentId)}
+      onReasonChange={setCancellationReason}
       onReview={() =>
         router.push({
           pathname: '/customer/appointments/[appointmentId]/review',
           params: { appointmentId: appointment.appointmentId },
         })
       }
+      reason={cancellationReason}
     />
   );
 
@@ -317,7 +340,6 @@ export function CustomerAppointmentsScreen() {
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   card: { gap: spacing.md },
   cardHeading: {
     alignItems: 'flex-start',
@@ -326,7 +348,6 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     justifyContent: 'space-between',
   },
-  confirmation: { gap: spacing.sm },
   details: { gap: spacing.xxs },
   grow: { flex: 1, gap: spacing.xxs, minWidth: 220 },
   hero: { paddingBottom: spacing.xl, paddingTop: spacing.xxl },

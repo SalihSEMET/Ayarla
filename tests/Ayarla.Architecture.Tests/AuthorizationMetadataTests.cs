@@ -1,4 +1,4 @@
-using Ayarla.Application.DTOs.Dashboard;
+using Ayarla.Application.DTOs.Appointment;
 using Ayarla.WebAPI.Authorization;
 using Ayarla.WebAPI.Controllers;
 using Ayarla.WebAPI.Hubs;
@@ -75,6 +75,20 @@ public class AuthorizationMetadataTests
     {
         AssertPolicy(typeof(NotificationController), AuthorizationPolicies.Customer);
         AssertPolicy(typeof(NotificationHub), AuthorizationPolicies.Customer);
+    }
+
+    [Fact]
+    public void Appointment_lifecycle_requires_tenant_staff_and_trusted_actor_context()
+    {
+        AssertPolicy(
+            typeof(AppointmentLifecycleController),
+            AuthorizationPolicies.AppointmentStaff);
+        Assert.Null(typeof(AppointmentLifecycleTransitionDto).GetProperty("TenantId"));
+        Assert.Null(typeof(AppointmentLifecycleTransitionDto).GetProperty("ActorUserId"));
+        Assert.Null(typeof(AppointmentLifecycleTransitionDto).GetProperty("ActorType"));
+        Assert.Null(typeof(CancelCustomerAppointmentDto).GetProperty("TenantId"));
+        Assert.Null(typeof(CancelCustomerAppointmentDto).GetProperty("ActorUserId"));
+        Assert.Null(typeof(DashboardController).GetMethod("UpdateStatus"));
     }
 
     [Fact]
@@ -192,14 +206,18 @@ public class AuthorizationMetadataTests
     [Fact]
     public void Protected_management_contracts_do_not_accept_tenant_id()
     {
-        var actionParameters = new[] { typeof(DashboardController), typeof(AnalyticsController) }
+        var actionParameters = new[]
+            {
+                typeof(DashboardController),
+                typeof(AnalyticsController),
+                typeof(AppointmentLifecycleController)
+            }
             .SelectMany(type => type.GetMethods())
             .SelectMany(method => method.GetParameters());
 
         Assert.DoesNotContain(
             actionParameters,
             parameter => string.Equals(parameter.Name, "tenantId", StringComparison.OrdinalIgnoreCase));
-        Assert.Null(typeof(UpdateAppointmentStatusDto).GetProperty("TenantId"));
         Assert.Null(typeof(Ayarla.Application.DTOs.Appointment.CreateAppointmentDto)
             .GetProperty("TenantId"));
         Assert.Null(typeof(Ayarla.Application.DTOs.Review.CreateReviewDto)

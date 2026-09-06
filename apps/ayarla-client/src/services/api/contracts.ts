@@ -278,6 +278,7 @@ export type AvailableAppointmentSlot = {
 };
 
 export type CreateAppointmentRequest = {
+  bookingRequestId: Guid;
   businessId: Guid;
   employeeId: Guid;
   employeeServiceId: Guid;

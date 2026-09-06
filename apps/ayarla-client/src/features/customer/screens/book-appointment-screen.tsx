@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
@@ -12,6 +13,15 @@ import { AppTopBar } from '@/components/ui/app-top-bar';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { radii, spacing } from '@/constants/theme';
+import {
+  createBookingDraft,
+  createBookingSubmissionState,
+  finishBookingSubmissionFailure,
+  finishBookingSubmissionSuccess,
+  prepareBookingSubmission,
+  shouldRetryBookingSubmission,
+  synchronizeBookingSubmissionDraft,
+} from '@/features/customer/booking/booking-submission';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
@@ -37,6 +47,7 @@ export function BookAppointmentScreen() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const bookingSubmission = useRef(createBookingSubmissionState());
 
   const business = useQuery({
     enabled: Boolean(businessId),
@@ -70,26 +81,55 @@ export function BookAppointmentScreen() {
       activeDate,
     ),
   });
+  const bookingDraft = useMemo(
+    () =>
+      selectedSlot
+        ? createBookingDraft({
+            businessId,
+            customerNote: note,
+            employeeId,
+            employeeServiceId: serviceId,
+            startAt: selectedSlot,
+          })
+        : null,
+    [businessId, employeeId, note, selectedSlot, serviceId],
+  );
   const booking = useMutation({
-    mutationFn: () => {
-      if (!selectedSlot) {
-        throw new Error('Önce uygun bir saat seçmelisin.');
-      }
-      return customerApi.bookAppointment({
-        businessId,
-        customerNote: note.trim() || undefined,
-        employeeId,
-        employeeServiceId: serviceId,
-        startAt: selectedSlot,
-      });
+    mutationFn: customerApi.bookAppointment,
+    onError: () => {
+      bookingSubmission.current = finishBookingSubmissionFailure(
+        bookingSubmission.current,
+      );
     },
     onSuccess: async () => {
+      bookingSubmission.current = finishBookingSubmissionSuccess();
       await queryClient.invalidateQueries({
         queryKey: queryKeys.customer.appointments(queryScope),
       });
       router.replace('/customer/appointments');
     },
+    retry: shouldRetryBookingSubmission,
   });
+  useEffect(() => {
+    bookingSubmission.current = synchronizeBookingSubmissionDraft(
+      bookingSubmission.current,
+      bookingDraft,
+    );
+  }, [bookingDraft]);
+
+  const submitBooking = () => {
+    if (!bookingDraft) return;
+
+    const prepared = prepareBookingSubmission(
+      bookingSubmission.current,
+      bookingDraft,
+      randomUUID,
+    );
+    bookingSubmission.current = prepared.state;
+    if (prepared.request) {
+      booking.mutate(prepared.request);
+    }
+  };
 
   if (business.isPending) {
     return (
@@ -221,11 +261,11 @@ export function BookAppointmentScreen() {
           </AppText>
         ) : null}
         <AppButton
-          disabled={!selectedSlot}
+          disabled={!bookingDraft}
           fullWidth
           label="Randevuyu oluştur"
           loading={booking.isPending}
-          onPress={() => booking.mutate()}
+          onPress={submitBooking}
         />
         <AppText muted variant="caption">
           Randevun oluşturulduğunda işletmenin onayını bekleyecek.

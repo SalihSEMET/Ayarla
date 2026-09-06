@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { AppButton } from '@/components/ui/app-button';
 import { AppCard } from '@/components/ui/app-card';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
@@ -11,26 +12,39 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-stat
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
+import {
+  getAppointmentActionLabel,
+  getAppointmentReasonLabel,
+  getAppointmentStatusPresentation,
+  isDestructiveAppointmentAction,
+} from '@/features/appointments/appointment-presentation';
+import { AppointmentTransitionConfirmation } from '@/features/appointments/components/appointment-transition-confirmation';
 import { QueueOperationsPanel } from '@/features/queue/components/queue-operations-panel';
 import { ApiError } from '@/services/api/api-client';
-import { AppointmentStatus } from '@/services/api/contracts';
+import type {
+  AppointmentLifecycleAction,
+  TenantAppointment,
+} from '@/services/api/contracts';
 import { employeeApi } from '@/services/api/employee-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
-import { formatCurrency, formatTime, getLocalDateKey } from '@/utils/formatters';
+import {
+  formatCurrency,
+  formatDateTime,
+  formatTime,
+  getLocalDateKey,
+} from '@/utils/formatters';
 
 const initialDate = getLocalDateKey();
-const appointmentStatuses = {
-  [AppointmentStatus.Pending]: { label: 'Onay bekliyor', tone: 'warning' },
-  [AppointmentStatus.Approved]: { label: 'Onaylandı', tone: 'success' },
-  [AppointmentStatus.Completed]: { label: 'Tamamlandı', tone: 'info' },
-  [AppointmentStatus.Canceled]: { label: 'İptal', tone: 'danger' },
-  [AppointmentStatus.NoShow]: { label: 'Gelmedi', tone: 'neutral' },
-} as const;
-
 export function EmployeeTodayScreen() {
+  const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
   const [date, setDate] = useState(initialDate);
+  const [pendingTransition, setPendingTransition] = useState<{
+    action: AppointmentLifecycleAction;
+    appointment: TenantAppointment;
+  } | null>(null);
+  const [transitionReason, setTransitionReason] = useState('');
   const profile = useQuery({
     queryFn: ({ signal }) => employeeApi.getProfile(signal),
     queryKey: queryKeys.employee.profile(queryScope),
@@ -40,6 +54,25 @@ export function EmployeeTodayScreen() {
     queryFn: ({ signal }) => employeeApi.getAppointments(date, signal),
     queryKey: queryKeys.employee.appointments.byDate(queryScope, date),
   });
+  const transitionAppointment = useMutation({
+    mutationFn: ({
+      action,
+      appointment,
+      reason,
+    }: NonNullable<typeof pendingTransition> & { reason?: string }) =>
+      employeeApi.transitionAppointment(appointment.id, action, reason),
+    onSuccess: async () => {
+      setPendingTransition(null);
+      setTransitionReason('');
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.employee.appointments.all(queryScope),
+      });
+    },
+  });
+  const transitionError =
+    transitionAppointment.error instanceof ApiError
+      ? transitionAppointment.error.message
+      : null;
 
   return (
     <AppScreen>
@@ -81,28 +114,73 @@ export function EmployeeTodayScreen() {
           title="Programın boş"
         />
       ) : null}
+      {transitionError ? <ErrorState message={transitionError} /> : null}
       <View style={styles.list}>
         {appointments.data?.map((appointment) => {
-          const status = appointmentStatuses[appointment.status];
+          const status = getAppointmentStatusPresentation(appointment.status);
+          const actions = appointment.allowedActions ?? [];
+          const isConfirming = pendingTransition?.appointment.id === appointment.id;
           return (
             <AppCard key={appointment.id} style={styles.appointment}>
-              <View style={styles.timeColumn}>
-                <AppText variant="heading">{formatTime(appointment.startAtUtc)}</AppText>
-                <AppText muted variant="caption">
-                  Bitiş {formatTime(appointment.endAtUtc)}
-                </AppText>
+              <View style={styles.appointmentHeading}>
+                <View style={styles.timeColumn}>
+                  <AppText variant="heading">{formatTime(appointment.startAtUtc)}</AppText>
+                  <AppText muted variant="caption">
+                    Bitiş {formatTime(appointment.endAtUtc)}
+                  </AppText>
+                </View>
+                <View style={styles.grow}>
+                  <AppText variant="bodyStrong">{appointment.customerName}</AppText>
+                  <AppText muted>{appointment.serviceName}</AppText>
+                  <AppText muted variant="caption">
+                    {formatCurrency(appointment.totalPrice)}
+                  </AppText>
+                  {appointment.customerNote ? (
+                    <AppText variant="caption">Not: {appointment.customerNote}</AppText>
+                  ) : null}
+                </View>
+                <StatusPill label={status.label} tone={status.tone} />
               </View>
-              <View style={styles.grow}>
-                <AppText variant="bodyStrong">{appointment.customerName}</AppText>
-                <AppText muted>{appointment.serviceName}</AppText>
-                <AppText muted variant="caption">
-                  {formatCurrency(appointment.totalPrice)}
-                </AppText>
-                {appointment.customerNote ? (
-                  <AppText variant="caption">Not: {appointment.customerNote}</AppText>
-                ) : null}
-              </View>
-              <StatusPill label={status.label} tone={status.tone} />
+              <AppText muted variant="caption">
+                {getAppointmentReasonLabel(appointment.statusReason)} ·{' '}
+                {formatDateTime(appointment.statusChangedAtUtc)}
+              </AppText>
+              {appointment.statusReasonNote ? (
+                <AppText variant="caption">Neden: {appointment.statusReasonNote}</AppText>
+              ) : null}
+              {isConfirming && pendingTransition ? (
+                <AppointmentTransitionConfirmation
+                  action={pendingTransition.action}
+                  loading={transitionAppointment.isPending}
+                  onCancel={() => {
+                    setPendingTransition(null);
+                    setTransitionReason('');
+                  }}
+                  onConfirm={() => {
+                    const reason = transitionReason.trim();
+                    transitionAppointment.mutate({
+                      ...pendingTransition,
+                      ...(reason ? { reason } : {}),
+                    });
+                  }}
+                  onReasonChange={setTransitionReason}
+                  reason={transitionReason}
+                />
+              ) : (
+                <View style={styles.actions}>
+                  {actions.map((action) => (
+                    <AppButton
+                      key={action}
+                      label={getAppointmentActionLabel(action)}
+                      onPress={() => {
+                        setTransitionReason('');
+                        setPendingTransition({ action, appointment });
+                      }}
+                      variant={isDestructiveAppointmentAction(action) ? 'ghost' : 'secondary'}
+                    />
+                  ))}
+                </View>
+              )}
             </AppCard>
           );
         })}
@@ -112,7 +190,11 @@ export function EmployeeTodayScreen() {
 }
 
 const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   appointment: {
+    gap: spacing.md,
+  },
+  appointmentHeading: {
     alignItems: 'flex-start',
     flexDirection: 'row',
     flexWrap: 'wrap',

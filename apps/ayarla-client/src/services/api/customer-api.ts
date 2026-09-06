@@ -50,8 +50,9 @@ export const customerApi = {
   getAppointments: (signal?: AbortSignal) =>
     authenticatedRequest<CustomerAppointment[]>('/api/appointment/mine', { signal }),
 
-  cancelAppointment: (appointmentId: string) =>
+  cancelAppointment: (appointmentId: string, reason: string) =>
     authenticatedRequest<void>(`/api/appointment/${appointmentId}/cancel`, {
+      body: { reason },
       method: 'PUT',
     }),
 

@@ -12,11 +12,19 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-stat
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
+import {
+  getAppointmentActionLabel,
+  getAppointmentReasonLabel,
+  getAppointmentStatusPresentation,
+  isDestructiveAppointmentAction,
+} from '@/features/appointments/appointment-presentation';
+import { AppointmentTransitionConfirmation } from '@/features/appointments/components/appointment-transition-confirmation';
 import { QueueOperationsPanel } from '@/features/queue/components/queue-operations-panel';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import {
   AppointmentStatus,
+  type AppointmentLifecycleAction,
   type TenantAppointment,
 } from '@/services/api/contracts';
 import { ownerApi } from '@/services/api/owner-api';
@@ -31,37 +39,6 @@ const startDateValue = new Date();
 startDateValue.setDate(startDateValue.getDate() - 29);
 const startDateInitial = getLocalDateKey(startDateValue);
 
-const appointmentStatuses = {
-  [AppointmentStatus.Pending]: { label: 'Onay bekliyor', tone: 'warning' },
-  [AppointmentStatus.Approved]: { label: 'Onaylandı', tone: 'success' },
-  [AppointmentStatus.Completed]: { label: 'Tamamlandı', tone: 'info' },
-  [AppointmentStatus.Canceled]: { label: 'İptal', tone: 'danger' },
-  [AppointmentStatus.NoShow]: { label: 'Gelmedi', tone: 'neutral' },
-} as const;
-
-const transitionLabels = {
-  [AppointmentStatus.Approved]: 'Onayla',
-  [AppointmentStatus.Completed]: 'Tamamlandı',
-  [AppointmentStatus.Canceled]: 'İptal et',
-  [AppointmentStatus.NoShow]: 'Gelmedi',
-} as const;
-
-type TransitionStatus = keyof typeof transitionLabels;
-
-function allowedTransitions(status: AppointmentStatus): TransitionStatus[] {
-  if (status === AppointmentStatus.Pending) {
-    return [AppointmentStatus.Approved, AppointmentStatus.Canceled];
-  }
-  if (status === AppointmentStatus.Approved) {
-    return [
-      AppointmentStatus.Completed,
-      AppointmentStatus.Canceled,
-      AppointmentStatus.NoShow,
-    ];
-  }
-  return [];
-}
-
 export function OwnerDashboardScreen() {
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
@@ -70,8 +47,9 @@ export function OwnerDashboardScreen() {
   const [endDate, setEndDate] = useState(endDateInitial);
   const [pendingTransition, setPendingTransition] = useState<{
     appointment: TenantAppointment;
-    status: TransitionStatus;
+    action: AppointmentLifecycleAction;
   } | null>(null);
+  const [transitionReason, setTransitionReason] = useState('');
   const validRange =
     /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
     /^\d{4}-\d{2}-\d{2}$/.test(endDate) &&
@@ -95,11 +73,16 @@ export function OwnerDashboardScreen() {
     queryFn: ({ signal }) => ownerApi.getAppointments(signal),
     queryKey: queryKeys.owner.appointments(queryScope),
   });
-  const updateStatus = useMutation({
-    mutationFn: ({ appointment, status }: NonNullable<typeof pendingTransition>) =>
-      ownerApi.updateAppointmentStatus(appointment.id, status),
+  const transitionAppointment = useMutation({
+    mutationFn: ({
+      action,
+      appointment,
+      reason,
+    }: NonNullable<typeof pendingTransition> & { reason?: string }) =>
+      ownerApi.transitionAppointment(appointment.id, action, reason),
     onSuccess: async () => {
       setPendingTransition(null);
+      setTransitionReason('');
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: queryKeys.owner.appointments(queryScope),
@@ -115,7 +98,9 @@ export function OwnerDashboardScreen() {
   });
 
   const transitionError =
-    updateStatus.error instanceof ApiError ? updateStatus.error.message : null;
+    transitionAppointment.error instanceof ApiError
+      ? transitionAppointment.error.message
+      : null;
 
   return (
     <AppScreen>
@@ -211,8 +196,8 @@ export function OwnerDashboardScreen() {
         ) : null}
         {transitionError ? <ErrorState message={transitionError} /> : null}
         {appointments.data?.map((appointment) => {
-          const status = appointmentStatuses[appointment.status];
-          const transitions = allowedTransitions(appointment.status);
+          const status = getAppointmentStatusPresentation(appointment.status);
+          const actions = appointment.allowedActions ?? [];
           const isConfirming = pendingTransition?.appointment.id === appointment.id;
           return (
             <AppCard key={appointment.id} style={styles.appointmentCard}>
@@ -230,41 +215,47 @@ export function OwnerDashboardScreen() {
                 {formatCurrency(appointment.totalPrice)}
                 {appointment.customerNote ? ` · Not: ${appointment.customerNote}` : ''}
               </AppText>
+              <AppText muted variant="caption">
+                {getAppointmentReasonLabel(appointment.statusReason)} ·{' '}
+                {formatDateTime(appointment.statusChangedAtUtc)}
+              </AppText>
+              {appointment.statusReasonNote ? (
+                <AppText variant="caption">Neden: {appointment.statusReasonNote}</AppText>
+              ) : null}
+              {appointment.status === AppointmentStatus.Pending ? (
+                <AppText muted variant="caption">
+                  Onay son zamanı: {formatDateTime(appointment.approvalDeadlineAtUtc)}
+                </AppText>
+              ) : null}
               {isConfirming && pendingTransition ? (
-                <View style={styles.confirmation}>
-                  <AppText variant="bodyStrong">
-                    Durumu “{transitionLabels[pendingTransition.status]}” olarak değiştir?
-                  </AppText>
-                  <View style={styles.actions}>
-                    <AppButton
-                      label="Vazgeç"
-                      onPress={() => setPendingTransition(null)}
-                      variant="ghost"
-                    />
-                    <AppButton
-                      label="Onayla"
-                      loading={updateStatus.isPending}
-                      onPress={() => updateStatus.mutate(pendingTransition)}
-                      variant={
-                        pendingTransition.status === AppointmentStatus.Canceled
-                          ? 'danger'
-                          : 'primary'
-                      }
-                    />
-                  </View>
-                </View>
+                <AppointmentTransitionConfirmation
+                  action={pendingTransition.action}
+                  loading={transitionAppointment.isPending}
+                  onCancel={() => {
+                    setPendingTransition(null);
+                    setTransitionReason('');
+                  }}
+                  onConfirm={() => {
+                    const reason = transitionReason.trim();
+                    transitionAppointment.mutate({
+                      ...pendingTransition,
+                      ...(reason ? { reason } : {}),
+                    });
+                  }}
+                  onReasonChange={setTransitionReason}
+                  reason={transitionReason}
+                />
               ) : (
                 <View style={styles.actions}>
-                  {transitions.map((nextStatus) => (
+                  {actions.map((action) => (
                     <AppButton
-                      key={nextStatus}
-                      label={transitionLabels[nextStatus]}
-                      onPress={() =>
-                        setPendingTransition({ appointment, status: nextStatus })
-                      }
-                      variant={
-                        nextStatus === AppointmentStatus.Canceled ? 'ghost' : 'secondary'
-                      }
+                      key={action}
+                      label={getAppointmentActionLabel(action)}
+                      onPress={() => {
+                        setTransitionReason('');
+                        setPendingTransition({ action, appointment });
+                      }}
+                      variant={isDestructiveAppointmentAction(action) ? 'ghost' : 'secondary'}
                     />
                   ))}
                 </View>
@@ -286,7 +277,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.md,
   },
-  confirmation: { gap: spacing.sm },
   grow: { flex: 1, gap: spacing.xxs, minWidth: 180 },
   hero: { gap: spacing.lg, paddingBottom: spacing.xl, paddingTop: spacing.xxl },
   metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },

@@ -1,7 +1,7 @@
 import { authenticatedRequest } from './authenticated-api';
 import type {
   ApiMessage,
-  AppointmentStatus,
+  AppointmentLifecycleAction,
   AttendanceQrCode,
   AttendanceShift,
   BusinessOpeningHourInput,
@@ -56,10 +56,17 @@ export const ownerApi = {
       signal,
     }),
 
-  updateAppointmentStatus: (appointmentId: string, newStatus: AppointmentStatus) =>
-    authenticatedRequest<ApiMessage>(
-      `/api/dashboard/appointments/${appointmentId}/status`,
-      { body: { newStatus }, method: 'PUT' },
+  transitionAppointment: (
+    appointmentId: string,
+    action: AppointmentLifecycleAction,
+    reason?: string,
+  ) =>
+    authenticatedRequest<TenantAppointment>(
+      `/api/appointment-lifecycle/${appointmentId}/transition`,
+      {
+        body: { action, ...(reason ? { reason } : {}) },
+        method: 'PUT',
+      },
     ),
 
   getStats: (startDate: string, endDate: string, signal?: AbortSignal) =>

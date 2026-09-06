@@ -1,6 +1,7 @@
 import { authenticatedRequest } from './authenticated-api';
 import type {
   ApiMessage,
+  AppointmentLifecycleAction,
   AttendanceScanResult,
   AttendanceShift,
   EmployeeProfile,
@@ -23,6 +24,19 @@ export const employeeApi = {
       query: { date },
       signal,
     }),
+
+  transitionAppointment: (
+    appointmentId: string,
+    action: AppointmentLifecycleAction,
+    reason?: string,
+  ) =>
+    authenticatedRequest<TenantAppointment>(
+      `/api/appointment-lifecycle/${appointmentId}/transition`,
+      {
+        body: { action, ...(reason ? { reason } : {}) },
+        method: 'PUT',
+      },
+    ),
 
   getServices: (signal?: AbortSignal) =>
     authenticatedRequest<EmployeeService[]>('/api/employee-portal/services', {

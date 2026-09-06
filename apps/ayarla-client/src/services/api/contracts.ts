@@ -295,7 +295,39 @@ export enum AppointmentStatus {
   Completed = 3,
   Canceled = 4,
   NoShow = 5,
+  CheckedIn = 6,
+  InProgress = 7,
 }
+
+export enum AppointmentLifecycleAction {
+  Approve = 1,
+  Reject = 2,
+  CheckIn = 3,
+  StartService = 4,
+  Complete = 5,
+  Cancel = 6,
+  MarkNoShow = 7,
+}
+
+export enum AppointmentStatusReason {
+  Created = 1,
+  Approved = 2,
+  RejectedByBusiness = 3,
+  CanceledByCustomer = 4,
+  CanceledByBusiness = 5,
+  CheckedIn = 6,
+  ServiceStarted = 7,
+  ServiceCompleted = 8,
+  ManualNoShow = 9,
+  AutomaticNoShow = 10,
+  ApprovalExpired = 11,
+  LegacyImport = 12,
+}
+
+export type AppointmentLifecycleTransitionRequest = {
+  action: AppointmentLifecycleAction;
+  reason?: string;
+};
 
 export type CustomerAppointment = {
   appointmentId: Guid;
@@ -308,6 +340,12 @@ export type CustomerAppointment = {
   startAtUtc: IsoDateTime;
   endAtUtc: IsoDateTime;
   status: AppointmentStatus;
+  statusReason: AppointmentStatusReason;
+  statusReasonNote: string | null;
+  statusChangedAtUtc: IsoDateTime;
+  approvalDeadlineAtUtc: IsoDateTime;
+  cancelUntilUtc: IsoDateTime;
+  allowedActions: AppointmentLifecycleAction[];
   totalPrice: number;
   customerNote: string | null;
   canCancel: boolean;
@@ -423,6 +461,12 @@ export type TenantAppointment = {
   startAtUtc: IsoDateTime;
   endAtUtc: IsoDateTime;
   status: AppointmentStatus;
+  statusReason: AppointmentStatusReason;
+  statusReasonNote: string | null;
+  statusChangedAtUtc: IsoDateTime;
+  approvalDeadlineAtUtc: IsoDateTime;
+  cancelUntilUtc: IsoDateTime;
+  allowedActions: AppointmentLifecycleAction[];
   totalPrice: number;
   customerNote: string | null;
 };

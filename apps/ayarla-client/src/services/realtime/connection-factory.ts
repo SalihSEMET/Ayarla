@@ -6,7 +6,15 @@ import {
 
 import { getHubUrl } from '@/services/api/api-config';
 
+import { CappedExponentialRetryPolicy } from './capped-exponential-retry-policy';
 import { getRealtimeAccessToken } from './realtime-auth';
+
+const automaticReconnectPolicy = new CappedExponentialRetryPolicy({
+  baseDelayMilliseconds: 1_000,
+  maxDelayMilliseconds: 30_000,
+  maxElapsedMilliseconds: 2 * 60_000,
+  maxRetryAttempts: 6,
+});
 
 export function createHubConnection(path: string) {
   return new HubConnectionBuilder()
@@ -18,7 +26,7 @@ export function createHubConnection(path: string) {
         HttpTransportType.LongPolling,
       withCredentials: true,
     })
-    .withAutomaticReconnect([0, 2_000, 5_000, 10_000, 30_000])
+    .withAutomaticReconnect(automaticReconnectPolicy)
     .configureLogging(LogLevel.Warning)
     .build();
 }

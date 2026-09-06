@@ -20,6 +20,8 @@ import type {
   BusinessProfile,
 } from '@/services/api/contracts';
 import { ownerApi } from '@/services/api/owner-api';
+import { queryKeys, type SessionQueryScope } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime, getLocalDateKey } from '@/utils/formatters';
 
@@ -42,14 +44,22 @@ function normalizeHours(profile: BusinessProfile) {
   });
 }
 
-function OpeningHoursEditor({ profile }: { profile: BusinessProfile }) {
+function OpeningHoursEditor({
+  profile,
+  queryScope,
+}: {
+  profile: BusinessProfile;
+  queryScope: SessionQueryScope;
+}) {
   const queryClient = useQueryClient();
   const theme = useAppTheme();
   const [days, setDays] = useState(() => normalizeHours(profile));
   const update = useMutation({
     mutationFn: () => ownerApi.updateOpeningHours(days),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['owner', 'profile'] });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.owner.profile(queryScope),
+      });
     },
   });
 
@@ -164,19 +174,25 @@ function OpeningHoursEditor({ profile }: { profile: BusinessProfile }) {
 
 export function OwnerMoreScreen() {
   const router = useRouter();
+  const theme = useAppTheme();
+  const queryScope = useSessionQueryScope();
+  const error = useSessionStore((state) => state.error);
   const session = useSessionStore((state) => state.session);
   const signOut = useSessionStore((state) => state.signOut);
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
   const [shiftDate, setShiftDate] = useState(initialShiftDate);
-  const profile = useQuery({ queryFn: ownerApi.getProfile, queryKey: ['owner', 'profile'] });
+  const profile = useQuery({
+    queryFn: ({ signal }) => ownerApi.getProfile(signal),
+    queryKey: queryKeys.owner.profile(queryScope),
+  });
   const shifts = useQuery({
     enabled: /^\d{4}-\d{2}-\d{2}$/.test(shiftDate),
-    queryFn: () => ownerApi.getAttendanceShifts(shiftDate),
-    queryKey: ['owner', 'attendance-shifts', shiftDate],
+    queryFn: ({ signal }) => ownerApi.getAttendanceShifts(shiftDate, signal),
+    queryKey: queryKeys.owner.attendanceShifts.byDate(queryScope, shiftDate),
   });
 
-  const switchAccess = () => {
-    showAccessSelection();
+  const switchAccess = async () => {
+    await showAccessSelection();
     router.replace('/select-access');
   };
   const logout = async () => {
@@ -206,7 +222,11 @@ export function OwnerMoreScreen() {
             description={`${profile.data.neighborhood}, ${profile.data.district}, ${profile.data.city} · ${profile.data.timeZoneId}`}
             title="Çalışma saatleri"
           />
-          <OpeningHoursEditor key={profile.data.businessId} profile={profile.data} />
+          <OpeningHoursEditor
+            key={profile.data.businessId}
+            profile={profile.data}
+            queryScope={queryScope}
+          />
         </View>
       ) : null}
 
@@ -254,8 +274,25 @@ export function OwnerMoreScreen() {
         <SectionHeading title="Hesap" />
         <AppCard style={styles.accountCard}>
           <AppText variant="bodyStrong">{session?.email}</AppText>
-          <AppButton label="Erişimi değiştir" onPress={switchAccess} variant="secondary" />
-          <AppButton label="Çıkış yap" onPress={() => void logout()} variant="ghost" />
+          <AppButton
+            label="Erişimi değiştir"
+            onPress={() => void switchAccess().catch(() => undefined)}
+            variant="secondary"
+          />
+          {error ? (
+            <AppText
+              accessibilityLiveRegion="assertive"
+              accessibilityRole="alert"
+              style={{ color: theme.danger }}
+              variant="caption">
+              {error}
+            </AppText>
+          ) : null}
+          <AppButton
+            label="Çıkış yap"
+            onPress={() => void logout().catch(() => undefined)}
+            variant="ghost"
+          />
         </AppCard>
       </View>
     </AppScreen>

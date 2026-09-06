@@ -10,14 +10,17 @@ import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
 import { adminApi } from '@/services/api/admin-api';
 import { ApiError } from '@/services/api/api-client';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency } from '@/utils/formatters';
 
 import { MetricCard } from '../../owner/components/metric-card';
 
 export function AdminOverviewScreen() {
+  const queryScope = useSessionQueryScope();
   const summary = useQuery({
-    queryFn: adminApi.getSummary,
-    queryKey: ['admin', 'summary'],
+    queryFn: ({ signal }) => adminApi.getSummary(signal),
+    queryKey: queryKeys.admin.summary(queryScope),
     refetchInterval: 60_000,
   });
 

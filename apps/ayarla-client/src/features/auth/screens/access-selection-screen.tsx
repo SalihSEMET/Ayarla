@@ -41,8 +41,8 @@ export function AccessSelectionScreen() {
     }
   };
 
-  const chooseCustomer = () => {
-    continueAsCustomer();
+  const chooseCustomer = async () => {
+    await continueAsCustomer();
     router.replace('/customer');
   };
 
@@ -53,7 +53,7 @@ export function AccessSelectionScreen() {
       <AppButton
         fullWidth
         label="Müşteri olarak devam et"
-        onPress={chooseCustomer}
+        onPress={() => void chooseCustomer().catch(() => undefined)}
         variant="secondary"
       />
       <View style={styles.dividerRow}>

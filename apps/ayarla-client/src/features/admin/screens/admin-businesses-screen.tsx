@@ -12,13 +12,16 @@ import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
 import { adminApi } from '@/services/api/admin-api';
 import { ApiError } from '@/services/api/api-client';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 
 export function AdminBusinessesScreen() {
+  const queryScope = useSessionQueryScope();
   const [search, setSearch] = useState('');
   const businesses = useQuery({
-    queryFn: adminApi.getBusinesses,
-    queryKey: ['admin', 'businesses'],
+    queryFn: ({ signal }) => adminApi.getBusinesses(signal),
+    queryKey: queryKeys.admin.businesses(queryScope),
   });
   const normalizedSearch = search.trim().toLocaleLowerCase('tr-TR');
   const visibleBusinesses = businesses.data?.filter((business) =>

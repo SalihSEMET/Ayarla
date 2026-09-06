@@ -14,6 +14,8 @@ import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { QueuePeriod } from '@/services/api/contracts';
 import { queueApi } from '@/services/api/queue-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 
 const periodLabels: Record<QueuePeriod, string> = {
   [QueuePeriod.Daily]: 'Bugün',
@@ -28,20 +30,24 @@ export function JoinQueueScreen() {
   }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
   const availability = useQuery({
     enabled: Boolean(businessId && serviceId),
-    queryFn: () => queueApi.getAvailability(businessId, serviceId),
-    queryKey: ['queue', 'availability', businessId, serviceId],
+    queryFn: ({ signal }) =>
+      queueApi.getAvailability(businessId, serviceId, signal),
+    queryKey: queryKeys.public.queueAvailability(businessId, serviceId),
     refetchInterval: 10_000,
   });
   const join = useMutation({
     mutationFn: () => queueApi.join(businessId, serviceId),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['customer', 'queues'] }),
         queryClient.invalidateQueries({
-          queryKey: ['queue', 'availability', businessId, serviceId],
+          queryKey: queryKeys.customer.queues(queryScope),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.public.queueAvailability(businessId, serviceId),
         }),
       ]);
     },

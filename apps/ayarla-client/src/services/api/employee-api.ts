@@ -15,16 +15,19 @@ export type ProposeServiceRequest = {
 };
 
 export const employeeApi = {
-  getProfile: () =>
-    authenticatedRequest<EmployeeProfile>('/api/employee-portal/me'),
+  getProfile: (signal?: AbortSignal) =>
+    authenticatedRequest<EmployeeProfile>('/api/employee-portal/me', { signal }),
 
-  getAppointments: (date: string) =>
+  getAppointments: (date: string, signal?: AbortSignal) =>
     authenticatedRequest<TenantAppointment[]>('/api/employee-portal/appointments', {
       query: { date },
+      signal,
     }),
 
-  getServices: () =>
-    authenticatedRequest<EmployeeService[]>('/api/employee-portal/services'),
+  getServices: (signal?: AbortSignal) =>
+    authenticatedRequest<EmployeeService[]>('/api/employee-portal/services', {
+      signal,
+    }),
 
   proposeService: (request: ProposeServiceRequest) =>
     authenticatedRequest<ApiMessage & { serviceId: string }>(
@@ -38,8 +41,9 @@ export const employeeApi = {
       method: 'POST',
     }),
 
-  getShifts: (date?: string) =>
+  getShifts: (date?: string, signal?: AbortSignal) =>
     authenticatedRequest<AttendanceShift[]>('/api/attendance/me/shifts', {
       query: { date },
+      signal,
     }),
 };

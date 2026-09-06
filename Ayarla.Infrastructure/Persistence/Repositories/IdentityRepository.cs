@@ -56,14 +56,16 @@ public sealed class IdentityRepository : IIdentityRepository
         string reason,
         CancellationToken cancellationToken = default)
     {
-        var sessions = await _context.AuthSessions
-            .Where(session => session.FamilyId == familyId)
-            .ToListAsync(cancellationToken);
-
-        foreach (var session in sessions)
-        {
-            session.Revoke(revokedAtUtc, reason);
-        }
+        await _context.AuthSessions
+            .Where(session =>
+                session.FamilyId == familyId &&
+                session.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(session => session.RevokedAtUtc, revokedAtUtc)
+                    .SetProperty(session => session.RevocationReason, reason)
+                    .SetProperty(session => session.UpdatedAt, revokedAtUtc),
+                cancellationToken);
     }
 
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>

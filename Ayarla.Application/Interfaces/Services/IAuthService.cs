@@ -6,7 +6,10 @@ public interface IAuthService
 {
     Task<AuthResponseDto> RegisterAsync(RegisterDto request, CancellationToken cancellationToken = default);
     Task<AuthResponseDto> LoginAsync(LoginDto request, CancellationToken cancellationToken = default);
-    Task<AuthResponseDto> RefreshAsync(string refreshToken, CancellationToken cancellationToken = default);
+    Task<AuthResponseDto> RefreshAsync(
+        string refreshToken,
+        Guid refreshAttemptId,
+        CancellationToken cancellationToken = default);
     Task RevokeAsync(
         string refreshToken,
         string? deviceInstallationId = null,

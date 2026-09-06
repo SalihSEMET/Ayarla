@@ -13,14 +13,17 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
 import { ApiError } from '@/services/api/api-client';
 import { ownerApi } from '@/services/api/owner-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { useAttendanceQrRealtime } from '@/services/realtime/use-attendance-qr-realtime';
 import { formatDateTime } from '@/utils/formatters';
 
 export function OwnerAttendanceQrScreen() {
-  const realtimeConnected = useAttendanceQrRealtime();
+  const queryScope = useSessionQueryScope();
+  const realtime = useAttendanceQrRealtime();
   const qr = useQuery({
-    queryFn: ownerApi.getAttendanceQr,
-    queryKey: ['owner', 'attendance-qr'],
+    queryFn: ({ signal }) => ownerApi.getAttendanceQr(signal),
+    queryKey: queryKeys.owner.attendanceQr(queryScope),
     refetchInterval: 30_000,
     refetchIntervalInBackground: true,
   });
@@ -34,9 +37,25 @@ export function OwnerAttendanceQrScreen() {
           title="Dinamik mesai QR"
         />
         <StatusPill
-          label={realtimeConnected ? 'SignalR canlı' : '30 sn REST yedeği'}
-          tone={realtimeConnected ? 'success' : 'neutral'}
+          label={realtime.status.label}
+          tone={realtime.status.tone}
         />
+        {realtime.phase === 'failed' ? (
+          <AppCard style={styles.realtimeRecovery}>
+            <View style={styles.realtimeRecoveryCopy}>
+              <AppText variant="bodyStrong">Canlı QR yenilemesi durdu</AppText>
+              <AppText muted variant="caption">
+                Kod 30 saniyelik REST yedeğiyle güncel kalır. Bağlantıyı şimdi yeniden
+                deneyebilirsin.
+              </AppText>
+            </View>
+            <AppButton
+              label="Canlı bağlantıyı yeniden dene"
+              onPress={realtime.retryNow}
+              variant="secondary"
+            />
+          </AppCard>
+        ) : null}
       </View>
       {qr.isPending ? <LoadingState label="Güvenli kod hazırlanıyor…" /> : null}
       {qr.isError ? (
@@ -83,5 +102,13 @@ const styles = StyleSheet.create({
   hero: { gap: spacing.md, paddingBottom: spacing.xl, paddingTop: spacing.xxl },
   qrCard: { alignItems: 'center', gap: spacing.lg, paddingVertical: spacing.xl },
   qrSurface: { backgroundColor: '#FFFFFF', padding: spacing.sm },
+  realtimeRecovery: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+    justifyContent: 'space-between',
+  },
+  realtimeRecoveryCopy: { flex: 1, gap: spacing.xs, minWidth: 240 },
   securityNote: { paddingVertical: spacing.lg, textAlign: 'center' },
 });

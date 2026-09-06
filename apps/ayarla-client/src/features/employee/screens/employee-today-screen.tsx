@@ -15,6 +15,8 @@ import { QueueOperationsPanel } from '@/features/queue/components/queue-operatio
 import { ApiError } from '@/services/api/api-client';
 import { AppointmentStatus } from '@/services/api/contracts';
 import { employeeApi } from '@/services/api/employee-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, formatTime, getLocalDateKey } from '@/utils/formatters';
 
 const initialDate = getLocalDateKey();
@@ -27,15 +29,16 @@ const appointmentStatuses = {
 } as const;
 
 export function EmployeeTodayScreen() {
+  const queryScope = useSessionQueryScope();
   const [date, setDate] = useState(initialDate);
   const profile = useQuery({
-    queryFn: employeeApi.getProfile,
-    queryKey: ['employee', 'profile'],
+    queryFn: ({ signal }) => employeeApi.getProfile(signal),
+    queryKey: queryKeys.employee.profile(queryScope),
   });
   const appointments = useQuery({
     enabled: /^\d{4}-\d{2}-\d{2}$/.test(date),
-    queryFn: () => employeeApi.getAppointments(date),
-    queryKey: ['employee', 'appointments', date],
+    queryFn: ({ signal }) => employeeApi.getAppointments(date, signal),
+    queryKey: queryKeys.employee.appointments.byDate(queryScope, date),
   });
 
   return (

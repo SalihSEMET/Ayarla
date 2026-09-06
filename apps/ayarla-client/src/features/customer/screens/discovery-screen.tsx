@@ -15,6 +15,8 @@ import { spacing } from '@/constants/theme';
 import { ApiError } from '@/services/api/api-client';
 import { BusinessSortOption } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 
 import { BusinessCard } from '../components/business-card';
 
@@ -25,6 +27,7 @@ type Coordinates = {
 
 export function DiscoveryScreen() {
   const router = useRouter();
+  const queryScope = useSessionQueryScope();
   const [draftSearch, setDraftSearch] = useState('');
   const [search, setSearch] = useState('');
   const [openNow, setOpenNow] = useState(false);
@@ -35,18 +38,28 @@ export function DiscoveryScreen() {
 
   const businesses = useQuery({
     placeholderData: keepPreviousData,
-    queryFn: () =>
-      customerApi.searchBusinesses({
-        latitude: coordinates?.latitude,
-        longitude: coordinates?.longitude,
-        openNow,
-        page,
-        pageSize: 12,
-        radiusKilometers: coordinates ? 25 : undefined,
-        search: search || undefined,
-        sort: coordinates ? BusinessSortOption.Distance : BusinessSortOption.Recommended,
-      }),
-    queryKey: ['discovery', { coordinates, openNow, page, search }],
+    queryFn: ({ signal }) =>
+      customerApi.searchBusinesses(
+        {
+          latitude: coordinates?.latitude,
+          longitude: coordinates?.longitude,
+          openNow,
+          page,
+          pageSize: 12,
+          radiusKilometers: coordinates ? 25 : undefined,
+          search: search || undefined,
+          sort: coordinates
+            ? BusinessSortOption.Distance
+            : BusinessSortOption.Recommended,
+        },
+        signal,
+      ),
+    queryKey: queryKeys.customer.discovery.search(queryScope, {
+      coordinates,
+      openNow,
+      page,
+      search,
+    }),
   });
 
   const requestMyLocation = async () => {

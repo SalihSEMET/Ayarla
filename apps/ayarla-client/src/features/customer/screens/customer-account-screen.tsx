@@ -11,6 +11,7 @@ import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import {
   AppointmentReminderType,
@@ -22,6 +23,8 @@ import {
   requestDeviceNotificationPermission,
 } from '@/services/notifications/device-notifications';
 import { syncCurrentPushDevice } from '@/services/notifications/push-registration';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
 
@@ -40,17 +43,20 @@ const reminderStatuses = {
 
 export function CustomerAccountScreen() {
   const router = useRouter();
+  const theme = useAppTheme();
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
+  const error = useSessionStore((state) => state.error);
   const session = useSessionStore((state) => state.session);
   const signOut = useSessionStore((state) => state.signOut);
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
   const reminders = useQuery({
-    queryFn: customerApi.getReminders,
-    queryKey: ['customer', 'reminders'],
+    queryFn: ({ signal }) => customerApi.getReminders(signal),
+    queryKey: queryKeys.customer.reminders(queryScope),
   });
   const permission = useQuery({
     queryFn: getDeviceNotificationPermission,
-    queryKey: ['device', 'notification-permission'],
+    queryKey: queryKeys.device.notificationPermission,
   });
   const requestPermission = useMutation({
     mutationFn: async () => {
@@ -59,12 +65,12 @@ export function CustomerAccountScreen() {
       return result;
     },
     onSuccess: (result) => {
-      queryClient.setQueryData(['device', 'notification-permission'], result);
+      queryClient.setQueryData(queryKeys.device.notificationPermission, result);
     },
   });
 
-  const switchAccess = () => {
-    showAccessSelection();
+  const switchAccess = async () => {
+    await showAccessSelection();
     router.replace('/select-access');
   };
 
@@ -90,11 +96,24 @@ export function CustomerAccountScreen() {
         {session?.tenants.length ? (
           <AppButton
             label="İşletme erişimine geç"
-            onPress={switchAccess}
+            onPress={() => void switchAccess().catch(() => undefined)}
             variant="secondary"
           />
         ) : null}
-        <AppButton label="Çıkış yap" onPress={() => void logout()} variant="ghost" />
+        {error ? (
+          <AppText
+            accessibilityLiveRegion="assertive"
+            accessibilityRole="alert"
+            style={{ color: theme.danger }}
+            variant="caption">
+            {error}
+          </AppText>
+        ) : null}
+        <AppButton
+          label="Çıkış yap"
+          onPress={() => void logout().catch(() => undefined)}
+          variant="ghost"
+        />
       </AppCard>
 
       <AppCard style={styles.permissionCard}>

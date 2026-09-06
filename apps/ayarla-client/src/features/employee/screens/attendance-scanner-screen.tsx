@@ -17,6 +17,8 @@ import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { AttendanceAction } from '@/services/api/contracts';
 import { employeeApi } from '@/services/api/employee-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatDateTime, getLocalDateKey } from '@/utils/formatters';
 
 const today = getLocalDateKey();
@@ -24,19 +26,22 @@ const today = getLocalDateKey();
 export function AttendanceScannerScreen() {
   const theme = useAppTheme();
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraActive, setCameraActive] = useState(false);
   const [manualToken, setManualToken] = useState('');
   const shifts = useQuery({
-    queryFn: () => employeeApi.getShifts(today),
-    queryKey: ['employee', 'shifts', today],
+    queryFn: ({ signal }) => employeeApi.getShifts(today, signal),
+    queryKey: queryKeys.employee.shifts.byDate(queryScope, today),
   });
   const scan = useMutation({
     mutationFn: employeeApi.scanAttendance,
     onSuccess: async () => {
       setCameraActive(false);
       setManualToken('');
-      await queryClient.invalidateQueries({ queryKey: ['employee', 'shifts'] });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.employee.shifts.all(queryScope),
+      });
     },
   });
 

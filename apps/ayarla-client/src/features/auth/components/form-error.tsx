@@ -17,6 +17,7 @@ export function FormError({ message }: FormErrorProps) {
   return (
     <View
       accessibilityLiveRegion="assertive"
+      accessibilityRole="alert"
       style={[styles.container, { backgroundColor: theme.dangerSoft }]}>
       <AppText style={{ color: theme.danger }} variant="caption">
         {message}

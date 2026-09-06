@@ -11,12 +11,22 @@ import type {
   UserRole,
 } from '@/services/api/contracts';
 import { getDeviceInstallationId } from '@/services/notifications/device-notifications';
+import {
+  getNextSessionEpoch,
+  hasSessionQueryBoundaryChanged,
+  type SessionQueryIdentity,
+} from '@/services/query/query-keys';
+import { clearSessionQueryBoundary } from '@/services/query/session-query-boundary';
 
+import {
+  coordinateSessionRefresh,
+  RefreshSupersededError,
+} from './refresh-coordinator';
 import { inferSessionMode, type SessionMode } from './session-routing';
 import {
   clearRefreshToken,
-  loadRefreshToken,
   saveRefreshToken,
+  takeRefreshTokenForSignOut,
 } from './session-secrets';
 
 export type Session = {
@@ -30,27 +40,60 @@ export type Session = {
   tenants: TenantAccess[];
 };
 
-type SessionStatus = 'anonymous' | 'authenticated' | 'hydrating';
+type SessionStatus =
+  | 'anonymous'
+  | 'authenticated'
+  | 'hydrating'
+  | 'hydration-error';
 
 type SessionState = {
   busy: boolean;
   error: string | null;
   mode: SessionMode | null;
   session: Session | null;
+  sessionEpoch: number;
   status: SessionStatus;
   clearError: () => void;
-  continueAsCustomer: () => void;
+  continueAsCustomer: () => Promise<void>;
   hydrate: () => Promise<void>;
   login: (request: LoginRequest) => Promise<void>;
   refresh: () => Promise<void>;
   registerBusiness: (request: RegisterBusinessRequest) => Promise<void>;
   registerCustomer: (request: RegisterCustomerRequest) => Promise<void>;
   selectTenant: (tenantId: string) => Promise<void>;
-  showAccessSelection: () => void;
+  showAccessSelection: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 
 let hydrationPromise: Promise<void> | null = null;
+let authenticationOperationVersion = 0;
+let sessionBoundaryOperation: Promise<void> = Promise.resolve();
+let signOutPromise: Promise<void> | null = null;
+
+class SessionOperationSupersededError extends Error {
+  constructor() {
+    super('Oturum işlemi tamamlanmadan önce daha yeni bir işlem başlatıldı.');
+    this.name = 'SessionOperationSupersededError';
+  }
+}
+
+class SignOutDurabilityError extends Error {
+  constructor() {
+    super(
+      'Oturum bu cihazda güvenli biçimde kapatılamadı. Bağlantını kontrol edip tekrar dene.',
+    );
+    this.name = 'SignOutDurabilityError';
+  }
+}
+
+function withSessionBoundaryLock<T>(operation: () => Promise<T>): Promise<T> {
+  const result = sessionBoundaryOperation.then(operation, operation);
+  sessionBoundaryOperation = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
 
 function toSession(response: AuthResponse): Session {
   return {
@@ -72,35 +115,116 @@ function getErrorMessage(error: unknown) {
   return 'Beklenmeyen bir hata oluştu.';
 }
 
+function getSessionQueryIdentity(
+  session: Session | null,
+  mode: SessionMode | null,
+): SessionQueryIdentity | null {
+  return session && mode
+    ? { mode, tenantId: session.tenantId, userId: session.userId }
+    : null;
+}
+
 export const useSessionStore = create<SessionState>((set, get) => {
+  const commitState = async (
+    response: AuthResponse,
+    preferredMode?: SessionMode | null,
+    expectedOperationVersion = authenticationOperationVersion,
+    persistRefreshToken = false,
+  ) =>
+    withSessionBoundaryLock(async () => {
+      if (expectedOperationVersion !== authenticationOperationVersion) {
+        throw new SessionOperationSupersededError();
+      }
+
+      if (persistRefreshToken) {
+        await saveRefreshToken(response.refreshToken);
+      }
+      if (expectedOperationVersion !== authenticationOperationVersion) {
+        throw new SessionOperationSupersededError();
+      }
+
+      const session = toSession(response);
+      const canPreserveCustomer =
+        preferredMode === 'customer' && session.roles.includes('Customer');
+      const canPreserveSelection =
+        preferredMode === 'selection' && session.tenants.length > 0;
+      const mode =
+        canPreserveCustomer || canPreserveSelection
+          ? preferredMode
+          : inferSessionMode(
+              session.tenantId,
+              session.roles,
+              session.tenants.length,
+            );
+      const currentIdentity = getSessionQueryIdentity(get().session, get().mode);
+      const nextIdentity = getSessionQueryIdentity(session, mode);
+      if (hasSessionQueryBoundaryChanged(currentIdentity, nextIdentity)) {
+        await clearSessionQueryBoundary();
+      }
+      if (expectedOperationVersion !== authenticationOperationVersion) {
+        throw new SessionOperationSupersededError();
+      }
+
+      set((state) => ({
+        busy: false,
+        error: null,
+        mode,
+        session,
+        sessionEpoch: getNextSessionEpoch(
+          state.sessionEpoch,
+          getSessionQueryIdentity(state.session, state.mode),
+          nextIdentity,
+        ),
+        status: 'authenticated',
+      }));
+    });
+
   const commit = async (
     response: AuthResponse,
     preferredMode?: SessionMode | null,
+    expectedOperationVersion = authenticationOperationVersion,
   ) => {
-    await saveRefreshToken(response.refreshToken);
-    const session = toSession(response);
-    const canPreserveCustomer =
-      preferredMode === 'customer' && session.roles.includes('Customer');
-    const canPreserveSelection =
-      preferredMode === 'selection' && session.tenants.length > 0;
-    set({
-      busy: false,
-      error: null,
-      mode:
-        canPreserveCustomer || canPreserveSelection
-          ? preferredMode
-          : inferSessionMode(session.tenantId, session.roles, session.tenants.length),
-      session,
-      status: 'authenticated',
-    });
+    await commitState(
+      response,
+      preferredMode,
+      expectedOperationVersion,
+      true,
+    );
   };
 
+  const transitionToAnonymous = (
+    expectedOperationVersion = authenticationOperationVersion,
+  ) =>
+    withSessionBoundaryLock(async () => {
+      if (expectedOperationVersion !== authenticationOperationVersion) return;
+      await clearSessionQueryBoundary();
+      if (expectedOperationVersion !== authenticationOperationVersion) return;
+      set((state) => ({
+        busy: false,
+        error: null,
+        mode: null,
+        session: null,
+        sessionEpoch: getNextSessionEpoch(
+          state.sessionEpoch,
+          getSessionQueryIdentity(state.session, state.mode),
+          null,
+        ),
+        status: 'anonymous',
+      }));
+    });
+
   const runAuthentication = async (operation: () => Promise<AuthResponse>) => {
-    set({ busy: true, error: null });
+    const operationVersion = await withSessionBoundaryLock(async () => {
+      const nextOperationVersion = ++authenticationOperationVersion;
+      set({ busy: true, error: null });
+      return nextOperationVersion;
+    });
     try {
-      await commit(await operation());
+      await commit(await operation(), undefined, operationVersion);
     } catch (error) {
-      set({ busy: false, error: getErrorMessage(error) });
+      if (operationVersion === authenticationOperationVersion) {
+        set({ busy: false, error: getErrorMessage(error) });
+      }
       throw error;
     }
   };
@@ -110,51 +234,68 @@ export const useSessionStore = create<SessionState>((set, get) => {
     error: null,
     mode: null,
     session: null,
+    sessionEpoch: 0,
     status: 'hydrating',
 
     clearError: () => set({ error: null }),
 
-    continueAsCustomer: () => {
-      const session = get().session;
-      if (session?.roles.includes('Customer')) {
-        set({ mode: 'customer' });
-      }
-    },
+    continueAsCustomer: () =>
+      withSessionBoundaryLock(async () => {
+        const state = get();
+        if (!state.session?.roles.includes('Customer') || state.mode === 'customer') {
+          return;
+        }
+        await clearSessionQueryBoundary();
+        set({
+          mode: 'customer',
+          sessionEpoch: getNextSessionEpoch(
+            state.sessionEpoch,
+            getSessionQueryIdentity(state.session, state.mode),
+            getSessionQueryIdentity(state.session, 'customer'),
+          ),
+        });
+      }),
 
     hydrate: async () => {
-      hydrationPromise ??= (async () => {
+      if (get().status === 'authenticated') return;
+      if (hydrationPromise) {
+        await hydrationPromise;
+        return;
+      }
+
+      set({ error: null, status: 'hydrating' });
+      const operation = (async () => {
         try {
-          const refreshToken = await loadRefreshToken();
-          if (!refreshToken) {
-            set({ status: 'anonymous' });
-            return;
+          await get().refresh();
+        } catch (error) {
+          // A 400/401 response already transitions to anonymous. Network,
+          // timeout, throttling and server errors retain the credential and
+          // expose a retryable bootstrap state instead.
+          if (get().status === 'hydrating') {
+            set({ error: getErrorMessage(error), status: 'hydration-error' });
           }
-          await commit(await authApi.refresh(refreshToken));
-        } catch {
-          await clearRefreshToken();
-          set({ mode: null, session: null, status: 'anonymous' });
         }
       })();
+      const trackedOperation = operation.finally(() => {
+        if (hydrationPromise === trackedOperation) hydrationPromise = null;
+      });
+      hydrationPromise = trackedOperation;
 
       await hydrationPromise;
     },
 
     login: (request) => runAuthentication(() => authApi.login(request)),
 
-    refresh: async () => {
-      const refreshToken = await loadRefreshToken();
-      if (!refreshToken) {
-        set({ mode: null, session: null, status: 'anonymous' });
-        throw new Error('Oturum yenileme bilgisi bulunamadı.');
+    refresh: () => {
+      if (signOutPromise) {
+        return Promise.reject(new RefreshSupersededError());
       }
-
-      try {
-        await commit(await authApi.refresh(refreshToken), get().mode);
-      } catch (error) {
-        await clearRefreshToken();
-        set({ mode: null, session: null, status: 'anonymous' });
-        throw error;
-      }
+      const operationVersion = authenticationOperationVersion;
+      return coordinateSessionRefresh({
+        onInvalidCredentials: () => transitionToAnonymous(operationVersion),
+        onRefreshSucceeded: (response) =>
+          commitState(response, get().mode, operationVersion),
+      });
     },
 
     registerBusiness: (request) =>
@@ -171,32 +312,78 @@ export const useSessionStore = create<SessionState>((set, get) => {
       await runAuthentication(() => authApi.selectTenant(accessToken, tenantId));
     },
 
-    showAccessSelection: () => {
-      if (get().session?.tenants.length) {
-        set({ mode: 'selection' });
-      }
-    },
-
-    signOut: async () => {
-      const refreshToken = await loadRefreshToken();
-      const deviceInstallationId = await getDeviceInstallationId();
-      await clearRefreshToken();
-      set({
-        busy: false,
-        error: null,
-        mode: null,
-        session: null,
-        status: 'anonymous',
-      });
-
-      if (refreshToken) {
-        try {
-          await authApi.revoke(refreshToken, deviceInstallationId ?? undefined);
-        } catch {
-          // Local credentials are already gone. A failed best-effort revoke
-          // must not keep the user signed in on this device.
+    showAccessSelection: () =>
+      withSessionBoundaryLock(async () => {
+        const state = get();
+        if (!state.session?.tenants.length || state.mode === 'selection') {
+          return;
         }
-      }
+        await clearSessionQueryBoundary();
+        set({
+          mode: 'selection',
+          sessionEpoch: getNextSessionEpoch(
+            state.sessionEpoch,
+            getSessionQueryIdentity(state.session, state.mode),
+            getSessionQueryIdentity(state.session, 'selection'),
+          ),
+        });
+      }),
+
+    signOut: () => {
+      if (signOutPromise) return signOutPromise;
+
+      const operation = withSessionBoundaryLock(async () => {
+        ++authenticationOperationVersion;
+        const deviceInstallationIdPromise = getDeviceInstallationId().catch(
+          () => null,
+        );
+        const credential = await takeRefreshTokenForSignOut();
+
+        let revokedByServer = false;
+        if (credential.refreshToken) {
+          const deviceInstallationId = await deviceInstallationIdPromise;
+          try {
+            await authApi.revoke(
+              credential.refreshToken,
+              deviceInstallationId ?? undefined,
+            );
+            revokedByServer = true;
+          } catch {
+            // Durable local removal is sufficient. If it failed too, the caller
+            // receives a retryable error below instead of a false-success logout.
+          }
+        }
+
+        if (!credential.persistedCredentialRemoved && !revokedByServer) {
+          const error = new SignOutDurabilityError();
+          set({ busy: false, error: error.message });
+          throw error;
+        }
+
+        if (!credential.persistedCredentialRemoved) {
+          // Server revocation made the retained token unusable. Clear the
+          // matching in-process credential while this auth boundary is locked.
+          await clearRefreshToken();
+        }
+        await clearSessionQueryBoundary();
+        set((state) => ({
+          busy: false,
+          error: null,
+          mode: null,
+          session: null,
+          sessionEpoch: getNextSessionEpoch(
+            state.sessionEpoch,
+            getSessionQueryIdentity(state.session, state.mode),
+            null,
+          ),
+          status: 'anonymous',
+        }));
+      });
+      const trackedOperation = operation.finally(() => {
+        if (signOutPromise === trackedOperation) signOutPromise = null;
+      });
+      signOutPromise = trackedOperation;
+      return trackedOperation;
     },
   };
 });

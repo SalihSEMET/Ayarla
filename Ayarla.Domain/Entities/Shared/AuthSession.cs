@@ -17,6 +17,7 @@ public class AuthSession : BaseEntity
     public DateTime ExpiresAtUtc { get; private set; }
     public DateTime? RevokedAtUtc { get; private set; }
     public string? ReplacedByTokenHash { get; private set; }
+    public Guid? RefreshAttemptId { get; private set; }
     public string? RevocationReason { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
@@ -49,15 +50,24 @@ public class AuthSession : BaseEntity
         };
     }
 
-    public void Rotate(DateTime revokedAtUtc, string replacementTokenHash)
+    public void Rotate(
+        DateTime revokedAtUtc,
+        string replacementTokenHash,
+        Guid refreshAttemptId)
     {
         if (string.IsNullOrWhiteSpace(replacementTokenHash))
         {
             throw new ArgumentException("Replacement token hash is required.", nameof(replacementTokenHash));
         }
 
+        if (refreshAttemptId == Guid.Empty)
+        {
+            throw new ArgumentException("Refresh attempt ID is required.", nameof(refreshAttemptId));
+        }
+
         Revoke(revokedAtUtc, "Rotated");
         ReplacedByTokenHash = replacementTokenHash;
+        RefreshAttemptId = refreshAttemptId;
     }
 
     public void Revoke(DateTime revokedAtUtc, string reason)

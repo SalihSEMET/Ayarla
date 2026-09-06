@@ -20,6 +20,8 @@ import {
   type EmployeeService,
 } from '@/services/api/contracts';
 import { ownerApi } from '@/services/api/owner-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, getLocalDateKey } from '@/utils/formatters';
 
 const initialScheduleDate = getLocalDateKey();
@@ -33,6 +35,7 @@ type DeleteTarget = { id: string; kind: 'employee' | 'schedule' | 'service' };
 
 export function OwnerTeamScreen() {
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
   const [email, setEmail] = useState('');
@@ -53,8 +56,8 @@ export function OwnerTeamScreen() {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const employees = useQuery({
-    queryFn: ownerApi.getEmployees,
-    queryKey: ['owner', 'employees'],
+    queryFn: ({ signal }) => ownerApi.getEmployees(signal),
+    queryKey: queryKeys.owner.employees(queryScope),
   });
   const activeEmployeeId =
     selectedEmployeeId ?? employees.data?.[0]?.id ?? null;
@@ -63,13 +66,14 @@ export function OwnerTeamScreen() {
   );
   const schedules = useQuery({
     enabled: Boolean(activeEmployeeId),
-    queryFn: () => ownerApi.getSchedules(activeEmployeeId ?? ''),
-    queryKey: ['owner', 'schedules', activeEmployeeId],
+    queryFn: ({ signal }) =>
+      ownerApi.getSchedules(activeEmployeeId ?? '', signal),
+    queryKey: queryKeys.owner.schedules.byEmployee(queryScope, activeEmployeeId),
   });
   const services = useQuery({
     enabled: Boolean(activeEmployeeId),
-    queryFn: () => ownerApi.getServices(activeEmployeeId ?? ''),
-    queryKey: ['owner', 'services', activeEmployeeId],
+    queryFn: ({ signal }) => ownerApi.getServices(activeEmployeeId ?? '', signal),
+    queryKey: queryKeys.owner.services.byEmployee(queryScope, activeEmployeeId),
   });
 
   const createEmployee = useMutation({
@@ -78,7 +82,9 @@ export function OwnerTeamScreen() {
       setEmail('');
       setTitle('');
       setSelectedEmployeeId(result.employeeId);
-      await queryClient.invalidateQueries({ queryKey: ['owner', 'employees'] });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.owner.employees(queryScope),
+      });
     },
   });
   const createSchedule = useMutation({
@@ -93,7 +99,10 @@ export function OwnerTeamScreen() {
     onSuccess: async () => {
       setScheduleNotes('');
       await queryClient.invalidateQueries({
-        queryKey: ['owner', 'schedules', activeEmployeeId],
+        queryKey: queryKeys.owner.schedules.byEmployee(
+          queryScope,
+          activeEmployeeId,
+        ),
       });
     },
   });
@@ -112,7 +121,10 @@ export function OwnerTeamScreen() {
       setBuffer('0');
       setPrice('0');
       await queryClient.invalidateQueries({
-        queryKey: ['owner', 'services', activeEmployeeId],
+        queryKey: queryKeys.owner.services.byEmployee(
+          queryScope,
+          activeEmployeeId,
+        ),
       });
     },
   });
@@ -126,7 +138,10 @@ export function OwnerTeamScreen() {
     onSuccess: async () => {
       setReviewingService(null);
       await queryClient.invalidateQueries({
-        queryKey: ['owner', 'services', activeEmployeeId],
+        queryKey: queryKeys.owner.services.byEmployee(
+          queryScope,
+          activeEmployeeId,
+        ),
       });
     },
   });
@@ -137,7 +152,10 @@ export function OwnerTeamScreen() {
       setReviewingService(null);
       setRejectionReason('');
       await queryClient.invalidateQueries({
-        queryKey: ['owner', 'services', activeEmployeeId],
+        queryKey: queryKeys.owner.services.byEmployee(
+          queryScope,
+          activeEmployeeId,
+        ),
       });
     },
   });
@@ -151,10 +169,21 @@ export function OwnerTeamScreen() {
       setDeleteTarget(null);
       if (target.kind === 'employee') {
         setSelectedEmployeeId(null);
-        await queryClient.invalidateQueries({ queryKey: ['owner', 'employees'] });
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.owner.employees(queryScope),
+        });
       } else {
         await queryClient.invalidateQueries({
-          queryKey: ['owner', `${target.kind}s`, activeEmployeeId],
+          queryKey:
+            target.kind === 'schedule'
+              ? queryKeys.owner.schedules.byEmployee(
+                  queryScope,
+                  activeEmployeeId,
+                )
+              : queryKeys.owner.services.byEmployee(
+                  queryScope,
+                  activeEmployeeId,
+                ),
         });
       }
     },

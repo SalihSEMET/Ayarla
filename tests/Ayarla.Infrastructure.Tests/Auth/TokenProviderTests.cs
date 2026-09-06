@@ -52,6 +52,27 @@ public class TokenProviderTests
         Assert.Equal(first.Hash, provider.HashToken(first.Token));
     }
 
+    [Fact]
+    public void Refresh_token_provider_derives_a_stable_attempt_scoped_replacement()
+    {
+        var provider = new RefreshTokenProvider();
+        var current = provider.GenerateToken();
+        var refreshAttemptId = Guid.CreateVersion7();
+
+        var first = provider.GenerateReplacementToken(current.Token, refreshAttemptId);
+        var retry = provider.GenerateReplacementToken(current.Token, refreshAttemptId);
+        var anotherAttempt = provider.GenerateReplacementToken(
+            current.Token,
+            Guid.CreateVersion7());
+
+        Assert.Equal(first, retry);
+        Assert.NotEqual(current.Token, first.Token);
+        Assert.NotEqual(first.Token, anotherAttempt.Token);
+        Assert.Equal(first.Hash, provider.HashToken(first.Token));
+        Assert.Throws<ArgumentException>(() =>
+            provider.GenerateReplacementToken(current.Token, Guid.Empty));
+    }
+
     private sealed class FixedTimeProvider : TimeProvider
     {
         private readonly DateTimeOffset _utcNow;

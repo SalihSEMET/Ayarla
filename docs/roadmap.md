@@ -83,35 +83,35 @@ gösterilmemesi; geçici ağ sorunlarının kullanıcıyı oturumdan atmaması.
 
 ### 1.1 — Oturuma bağlı query key yapısı
 
-- [ ] Merkezi query-key factory oluştur.
-- [ ] Hassas anahtarlara `userId`, `tenantId` veya session epoch ekle.
-- [ ] Owner, employee, customer, chat, reminder ve queue sorgularını geçir.
+- [x] Merkezi query-key factory oluştur.
+- [x] Hassas anahtarlara `userId`, `tenantId` veya session epoch ekle.
+- [x] Owner, employee, customer, chat, reminder ve queue sorgularını geçir.
 
 ### 1.2 — Oturum geçişinde cache temizliği
 
-- [ ] Çıkıştan önce eski oturumun çalışan sorgularını iptal et.
-- [ ] Giriş, çıkış ve tenant değişiminde ilgili cache'i kaldır.
-- [ ] Eski in-flight isteğin yeni oturum cache'ini doldurmasını engelle.
-- [ ] A kullanıcısı -> çıkış -> B kullanıcısı senaryosu için test ekle.
-- [ ] Tenant A -> Tenant B geçişi için test ekle.
+- [x] Çıkıştan önce eski oturumun çalışan sorgularını iptal et.
+- [x] Giriş, çıkış ve tenant değişiminde ilgili cache'i kaldır.
+- [x] Eski in-flight isteğin yeni oturum cache'ini doldurmasını engelle.
+- [x] A kullanıcısı -> çıkış -> B kullanıcısı senaryosu için test ekle.
+- [x] Tenant A -> Tenant B geçişi için test ekle.
 
 Tamamlanma ölçütü: Önceki kullanıcı veya tenant verisi bir kare dahi
 gösterilmemeli.
 
 ### 1.3 — Tek refresh koordinatörü
 
-- [ ] REST ve SignalR yenilemesini aynı single-flight mekanizmasına bağla.
-- [ ] Token rotation sonucunu atomik olarak store'a yaz.
-- [ ] Yalnız kesin 400/401 invalid-token sonucunda credential sil.
-- [ ] Timeout, offline, 429 ve 5xx durumlarında token'ı koru ve kontrollü retry yap.
-- [ ] Eşzamanlı REST 401 + SignalR reconnect testi ekle.
+- [x] REST ve SignalR yenilemesini aynı single-flight mekanizmasına bağla.
+- [x] Token rotation sonucunu atomik olarak store'a yaz.
+- [x] Yalnız kesin 400/401 invalid-token sonucunda credential sil.
+- [x] Timeout, offline, 429 ve 5xx durumlarında token'ı koru ve kontrollü retry yap.
+- [x] Eşzamanlı REST 401 + SignalR reconnect testi ekle.
 
 ### 1.4 — SignalR yeniden bağlanma
 
-- [ ] İlk `start()` hatası için iptal edilebilir retry döngüsü ekle.
-- [ ] Jitter ve üst sınırlı exponential backoff kullan.
-- [ ] Ağ geri geldiğinde bağlantıları yeniden başlat.
-- [ ] Retry tükendiğinde kullanıcıya/telemetriye görünür durum üret.
+- [x] İlk `start()` hatası için iptal edilebilir retry döngüsü ekle.
+- [x] Jitter ve üst sınırlı exponential backoff kullan.
+- [x] Ağ geri geldiğinde bağlantıları yeniden başlat.
+- [x] Retry tükendiğinde kullanıcıya/telemetriye görünür durum üret.
 
 ## 2. Randevu yaşam döngüsü ve doğruluğu
 
@@ -472,7 +472,8 @@ Paket 8–10 ihtiyaç ve kullanıcı verisine göre uygulanır. Marketplace ve �
 
 ## Sıradaki iş
 
-Birinci ana adım olan **0 — Güvenlik ağı ve geliştirme temeli** tamamlandı.
-Sıradaki ana adım **1 — Oturum ve istemci veri izolasyonu**dur; kullanıcı açıkça
+İkinci ana adım olan **1 — Oturum ve istemci veri izolasyonu** tamamlandı.
+Sıradaki ana adım **2 — Randevu yaşam döngüsü ve doğruluğu**dur; kullanıcı açıkça
 izin vermeden başlanmaz. Her ana adım ayrı `codex/` branch'inde ilerler, önemli
-alt işler İngilizce commit'lerle kaydedilir ve ana adım sonunda kontrol için durulur.
+alt işler İngilizce commit'lerle kaydedilir, `main` branch'ine gönderilir ve ana
+adım sonunda kontrol için durulur.

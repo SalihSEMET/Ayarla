@@ -15,17 +15,20 @@ import { radii, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 
 export function CreateReviewScreen() {
   const { appointmentId } = useLocalSearchParams<{ appointmentId: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const appointments = useQuery({
-    queryFn: customerApi.getAppointments,
-    queryKey: ['customer', 'appointments'],
+    queryFn: ({ signal }) => customerApi.getAppointments(signal),
+    queryKey: queryKeys.customer.appointments(queryScope),
   });
   const appointment = appointments.data?.find(
     (item) => item.appointmentId === appointmentId,
@@ -42,10 +45,12 @@ export function CreateReviewScreen() {
     },
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['customer', 'appointments'] }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.customer.appointments(queryScope),
+        }),
         appointment
           ? queryClient.invalidateQueries({
-              queryKey: ['business', appointment.businessId, 'reviews'],
+              queryKey: queryKeys.public.business.reviews(appointment.businessId),
             })
           : Promise.resolve(),
       ]);

@@ -15,6 +15,8 @@ import { radii, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
+import { queryKeys } from '@/services/query/query-keys';
+import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import {
   formatCurrency,
   formatDateLabel,
@@ -30,6 +32,7 @@ export function BookAppointmentScreen() {
   }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
@@ -37,8 +40,8 @@ export function BookAppointmentScreen() {
 
   const business = useQuery({
     enabled: Boolean(businessId),
-    queryFn: () => customerApi.getBusiness(businessId),
-    queryKey: ['business', businessId],
+    queryFn: ({ signal }) => customerApi.getBusiness(businessId, signal),
+    queryKey: queryKeys.public.business.detail(businessId),
   });
   const dates = useMemo(() => {
     if (!business.data) return [];
@@ -52,14 +55,20 @@ export function BookAppointmentScreen() {
   const activeDate = selectedDate ?? dates[0];
   const slots = useQuery({
     enabled: Boolean(businessId && employeeId && serviceId && activeDate),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       customerApi.getAvailableSlots(
         businessId,
         employeeId,
         serviceId,
         activeDate ?? '',
+        signal,
       ),
-    queryKey: ['slots', businessId, employeeId, serviceId, activeDate],
+    queryKey: queryKeys.public.slots(
+      businessId,
+      employeeId,
+      serviceId,
+      activeDate,
+    ),
   });
   const booking = useMutation({
     mutationFn: () => {
@@ -75,7 +84,9 @@ export function BookAppointmentScreen() {
       });
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['customer', 'appointments'] });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.customer.appointments(queryScope),
+      });
       router.replace('/customer/appointments');
     },
   });

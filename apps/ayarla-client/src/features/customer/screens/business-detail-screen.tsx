@@ -12,6 +12,7 @@ import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
 import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
+import { queryKeys } from '@/services/query/query-keys';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 
 const dayNames = [
@@ -29,13 +30,13 @@ export function BusinessDetailScreen() {
   const router = useRouter();
   const business = useQuery({
     enabled: Boolean(businessId),
-    queryFn: () => customerApi.getBusiness(businessId),
-    queryKey: ['business', businessId],
+    queryFn: ({ signal }) => customerApi.getBusiness(businessId, signal),
+    queryKey: queryKeys.public.business.detail(businessId),
   });
   const reviews = useQuery({
     enabled: Boolean(businessId),
-    queryFn: () => customerApi.getReviews(businessId),
-    queryKey: ['business', businessId, 'reviews'],
+    queryFn: ({ signal }) => customerApi.getReviews(businessId, signal),
+    queryKey: queryKeys.public.business.reviews(businessId),
   });
   const conversation = useMutation({
     mutationFn: () => customerApi.startConversation(businessId),

@@ -65,8 +65,8 @@ nonexistent custom sound is declared in the native bundle.
 ### 6.5 Automatic no-show processing
 
 Hangfire runs `appointment-no-show-automation` every five minutes. Approved
-appointments that remain unresolved beyond the configurable 15-minute grace
-period transition to `NoShow` in bounded batches. The process is idempotent,
+appointments that remain unresolved after their service end plus the configurable
+15-minute grace period transition to `NoShow` in bounded batches. The process is idempotent,
 uses `rowversion` concurrency protection, suppresses undelivered reminders and
 emits the corresponding customer notification.
 

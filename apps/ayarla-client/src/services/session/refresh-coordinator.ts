@@ -19,9 +19,13 @@ type RefreshCoordinatorCallbacks = {
 };
 
 type ActiveRefresh = {
-  callbacks: RefreshCoordinatorCallbacks;
-  promise: Promise<void>;
+  corePromise: Promise<RefreshCoreOutcome>;
+  subscriberCount: number;
 };
+
+type RefreshCoreOutcome =
+  | Readonly<{ error: ApiError; kind: 'invalid-credentials' }>
+  | Readonly<{ kind: 'succeeded'; response: AuthResponse }>;
 
 let activeRefresh: ActiveRefresh | null = null;
 
@@ -40,6 +44,7 @@ function isTransientRefreshError(error: unknown): error is ApiError {
   return (
     error instanceof ApiError &&
     (error.status === 0 ||
+      error.status === 408 ||
       error.status === 409 ||
       error.status === 429 ||
       error.status >= 500)
@@ -60,11 +65,13 @@ function wait(milliseconds: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 }
 
-async function runRefresh(getCallbacks: () => RefreshCoordinatorCallbacks) {
+async function runRefreshCore(): Promise<RefreshCoreOutcome> {
   const attempt = await beginRefreshAttempt();
   if (!attempt) {
-    await getCallbacks().onInvalidCredentials();
-    throw new ApiError(401, 'Oturum yenileme bilgisi bulunamadı.');
+    return {
+      error: new ApiError(401, 'Oturum yenileme bilgisi bulunamadı.'),
+      kind: 'invalid-credentials',
+    };
   }
 
   let response: AuthResponse | null = null;
@@ -80,8 +87,7 @@ async function runRefresh(getCallbacks: () => RefreshCoordinatorCallbacks) {
       if (isInvalidCredentialError(error)) {
         const cleared = await clearRefreshAttempt(attempt);
         if (!cleared) throw new RefreshSupersededError();
-        await getCallbacks().onInvalidCredentials();
-        throw error;
+        return { error, kind: 'invalid-credentials' };
       }
 
       if (
@@ -102,24 +108,43 @@ async function runRefresh(getCallbacks: () => RefreshCoordinatorCallbacks) {
   const completed = await completeRefreshAttempt(attempt, response.refreshToken);
   if (!completed) throw new RefreshSupersededError();
 
-  await getCallbacks().onRefreshSucceeded(response);
+  return { kind: 'succeeded', response };
+}
+
+async function publishRefreshOutcome(
+  corePromise: Promise<RefreshCoreOutcome>,
+  callbacks: RefreshCoordinatorCallbacks,
+) {
+  const outcome = await corePromise;
+  if (outcome.kind === 'succeeded') {
+    await callbacks.onRefreshSucceeded(outcome.response);
+    return;
+  }
+
+  try {
+    await callbacks.onInvalidCredentials();
+  } finally {
+    // Every subscriber observes the same definitive credential error even if
+    // its boundary-specific publication was itself superseded or rejected.
+    throw outcome.error;
+  }
 }
 
 export function coordinateSessionRefresh(callbacks: RefreshCoordinatorCallbacks) {
-  if (activeRefresh) {
-    // All callers share the network/storage operation, while the newest store
-    // boundary owns publication if the session changed during the request.
-    activeRefresh.callbacks = callbacks;
-    return activeRefresh.promise;
+  let entry = activeRefresh;
+  if (!entry) {
+    entry = {
+      corePromise: runRefreshCore(),
+      subscriberCount: 0,
+    };
+    activeRefresh = entry;
   }
 
-  const entry: ActiveRefresh = {
-    callbacks,
-    promise: Promise.resolve(),
-  };
-  entry.promise = runRefresh(() => entry.callbacks).finally(() => {
-    if (activeRefresh === entry) activeRefresh = null;
+  entry.subscriberCount += 1;
+  return publishRefreshOutcome(entry.corePromise, callbacks).finally(() => {
+    entry.subscriberCount -= 1;
+    if (activeRefresh === entry && entry.subscriberCount === 0) {
+      activeRefresh = null;
+    }
   });
-  activeRefresh = entry;
-  return entry.promise;
 }

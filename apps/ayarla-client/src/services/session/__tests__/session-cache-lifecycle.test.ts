@@ -96,6 +96,14 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+async function waitFor(predicate: () => boolean, failureMessage: string) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (predicate()) return;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  throw new Error(failureMessage);
+}
+
 describe('session cache lifecycle', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -243,6 +251,92 @@ describe('session cache lifecycle', () => {
     expect(useSessionStore.getState().status).toBe('anonymous');
     expect(useSessionStore.getState().session).toBeNull();
     expect(saveRefreshTokenMock).not.toHaveBeenCalled();
+  });
+
+  it('publishes a credential before a later failed authentication can supersede it', async () => {
+    const credentialWrite = deferred<void>();
+    const laterFailure = new Error('tenant-c unavailable');
+    const tenantB = response({
+      accessToken: 'tenant-b-access-token',
+      refreshToken: 'tenant-b-refresh-token',
+      tenantId: 'tenant-b',
+      tenants: [
+        {
+          roles: ['BusinessOwner'],
+          tenantId: 'tenant-b',
+          tenantName: 'Tenant B',
+        },
+      ],
+    });
+    saveRefreshTokenMock.mockReturnValueOnce(credentialWrite.promise);
+    authApiMock.selectTenant
+      .mockResolvedValueOnce(tenantB)
+      .mockRejectedValueOnce(laterFailure);
+
+    const firstSelection = useSessionStore.getState().selectTenant('tenant-b');
+    await waitFor(
+      () => saveRefreshTokenMock.mock.calls.length === 1,
+      'The first credential write did not start.',
+    );
+
+    const laterSelection = useSessionStore.getState().selectTenant('tenant-c');
+    const laterResult = expect(laterSelection).rejects.toBe(laterFailure);
+    expect(authApiMock.selectTenant).toHaveBeenCalledTimes(1);
+
+    credentialWrite.resolve();
+    await expect(firstSelection).resolves.toBeUndefined();
+    await laterResult;
+
+    expect(authApiMock.selectTenant).toHaveBeenCalledTimes(2);
+    expect(saveRefreshTokenMock).toHaveBeenCalledTimes(1);
+    expect(saveRefreshTokenMock).toHaveBeenCalledWith('tenant-b-refresh-token');
+    expect(useSessionStore.getState()).toEqual(
+      expect.objectContaining({
+        busy: false,
+        error: 'tenant-c unavailable',
+        session: expect.objectContaining({ tenantId: 'tenant-b' }),
+        status: 'authenticated',
+      }),
+    );
+  });
+
+  it('finishes sign-out before a later failed authentication starts', async () => {
+    const revoke = deferred<void>();
+    const loginFailure = new Error('login unavailable');
+    const userAScope = scope(response(), 5);
+    const userAKey = queryKeys.owner.appointments(userAScope);
+    appQueryClient.setQueryData(userAKey, ['user-a-appointment']);
+    authApiMock.revoke.mockReturnValue(revoke.promise);
+    authApiMock.login.mockRejectedValue(loginFailure);
+
+    const signOut = useSessionStore.getState().signOut();
+    await waitFor(
+      () => authApiMock.revoke.mock.calls.length === 1,
+      'The revoke request did not start.',
+    );
+
+    const login = useSessionStore.getState().login({
+      email: 'customer@example.com',
+      password: 'password',
+    });
+    const loginResult = expect(login).rejects.toBe(loginFailure);
+    expect(authApiMock.login).not.toHaveBeenCalled();
+
+    revoke.resolve();
+    await expect(signOut).resolves.toBeUndefined();
+    await loginResult;
+
+    expect(authApiMock.login).toHaveBeenCalledTimes(1);
+    expect(appQueryClient.getQueryData(userAKey)).toBeUndefined();
+    expect(useSessionStore.getState()).toEqual(
+      expect.objectContaining({
+        busy: false,
+        error: 'login unavailable',
+        mode: null,
+        session: null,
+        status: 'anonymous',
+      }),
+    );
   });
 
   it('signs out locally even when installation lookup fails', async () => {

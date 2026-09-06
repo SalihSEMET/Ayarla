@@ -18,7 +18,10 @@ import {
 } from '@/services/query/query-keys';
 import { clearSessionQueryBoundary } from '@/services/query/session-query-boundary';
 
-import { coordinateSessionRefresh } from './refresh-coordinator';
+import {
+  coordinateSessionRefresh,
+  RefreshSupersededError,
+} from './refresh-coordinator';
 import { inferSessionMode, type SessionMode } from './session-routing';
 import {
   clearRefreshToken,
@@ -65,6 +68,7 @@ type SessionState = {
 let hydrationPromise: Promise<void> | null = null;
 let authenticationOperationVersion = 0;
 let sessionBoundaryOperation: Promise<void> = Promise.resolve();
+let signOutPromise: Promise<void> | null = null;
 
 class SessionOperationSupersededError extends Error {
   constructor() {
@@ -210,14 +214,12 @@ export const useSessionStore = create<SessionState>((set, get) => {
     });
 
   const runAuthentication = async (operation: () => Promise<AuthResponse>) => {
-    const operationVersion = ++authenticationOperationVersion;
+    const operationVersion = await withSessionBoundaryLock(async () => {
+      const nextOperationVersion = ++authenticationOperationVersion;
+      set({ busy: true, error: null });
+      return nextOperationVersion;
+    });
     try {
-      await withSessionBoundaryLock(async () => {
-        if (operationVersion !== authenticationOperationVersion) {
-          throw new SessionOperationSupersededError();
-        }
-        set({ busy: true, error: null });
-      });
       await commit(await operation(), undefined, operationVersion);
     } catch (error) {
       if (operationVersion === authenticationOperationVersion) {
@@ -285,6 +287,9 @@ export const useSessionStore = create<SessionState>((set, get) => {
     login: (request) => runAuthentication(() => authApi.login(request)),
 
     refresh: () => {
+      if (signOutPromise) {
+        return Promise.reject(new RefreshSupersededError());
+      }
       const operationVersion = authenticationOperationVersion;
       return coordinateSessionRefresh({
         onInvalidCredentials: () => transitionToAnonymous(operationVersion),
@@ -324,54 +329,43 @@ export const useSessionStore = create<SessionState>((set, get) => {
         });
       }),
 
-    signOut: async () => {
-      const operationVersion = ++authenticationOperationVersion;
-      const deviceInstallationIdPromise = getDeviceInstallationId().catch(
-        () => null,
-      );
-      const credential = await withSessionBoundaryLock(async () => {
-        if (operationVersion !== authenticationOperationVersion) {
-          throw new SessionOperationSupersededError();
-        }
-        return takeRefreshTokenForSignOut();
-      });
+    signOut: () => {
+      if (signOutPromise) return signOutPromise;
 
-      let revokedByServer = false;
-      if (credential.refreshToken) {
-        const deviceInstallationId = await deviceInstallationIdPromise;
-        try {
-          await authApi.revoke(
-            credential.refreshToken,
-            deviceInstallationId ?? undefined,
-          );
-          revokedByServer = true;
-        } catch {
-          // Durable local removal is sufficient. If it failed too, the caller
-          // receives a retryable error below instead of a false-success logout.
-        }
-      }
+      const operation = withSessionBoundaryLock(async () => {
+        ++authenticationOperationVersion;
+        const deviceInstallationIdPromise = getDeviceInstallationId().catch(
+          () => null,
+        );
+        const credential = await takeRefreshTokenForSignOut();
 
-      if (!credential.persistedCredentialRemoved && !revokedByServer) {
-        const error = new SignOutDurabilityError();
-        if (operationVersion === authenticationOperationVersion) {
+        let revokedByServer = false;
+        if (credential.refreshToken) {
+          const deviceInstallationId = await deviceInstallationIdPromise;
+          try {
+            await authApi.revoke(
+              credential.refreshToken,
+              deviceInstallationId ?? undefined,
+            );
+            revokedByServer = true;
+          } catch {
+            // Durable local removal is sufficient. If it failed too, the caller
+            // receives a retryable error below instead of a false-success logout.
+          }
+        }
+
+        if (!credential.persistedCredentialRemoved && !revokedByServer) {
+          const error = new SignOutDurabilityError();
           set({ busy: false, error: error.message });
+          throw error;
         }
-        throw error;
-      }
 
-      await withSessionBoundaryLock(async () => {
-        if (operationVersion !== authenticationOperationVersion) {
-          throw new SessionOperationSupersededError();
-        }
         if (!credential.persistedCredentialRemoved) {
           // Server revocation made the retained token unusable. Clear the
           // matching in-process credential while this auth boundary is locked.
           await clearRefreshToken();
         }
         await clearSessionQueryBoundary();
-        if (operationVersion !== authenticationOperationVersion) {
-          throw new SessionOperationSupersededError();
-        }
         set((state) => ({
           busy: false,
           error: null,
@@ -385,6 +379,11 @@ export const useSessionStore = create<SessionState>((set, get) => {
           status: 'anonymous',
         }));
       });
+      const trackedOperation = operation.finally(() => {
+        if (signOutPromise === trackedOperation) signOutPromise = null;
+      });
+      signOutPromise = trackedOperation;
+      return trackedOperation;
     },
   };
 });

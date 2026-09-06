@@ -5,6 +5,7 @@ import { authApi } from '../../api/auth-api';
 import { authenticatedRequest } from '../../api/authenticated-api';
 import type { AuthResponse } from '../../api/contracts';
 import { getRealtimeAccessToken } from '../../realtime/realtime-auth';
+import { coordinateSessionRefresh } from '../refresh-coordinator';
 import {
   beginRefreshAttempt,
   clearRefreshToken,
@@ -109,6 +110,14 @@ async function waitForTenantSelectionCall() {
   throw new Error('Tenant selection did not start.');
 }
 
+async function waitForRevokeCall() {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (authApiMock.revoke.mock.calls.length > 0) return;
+    await Promise.resolve();
+  }
+  throw new Error('Revoke call did not start.');
+}
+
 async function switchToNewSessionBoundary() {
   await saveRefreshToken('user-b-refresh-token');
   useSessionStore.setState({
@@ -181,15 +190,17 @@ describe('shared refresh coordinator', () => {
     await waitForTenantSelectionCall();
     const joinedRefresh = useSessionStore.getState().refresh();
 
-    expect(joinedRefresh).toBe(firstRefresh);
+    const firstResult = expect(firstRefresh).rejects.toMatchObject({
+      name: 'SessionOperationSupersededError',
+    });
+    const joinedResult = expect(joinedRefresh).resolves.toBeUndefined();
     refreshResponse.resolve(response());
-    await expect(Promise.all([firstRefresh, joinedRefresh])).resolves.toEqual([
-      undefined,
-      undefined,
-    ]);
+    await firstResult;
+    await joinedResult;
     expect(useSessionStore.getState().session?.accessToken).toBe(
       'renewed-access-token',
     );
+    expect(authApiMock.refresh).toHaveBeenCalledTimes(1);
 
     tenantResponse.resolve(
       response({
@@ -205,6 +216,82 @@ describe('shared refresh coordinator', () => {
     );
     await selection;
     expect(useSessionStore.getState().session?.tenantId).toBe('tenant-b');
+  });
+
+  it('publishes success to a caller joining in the completion microtask gap', async () => {
+    const callbackStarted = deferred<void>();
+    const callbackCompletion = deferred<void>();
+    const joinedCreated = deferred<void>();
+    const refreshed = response();
+    const firstCallback = jest.fn(() => {
+      callbackStarted.resolve(undefined);
+      return callbackCompletion.promise;
+    });
+    const latestCallback = jest.fn();
+    authApiMock.refresh.mockResolvedValue(refreshed);
+
+    const firstRefresh = coordinateSessionRefresh({
+      onInvalidCredentials: jest.fn(),
+      onRefreshSucceeded: firstCallback,
+    });
+    await callbackStarted.promise;
+
+    let joinedRefresh!: Promise<void>;
+    callbackCompletion.resolve(undefined);
+    queueMicrotask(() => {
+      joinedRefresh = coordinateSessionRefresh({
+        onInvalidCredentials: jest.fn(),
+        onRefreshSucceeded: latestCallback,
+      });
+      joinedCreated.resolve(undefined);
+    });
+    await joinedCreated.promise;
+
+    await expect(firstRefresh).resolves.toBeUndefined();
+    await expect(joinedRefresh).resolves.toBeUndefined();
+
+    expect(firstCallback).toHaveBeenCalledTimes(1);
+    expect(latestCallback).toHaveBeenCalledTimes(1);
+    expect(latestCallback).toHaveBeenCalledWith(refreshed);
+    expect(authApiMock.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes invalid credentials to a caller joining in the completion microtask gap', async () => {
+    const callbackStarted = deferred<void>();
+    const callbackCompletion = deferred<void>();
+    const joinedCreated = deferred<void>();
+    const invalidCredentials = new ApiError(401, 'invalid refresh token');
+    const firstCallback = jest.fn(() => {
+      callbackStarted.resolve(undefined);
+      return callbackCompletion.promise;
+    });
+    const latestCallback = jest.fn();
+    authApiMock.refresh.mockRejectedValue(invalidCredentials);
+
+    const firstRefresh = coordinateSessionRefresh({
+      onInvalidCredentials: firstCallback,
+      onRefreshSucceeded: jest.fn(),
+    });
+    await callbackStarted.promise;
+
+    const firstResult = expect(firstRefresh).rejects.toBe(invalidCredentials);
+    let joinedRefresh!: Promise<void>;
+    callbackCompletion.reject(new Error('stale publication rejected'));
+    queueMicrotask(() => {
+      joinedRefresh = coordinateSessionRefresh({
+        onInvalidCredentials: latestCallback,
+        onRefreshSucceeded: jest.fn(),
+      });
+      joinedCreated.resolve(undefined);
+    });
+    await joinedCreated.promise;
+
+    await firstResult;
+    await expect(joinedRefresh).rejects.toBe(invalidCredentials);
+
+    expect(firstCallback).toHaveBeenCalledTimes(1);
+    expect(latestCallback).toHaveBeenCalledTimes(1);
+    expect(authApiMock.refresh).toHaveBeenCalledTimes(1);
   });
 
   it('does not replay a late REST 401 inside a newer session boundary', async () => {
@@ -273,7 +360,7 @@ describe('shared refresh coordinator', () => {
     await expect(loadRefreshToken()).resolves.toBe('rotated-refresh-token');
   });
 
-  it.each([0, 409, 429, 500])(
+  it.each([0, 408, 409, 429, 500])(
     'preserves the session and attempt after transient status %s is exhausted',
     async (status) => {
       jest.useFakeTimers();
@@ -308,6 +395,53 @@ describe('shared refresh coordinator', () => {
       await expect(loadRefreshToken()).resolves.toBeNull();
     },
   );
+
+  it('rejects late refresh while sign-out revokes a completed shared rotation', async () => {
+    const publicationStarted = deferred<void>();
+    const publicationCompletion = deferred<void>();
+    const revokeCompletion = deferred<void>();
+    const refreshed = response();
+    authApiMock.refresh.mockResolvedValue(refreshed);
+
+    const heldPublication = coordinateSessionRefresh({
+      onInvalidCredentials: jest.fn(),
+      onRefreshSucceeded: () => {
+        publicationStarted.resolve(undefined);
+        return publicationCompletion.promise;
+      },
+    });
+    await publicationStarted.promise;
+    await expect(loadRefreshToken()).resolves.toBe('rotated-refresh-token');
+
+    authApiMock.revoke.mockReturnValue(revokeCompletion.promise);
+    const signOut = useSessionStore.getState().signOut();
+    await waitForRevokeCall();
+    expect(authApiMock.revoke).toHaveBeenCalledWith(
+      'rotated-refresh-token',
+      undefined,
+    );
+
+    const lateRefresh = useSessionStore.getState().refresh();
+    const lateRefreshResult = expect(lateRefresh).rejects.toMatchObject({
+      name: 'RefreshSupersededError',
+    });
+    const joinedSignOut = useSessionStore.getState().signOut();
+    const signOutWasShared = joinedSignOut === signOut;
+
+    publicationCompletion.resolve(undefined);
+    await expect(heldPublication).resolves.toBeUndefined();
+    revokeCompletion.resolve(undefined);
+    await expect(signOut).resolves.toBeUndefined();
+    await lateRefreshResult;
+    await expect(joinedSignOut).resolves.toBeUndefined();
+
+    expect(signOutWasShared).toBe(true);
+    expect(authApiMock.refresh).toHaveBeenCalledTimes(1);
+    expect(authApiMock.revoke).toHaveBeenCalledTimes(1);
+    expect(useSessionStore.getState().status).toBe('anonymous');
+    expect(useSessionStore.getState().session).toBeNull();
+    await expect(loadRefreshToken()).resolves.toBeNull();
+  });
 
   it('does not resurrect a session after sign-out wins a refresh race', async () => {
     const refreshResponse = deferred<AuthResponse>();

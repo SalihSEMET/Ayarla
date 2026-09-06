@@ -48,15 +48,23 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
                 await scheduleService.ReconcileAsync();
             }
 
-            Assert.Equal(3, jobScheduler.Scheduled.Count);
+            Assert.Equal(2, jobScheduler.Scheduled.Count);
             await using (var verification = CreateContext(connectionString, null))
             {
+                var scheduledReminders = await verification.AppointmentReminders
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .ToListAsync();
                 Assert.All(
-                    await verification.AppointmentReminders
-                        .IgnoreQueryFilters()
-                        .AsNoTracking()
-                        .ToListAsync(),
+                    scheduledReminders.Where(reminder =>
+                        reminder.Id != scenario.SuppressedReminderId &&
+                        reminder.Id != scenario.PendingReminderId),
                     reminder => Assert.False(string.IsNullOrWhiteSpace(reminder.BackgroundJobId)));
+                Assert.All(
+                    scheduledReminders.Where(reminder =>
+                        reminder.Id == scenario.SuppressedReminderId ||
+                        reminder.Id == scenario.PendingReminderId),
+                    reminder => Assert.Null(reminder.BackgroundJobId));
             }
 
             var gateway = new RecordingGateway { FailNextAttempt = true };
@@ -88,6 +96,7 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
                     new FixedTimeProvider(Now));
                 await dispatcher.DispatchAsync(scenario.DirectReminderId);
                 await dispatcher.DispatchAsync(scenario.SuppressedReminderId);
+                await dispatcher.DispatchAsync(scenario.PendingReminderId);
             }
 
             Assert.Equal(2, gateway.Notifications.Count);
@@ -104,10 +113,13 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
             Assert.Equal(
                 ReminderDeliveryStatus.Suppressed,
                 reminders.Single(item => item.Id == scenario.SuppressedReminderId).Status);
+            Assert.Equal(
+                ReminderDeliveryStatus.Suppressed,
+                reminders.Single(item => item.Id == scenario.PendingReminderId).Status);
             Assert.Equal(2, reminders.Single(item => item.Id == scenario.RetryReminderId).AttemptCount);
 
             var queryService = new AppointmentReminderQueryService(finalContext);
-            Assert.Equal(3, (await queryService.GetForCustomerAsync(scenario.CustomerId)).Count);
+            Assert.Equal(4, (await queryService.GetForCustomerAsync(scenario.CustomerId)).Count);
             Assert.Empty(await finalContext.AppointmentReminders.AsNoTracking().ToListAsync());
         }
         finally
@@ -145,7 +157,16 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
             startAtUtc.AddMinutes(30),
             startAtUtc.AddMinutes(40),
             500m,
-            null);
+            null,
+            Now.UtcDateTime,
+            startAtUtc);
+        appointment.TransitionTo(
+            AppointmentLifecycleAction.Approve,
+            AppointmentActorType.BusinessOwner,
+            owner.Id,
+            AppointmentStatusReason.Approved,
+            reasonNote: null,
+            Now.UtcDateTime);
         var directReminder = AppointmentReminder.Create(
             tenant.Id,
             appointment.Id,
@@ -170,8 +191,16 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
             canceledStartAtUtc.AddMinutes(30),
             canceledStartAtUtc.AddMinutes(40),
             500m,
-            null);
-        canceledAppointment.TransitionTo(AppointmentStatus.Canceled, Now.UtcDateTime);
+            null,
+            Now.UtcDateTime,
+            canceledStartAtUtc);
+        canceledAppointment.TransitionTo(
+            AppointmentLifecycleAction.Cancel,
+            AppointmentActorType.Customer,
+            customer.Id,
+            AppointmentStatusReason.CanceledByCustomer,
+            "Customer changed plans.",
+            Now.UtcDateTime);
         var suppressedReminder = AppointmentReminder.Create(
             tenant.Id,
             canceledAppointment.Id,
@@ -179,6 +208,26 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
             AppointmentReminderType.OneDayBefore,
             Now.UtcDateTime,
             canceledStartAtUtc);
+        var pendingStartAtUtc = startAtUtc.AddDays(2);
+        var pendingAppointment = Appointment.Create(
+            tenant.Id,
+            customer.Id,
+            employee.Id,
+            service.Id,
+            pendingStartAtUtc,
+            pendingStartAtUtc.AddMinutes(30),
+            pendingStartAtUtc.AddMinutes(40),
+            500m,
+            null,
+            Now.UtcDateTime,
+            pendingStartAtUtc);
+        var pendingReminder = AppointmentReminder.Create(
+            tenant.Id,
+            pendingAppointment.Id,
+            customer.Id,
+            AppointmentReminderType.OneDayBefore,
+            Now.UtcDateTime,
+            pendingStartAtUtc);
 
         context.AddRange(
             tenant,
@@ -192,13 +241,16 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
             directReminder,
             retryReminder,
             canceledAppointment,
-            suppressedReminder);
+            suppressedReminder,
+            pendingAppointment,
+            pendingReminder);
         await context.SaveChangesAsync();
         return new ReminderScenario(
             customer.Id,
             directReminder.Id,
             retryReminder.Id,
-            suppressedReminder.Id);
+            suppressedReminder.Id,
+            pendingReminder.Id);
     }
 
     private static Business CreateBusiness(Guid tenantId, Guid ownerId) => new()
@@ -246,7 +298,8 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
         Guid CustomerId,
         Guid DirectReminderId,
         Guid RetryReminderId,
-        Guid SuppressedReminderId);
+        Guid SuppressedReminderId,
+        Guid PendingReminderId);
 
     private sealed class RecordingJobScheduler : IAppointmentReminderJobScheduler
     {

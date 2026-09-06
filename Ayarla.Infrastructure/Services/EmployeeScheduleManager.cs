@@ -1,3 +1,4 @@
+using System.Data;
 using Ayarla.Application.DTOs.EmployeeSchedule;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
@@ -10,17 +11,21 @@ namespace Ayarla.Infrastructure.Services;
 public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
 {
     private readonly AppDbContext _context;
+    private readonly TimeProvider _timeProvider;
 
-    public EmployeeScheduleManager(AppDbContext context)
+    public EmployeeScheduleManager(AppDbContext context, TimeProvider timeProvider)
     {
         _context = context;
+        _timeProvider = timeProvider;
     }
 
     public async Task<Guid> AddScheduleAsync(CreateEmployeeScheduleDto request)
     {
         var tenantId = GetRequiredTenantId();
         ValidateRequest(request);
-        await EnsureEmployeeExistsAsync(request.EmployeeId);
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+        await EmployeeBookingLock.AcquireAsync(_context, tenantId, request.EmployeeId);
         await EnsureScheduleDoesNotOverlapAsync(
             request.EmployeeId,
             request.WorkDate,
@@ -36,6 +41,7 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
             request.Notes));
         _context.EmployeeSchedules.Add(schedule);
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
         return schedule.Id;
     }
 
@@ -58,13 +64,18 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
 
     public async Task UpdateScheduleAsync(Guid id, CreateEmployeeScheduleDto request)
     {
+        var tenantId = GetRequiredTenantId();
         ValidateRequest(request);
-        var schedule = await GetScheduleAsync(id);
-        if (schedule.EmployeeId != request.EmployeeId)
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+        var employeeId = await GetScheduleEmployeeIdAsync(id);
+        if (employeeId != request.EmployeeId)
         {
             throw new ConflictException("A schedule cannot be transferred to another employee.");
         }
 
+        await EmployeeBookingLock.AcquireAsync(_context, tenantId, employeeId);
+        var schedule = await GetScheduleAsync(id);
         await EnsureScheduleDoesNotOverlapAsync(
             request.EmployeeId,
             request.WorkDate,
@@ -75,16 +86,24 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
             request.WorkDate,
             request.StartsAt,
             request.EndsAt,
-            request.Notes));
+            request.Notes,
+            _timeProvider.GetUtcNow().UtcDateTime));
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     public async Task DeleteScheduleAsync(Guid id)
     {
+        var tenantId = GetRequiredTenantId();
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+        var employeeId = await GetScheduleEmployeeIdAsync(id);
+        await EmployeeBookingLock.AcquireAsync(_context, tenantId, employeeId);
         var schedule = await GetScheduleAsync(id);
         schedule.IsActive = false;
-        schedule.UpdatedAt = DateTime.UtcNow;
+        schedule.UpdatedAt = _timeProvider.GetUtcNow().UtcDateTime;
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     private async Task EnsureScheduleDoesNotOverlapAsync(
@@ -106,16 +125,16 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
         }
     }
 
-    private async Task EnsureEmployeeExistsAsync(Guid employeeId)
-    {
-        if (!await _context.Employees.AnyAsync(employee => employee.Id == employeeId))
-        {
-            throw new ResourceNotFoundException("Employee not found.");
-        }
-    }
-
     private async Task<EmployeeSchedule> GetScheduleAsync(Guid id) =>
         await _context.EmployeeSchedules.SingleOrDefaultAsync(schedule => schedule.Id == id)
+        ?? throw new ResourceNotFoundException("Employee schedule not found.");
+
+    private async Task<Guid> GetScheduleEmployeeIdAsync(Guid id) =>
+        await _context.EmployeeSchedules
+            .AsNoTracking()
+            .Where(schedule => schedule.Id == id)
+            .Select(schedule => (Guid?)schedule.EmployeeId)
+            .SingleOrDefaultAsync()
         ?? throw new ResourceNotFoundException("Employee schedule not found.");
 
     private Guid GetRequiredTenantId() =>

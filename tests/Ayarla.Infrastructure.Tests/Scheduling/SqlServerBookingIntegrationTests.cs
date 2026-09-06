@@ -3,6 +3,7 @@ using Ayarla.Application.DTOs.Review;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Notifications;
+using Ayarla.Application.Models.Notifications;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Domain.Enums;
@@ -11,6 +12,8 @@ using Ayarla.Infrastructure.Services;
 using Ayarla.Infrastructure.Tests;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetTopologySuite.Geometries;
 using EmployeeServiceEntity = Ayarla.Domain.Entities.Tenant.EmployeeService;
 
@@ -99,6 +102,11 @@ public sealed class SqlServerBookingIntegrationTests
             AddressDetail = "2",
             TimeZoneId = "Europe/Istanbul"
         };
+        var firstBusinessHours = BusinessOpeningHour.CreateOpen(
+            firstBusiness.Id,
+            DayOfWeek.Wednesday,
+            new TimeOnly(9, 0),
+            new TimeOnly(13, 0));
 
         context.AddRange(
             firstTenant,
@@ -110,6 +118,7 @@ public sealed class SqlServerBookingIntegrationTests
             secondCustomer,
             firstBusiness,
             secondBusiness,
+            firstBusinessHours,
             firstEmployee,
             secondEmployee,
             service,
@@ -121,6 +130,7 @@ public sealed class SqlServerBookingIntegrationTests
             secondTenant.Id,
             firstBusiness.Id,
             secondBusiness.Id,
+            owner.Id,
             firstEmployeeUser.Id,
             firstEmployee.Id,
             service.Id,
@@ -136,9 +146,10 @@ public sealed class SqlServerBookingIntegrationTests
         var manager = new AppointmentManager(
             context,
             new FixedTimeProvider(Now),
-            new RecordingReminderScheduleService());
+            new AppointmentLifecycleOptions());
         var mismatchedRequest = new CreateAppointmentDto
         {
+            BookingRequestId = Guid.CreateVersion7(),
             BusinessId = scenario.SecondBusinessId,
             EmployeeId = scenario.EmployeeId,
             EmployeeServiceId = scenario.ServiceId,
@@ -182,13 +193,14 @@ public sealed class SqlServerBookingIntegrationTests
         var firstManager = new AppointmentManager(
             firstContext,
             new FixedTimeProvider(Now),
-            new RecordingReminderScheduleService());
+            new AppointmentLifecycleOptions());
         var secondManager = new AppointmentManager(
             secondContext,
             new FixedTimeProvider(Now),
-            new RecordingReminderScheduleService());
+            new AppointmentLifecycleOptions());
         var request = new CreateAppointmentDto
         {
+            BookingRequestId = Guid.CreateVersion7(),
             BusinessId = scenario.FirstBusinessId,
             EmployeeId = scenario.EmployeeId,
             EmployeeServiceId = scenario.ServiceId,
@@ -214,6 +226,8 @@ public sealed class SqlServerBookingIntegrationTests
         Assert.Equal(DateTimeKind.Utc, appointment.StartAtUtc.Kind);
         Assert.Equal(DateTimeKind.Utc, appointment.EndAtUtc.Kind);
         Assert.Equal(DateTimeKind.Utc, appointment.ReservedUntilUtc.Kind);
+        Assert.Equal(Now.UtcDateTime.AddMinutes(720), appointment.ApprovalDeadlineAtUtc);
+        Assert.Equal(AppointmentStatusReason.Created, appointment.StatusReason);
         var reminders = await verification.AppointmentReminders
             .IgnoreQueryFilters()
             .AsNoTracking()
@@ -225,20 +239,60 @@ public sealed class SqlServerBookingIntegrationTests
             [AppointmentReminderType.OneDayBefore, AppointmentReminderType.TwoHoursBefore],
             reminders.Select(reminder => reminder.Type).ToArray());
         Assert.All(reminders, reminder => Assert.Equal(appointment.CustomerId, reminder.RecipientUserId));
+        Assert.All(reminders, reminder => Assert.Null(reminder.BackgroundJobId));
+        var createdHistory = Assert.Single(await verification.AppointmentStatusHistories
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(history => history.AppointmentId == appointment.Id)
+            .ToListAsync());
+        Assert.Null(createdHistory.FromStatus);
+        Assert.Equal(AppointmentStatus.Pending, createdHistory.ToStatus);
+        Assert.Equal(AppointmentActorType.Customer, createdHistory.ActorType);
+        Assert.Equal(appointment.CustomerId, createdHistory.ActorUserId);
 
         await AssertCustomerReadAndCancellationAsync(
             connectionString,
             scenario,
             appointment.CustomerId,
             appointment.Id);
+        await AssertLifecycleConcurrencyAsync(connectionString, scenario, appointment.CustomerId);
         await AssertEmployeePortalAsync(connectionString, scenario, appointment.Id);
 
-        appointment.TransitionTo(AppointmentStatus.Approved, Now.UtcDateTime);
-        appointment.TransitionTo(AppointmentStatus.Completed, Now.AddMinutes(1).UtcDateTime);
+        appointment.TransitionTo(
+            AppointmentLifecycleAction.Approve,
+            AppointmentActorType.BusinessOwner,
+            scenario.OwnerId,
+            AppointmentStatusReason.Approved,
+            reasonNote: null,
+            Now.UtcDateTime);
+        appointment.TransitionTo(
+            AppointmentLifecycleAction.CheckIn,
+            AppointmentActorType.Employee,
+            scenario.FirstEmployeeUserId,
+            AppointmentStatusReason.CheckedIn,
+            reasonNote: null,
+            appointment.StartAtUtc);
+        appointment.TransitionTo(
+            AppointmentLifecycleAction.StartService,
+            AppointmentActorType.Employee,
+            scenario.FirstEmployeeUserId,
+            AppointmentStatusReason.ServiceStarted,
+            reasonNote: null,
+            appointment.StartAtUtc);
+        appointment.TransitionTo(
+            AppointmentLifecycleAction.Complete,
+            AppointmentActorType.Employee,
+            scenario.FirstEmployeeUserId,
+            AppointmentStatusReason.ServiceCompleted,
+            reasonNote: null,
+            appointment.EndAtUtc);
         await verification.SaveChangesAsync();
 
         await using var reviewContext = CreateContext(connectionString, null);
-        var reviewManager = new ReviewManager(reviewContext, new FixedTimeProvider(Now.AddMinutes(2)));
+        var reviewManager = new ReviewManager(
+            reviewContext,
+            new FixedTimeProvider(Now.AddMinutes(2)),
+            new SecurityAuditWriter(reviewContext));
         await reviewManager.CreateReviewAsync(appointment.CustomerId, new CreateReviewDto
         {
             BusinessId = scenario.FirstBusinessId,
@@ -268,11 +322,12 @@ public sealed class SqlServerBookingIntegrationTests
         var manager = new AppointmentManager(
             context,
             new FixedTimeProvider(Now),
-            new RecordingReminderScheduleService());
+            new AppointmentLifecycleOptions());
         var canceledAppointmentId = await manager.CreateAppointmentAsync(
             appointmentOwnerId,
             new CreateAppointmentDto
             {
+                BookingRequestId = Guid.CreateVersion7(),
                 BusinessId = scenario.FirstBusinessId,
                 EmployeeId = scenario.EmployeeId,
                 EmployeeServiceId = scenario.ServiceId,
@@ -289,12 +344,42 @@ public sealed class SqlServerBookingIntegrationTests
         Assert.Equal("First Business", cancelable.BusinessName);
         Assert.Equal("Haircut", cancelable.ServiceName);
         Assert.True(cancelable.CanCancel);
+        Assert.Equal(
+            cancelable.StartAtUtc.AddMinutes(-120),
+            cancelable.CancelUntilUtc);
+        Assert.Equal(
+            [AppointmentLifecycleAction.Cancel],
+            cancelable.AllowedActions);
         Assert.False(cancelable.CanReview);
         Assert.Empty(await manager.GetCustomerAppointmentsAsync(otherCustomerId));
 
+        await using (var cutoffContext = CreateContext(connectionString, null))
+        {
+            var cutoffManager = new AppointmentManager(
+                cutoffContext,
+                new FixedTimeProvider(cancelable.CancelUntilUtc),
+                new AppointmentLifecycleOptions());
+            var atCutoff = Assert.Single(
+                await cutoffManager.GetCustomerAppointmentsAsync(appointmentOwnerId),
+                item => item.AppointmentId == canceledAppointmentId);
+            Assert.False(atCutoff.CanCancel);
+            Assert.Empty(atCutoff.AllowedActions);
+            await Assert.ThrowsAsync<ConflictException>(() =>
+                cutoffManager.CancelCustomerAppointmentAsync(
+                    appointmentOwnerId,
+                    canceledAppointmentId,
+                    new CancelCustomerAppointmentDto { Reason = "Too late now." }));
+        }
+
         await Assert.ThrowsAsync<ResourceNotFoundException>(() =>
-            manager.CancelCustomerAppointmentAsync(otherCustomerId, canceledAppointmentId));
-        await manager.CancelCustomerAppointmentAsync(appointmentOwnerId, canceledAppointmentId);
+            manager.CancelCustomerAppointmentAsync(
+                otherCustomerId,
+                canceledAppointmentId,
+                new CancelCustomerAppointmentDto { Reason = "Not my appointment." }));
+        await manager.CancelCustomerAppointmentAsync(
+            appointmentOwnerId,
+            canceledAppointmentId,
+            new CancelCustomerAppointmentDto { Reason = "Plans changed." });
 
         await using var verification = CreateContext(connectionString, null);
         var canceled = await verification.Appointments
@@ -319,7 +404,11 @@ public sealed class SqlServerBookingIntegrationTests
         Guid existingAppointmentId)
     {
         await using var context = CreateContext(connectionString, scenario.FirstTenantId);
-        var portal = new EmployeePortalService(context);
+        var portal = new EmployeePortalService(
+            context,
+            new AppointmentLifecycleOptions(),
+            new AppointmentNoShowOptions(),
+            new FixedTimeProvider(Now));
 
         var profile = await portal.GetProfileAsync(scenario.FirstEmployeeUserId);
         Assert.Equal(scenario.EmployeeId, profile.Id);
@@ -335,6 +424,125 @@ public sealed class SqlServerBookingIntegrationTests
         var service = Assert.Single(services);
         Assert.Equal(scenario.ServiceId, service.Id);
         Assert.Equal(ServiceApprovalStatus.Approved, service.ApprovalStatus);
+    }
+
+    private static async Task AssertLifecycleConcurrencyAsync(
+        string connectionString,
+        BookingScenario scenario,
+        Guid customerId)
+    {
+        Guid appointmentId;
+        await using (var bookingContext = CreateContext(connectionString, null))
+        {
+            var bookingManager = new AppointmentManager(
+                bookingContext,
+                new FixedTimeProvider(Now),
+                new AppointmentLifecycleOptions());
+            appointmentId = await bookingManager.CreateAppointmentAsync(
+                customerId,
+                new CreateAppointmentDto
+                {
+                    BookingRequestId = Guid.CreateVersion7(),
+                    BusinessId = scenario.FirstBusinessId,
+                    EmployeeId = scenario.EmployeeId,
+                    EmployeeServiceId = scenario.ServiceId,
+                    StartAt = new DateTimeOffset(2030, 1, 2, 7, 45, 0, TimeSpan.Zero)
+                });
+        }
+
+        var saveBarrier = new CoordinatedSaveChangesInterceptor(participantCount: 2);
+        await using var approveContext = CreateContext(
+            connectionString,
+            scenario.FirstTenantId,
+            saveBarrier);
+        await using var rejectContext = CreateContext(
+            connectionString,
+            scenario.FirstTenantId,
+            saveBarrier);
+        var approveManager = CreateLifecycleManager(approveContext);
+        var rejectManager = CreateLifecycleManager(rejectContext);
+
+        var outcomes = await Task.WhenAll(
+            TryTransitionAsync(
+                approveManager,
+                scenario.OwnerId,
+                appointmentId,
+                new AppointmentLifecycleTransitionDto
+                {
+                    Action = AppointmentLifecycleAction.Approve
+                }),
+            TryTransitionAsync(
+                rejectManager,
+                scenario.OwnerId,
+                appointmentId,
+                new AppointmentLifecycleTransitionDto
+                {
+                    Action = AppointmentLifecycleAction.Reject,
+                    Reason = "The requested slot is unavailable."
+                }));
+
+        Assert.Single(outcomes, outcome => outcome is null);
+        Assert.Single(outcomes, outcome => outcome is ConflictException);
+
+        await using var verification = CreateContext(connectionString, null);
+        var appointment = await verification.Appointments
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .SingleAsync(item => item.Id == appointmentId);
+        Assert.True(
+            appointment.Status is AppointmentStatus.Approved or AppointmentStatus.Canceled);
+        var histories = await verification.AppointmentStatusHistories
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(history => history.AppointmentId == appointmentId)
+            .OrderBy(history => history.ChangedAtUtc)
+            .ToListAsync();
+        Assert.Equal(2, histories.Count);
+        Assert.Equal(AppointmentStatus.Pending, histories[0].ToStatus);
+        Assert.Equal(appointment.Status, histories[1].ToStatus);
+        var reminders = await verification.AppointmentReminders
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(reminder => reminder.AppointmentId == appointmentId)
+            .ToListAsync();
+        Assert.All(
+            reminders,
+            reminder => Assert.Equal(
+                appointment.Status == AppointmentStatus.Canceled
+                    ? ReminderDeliveryStatus.Suppressed
+                    : ReminderDeliveryStatus.Pending,
+                reminder.Status));
+    }
+
+    private static AppointmentLifecycleManager CreateLifecycleManager(AppDbContext context) => new(
+        context,
+        new AppointmentLifecycleOptions(),
+        new AppointmentNoShowOptions(),
+        new NoOpReminderScheduleService(),
+        new NoOpPushNotificationGateway(),
+        new SecurityAuditWriter(context),
+        new FixedTimeProvider(Now.AddMinutes(1)),
+        NullLogger<AppointmentLifecycleManager>.Instance);
+
+    private static async Task<Exception?> TryTransitionAsync(
+        AppointmentLifecycleManager manager,
+        Guid actorUserId,
+        Guid appointmentId,
+        AppointmentLifecycleTransitionDto request)
+    {
+        try
+        {
+            await manager.TransitionAsync(
+                actorUserId,
+                isOwner: true,
+                appointmentId,
+                request);
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
     }
 
     private static async Task<Exception?> TryBookAsync(
@@ -371,12 +579,19 @@ public sealed class SqlServerBookingIntegrationTests
         return builder.ConnectionString;
     }
 
-    private static AppDbContext CreateContext(string connectionString, Guid? tenantId)
+    private static AppDbContext CreateContext(
+        string connectionString,
+        Guid? tenantId,
+        IInterceptor? interceptor = null)
     {
-        var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlServer(connectionString, sqlServer => sqlServer.UseNetTopologySuite())
-            .Options;
-        return new AppDbContext(options, new TestTenantService(tenantId));
+        var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer(connectionString, sqlServer => sqlServer.UseNetTopologySuite());
+        if (interceptor is not null)
+        {
+            optionsBuilder.AddInterceptors(interceptor);
+        }
+
+        return new AppDbContext(optionsBuilder.Options, new TestTenantService(tenantId));
     }
 
     private sealed record BookingScenario(
@@ -384,6 +599,7 @@ public sealed class SqlServerBookingIntegrationTests
         Guid SecondTenantId,
         Guid FirstBusinessId,
         Guid SecondBusinessId,
+        Guid OwnerId,
         Guid FirstEmployeeUserId,
         Guid EmployeeId,
         Guid ServiceId,
@@ -414,19 +630,48 @@ public sealed class SqlServerBookingIntegrationTests
         public override DateTimeOffset GetUtcNow() => _utcNow;
     }
 
-    private sealed class RecordingReminderScheduleService : IAppointmentReminderScheduleService
+    private sealed class NoOpReminderScheduleService : IAppointmentReminderScheduleService
     {
-        public List<Guid> ReminderIds { get; } = [];
-
         public Task TryScheduleAsync(
             IReadOnlyCollection<Guid> reminderIds,
-            CancellationToken cancellationToken = default)
-        {
-            ReminderIds.AddRange(reminderIds);
-            return Task.CompletedTask;
-        }
+            CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task ReconcileAsync(CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
     }
+
+    private sealed class NoOpPushNotificationGateway : IUserPushNotificationGateway
+    {
+        public Task SendAsync(
+            UserPushNotification notification,
+            CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class CoordinatedSaveChangesInterceptor : SaveChangesInterceptor
+    {
+        private readonly int _participantCount;
+        private readonly TaskCompletionSource _release = new(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrived;
+
+        public CoordinatedSaveChangesInterceptor(int participantCount)
+        {
+            _participantCount = participantCount;
+        }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _arrived) == _participantCount)
+            {
+                _release.TrySetResult();
+            }
+
+            await _release.Task.WaitAsync(cancellationToken);
+            return result;
+        }
+    }
+
 }

@@ -24,11 +24,4 @@ public class DashboardController : ControllerBase
         var appointments = await _dashboardManager.GetAppointmentsAsync();
         return Ok(appointments);
     }
-
-    [HttpPut("appointments/{appointmentId}/status")]
-    public async Task<IActionResult> UpdateStatus(Guid appointmentId, [FromBody] UpdateAppointmentStatusDto request)
-    {
-        await _dashboardManager.UpdateAppointmentStatusAsync(appointmentId, request.NewStatus);
-        return Ok(new { message = "Appointment status successfully updated." });
-    }
 }

@@ -14,6 +14,12 @@ public sealed class CustomerAppointmentDto
     public DateTimeOffset StartAtUtc { get; set; }
     public DateTimeOffset EndAtUtc { get; set; }
     public AppointmentStatus Status { get; set; }
+    public AppointmentStatusReason StatusReason { get; set; }
+    public string? StatusReasonNote { get; set; }
+    public DateTimeOffset StatusChangedAtUtc { get; set; }
+    public DateTimeOffset ApprovalDeadlineAtUtc { get; set; }
+    public DateTimeOffset CancelUntilUtc { get; set; }
+    public IReadOnlyList<AppointmentLifecycleAction> AllowedActions { get; set; } = [];
     public decimal TotalPrice { get; set; }
     public string? CustomerNote { get; set; }
     public bool CanCancel { get; set; }

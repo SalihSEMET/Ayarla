@@ -1,3 +1,4 @@
+using System.Data;
 using Ayarla.Application.DTOs.EmployeeService;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
@@ -10,10 +11,12 @@ namespace Ayarla.Infrastructure.Services;
 public sealed class EmployeeServiceManager : IEmployeeServiceManager
 {
     private readonly AppDbContext _context;
+    private readonly TimeProvider _timeProvider;
 
-    public EmployeeServiceManager(AppDbContext context)
+    public EmployeeServiceManager(AppDbContext context, TimeProvider timeProvider)
     {
         _context = context;
+        _timeProvider = timeProvider;
     }
 
     public async Task<Guid> AddServiceAsync(CreateEmployeeServiceDto request)
@@ -120,14 +123,42 @@ public sealed class EmployeeServiceManager : IEmployeeServiceManager
 
     public async Task DeleteServiceAsync(Guid id)
     {
+        var tenantId = GetRequiredTenantId();
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+        var employeeId = await GetServiceEmployeeIdAsync(id);
+        await EmployeeBookingLock.AcquireAsync(_context, tenantId, employeeId);
+
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var hasProtectedAppointment = await _context.Appointments
+            .IgnoreQueryFilters()
+            .WhereProtectedFromDeactivation(nowUtc)
+            .AnyAsync(appointment =>
+                appointment.TenantId == tenantId &&
+                appointment.EmployeeServiceId == id);
+        if (hasProtectedAppointment)
+        {
+            throw new ConflictException(
+                "Resolve current or future active appointments before deactivating this service.");
+        }
+
         var service = await GetServiceAsync(id);
         service.IsActive = false;
-        service.UpdatedAt = DateTime.UtcNow;
+        service.UpdatedAt = nowUtc;
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     private async Task<ServiceEntity> GetServiceAsync(Guid id) =>
         await _context.EmployeeServices.SingleOrDefaultAsync(service => service.Id == id)
+        ?? throw new ResourceNotFoundException("Service not found.");
+
+    private async Task<Guid> GetServiceEmployeeIdAsync(Guid id) =>
+        await _context.EmployeeServices
+            .AsNoTracking()
+            .Where(service => service.Id == id)
+            .Select(service => (Guid?)service.EmployeeId)
+            .SingleOrDefaultAsync()
         ?? throw new ResourceNotFoundException("Service not found.");
 
     private async Task EnsureEmployeeExistsAsync(Guid employeeId)

@@ -40,11 +40,16 @@ public class AppointmentController : ControllerBase
 
     [Authorize(Policy = AuthorizationPolicies.Customer)]
     [HttpPut("{appointmentId:guid}/cancel")]
-    public async Task<IActionResult> Cancel(Guid appointmentId)
+    public async Task<IActionResult> Cancel(
+        Guid appointmentId,
+        [FromBody] CancelCustomerAppointmentDto request,
+        CancellationToken cancellationToken)
     {
         await _appointmentManager.CancelCustomerAppointmentAsync(
             User.GetRequiredUserId(),
-            appointmentId);
+            appointmentId,
+            request,
+            cancellationToken);
         return NoContent();
     }
 

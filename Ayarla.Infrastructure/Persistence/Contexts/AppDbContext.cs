@@ -27,6 +27,9 @@ public class AppDbContext : DbContext
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<EmployeeService> EmployeeServices => Set<EmployeeService>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<AppointmentStatusHistory> AppointmentStatusHistories =>
+        Set<AppointmentStatusHistory>();
+    public DbSet<SecurityAuditEvent> SecurityAuditEvents => Set<SecurityAuditEvent>();
     public DbSet<EmployeeSchedule> EmployeeSchedules => Set<EmployeeSchedule>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<AttendanceShift> AttendanceShifts => Set<AttendanceShift>();
@@ -93,6 +96,7 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<AppUser>().Property(x => x.Email).HasMaxLength(320);
         modelBuilder.Entity<AppUser>().Property(x => x.NormalizedEmail).HasMaxLength(320);
+        modelBuilder.Entity<AppUser>().Property(x => x.AppointmentBookingRevision);
         modelBuilder.Entity<AppUser>().HasIndex(x => x.NormalizedEmail).IsUnique();
 
         modelBuilder.Entity<Tenant>().Property(x => x.Name).HasMaxLength(200);
@@ -213,10 +217,85 @@ public class AppDbContext : DbContext
                     "[EndAtUtc] > [StartAtUtc] AND [ReservedUntilUtc] >= [EndAtUtc]");
                 table.HasCheckConstraint(
                     "CK_Appointments_Status",
-                    "[Status] IN (1, 2, 3, 4, 5)");
+                    "[Status] IN (1, 2, 3, 4, 5, 6, 7)");
+                table.HasCheckConstraint(
+                    "CK_Appointments_ApprovalDeadline",
+                    "[ApprovalDeadlineAtUtc] >= [CreatedAt] AND [ApprovalDeadlineAtUtc] <= [StartAtUtc]");
+                table.HasCheckConstraint(
+                    "CK_Appointments_StatusReason",
+                    "[StatusReason] = 12 OR " +
+                    "([Status] = 1 AND [StatusReason] = 1) OR " +
+                    "([Status] = 2 AND [StatusReason] = 2) OR " +
+                    "([Status] = 3 AND [StatusReason] = 8) OR " +
+                    "([Status] = 4 AND [StatusReason] IN (3, 4, 5, 11)) OR " +
+                    "([Status] = 5 AND [StatusReason] IN (9, 10)) OR " +
+                    "([Status] = 6 AND [StatusReason] = 6) OR " +
+                    "([Status] = 7 AND [StatusReason] = 7)");
+                table.HasCheckConstraint(
+                    "CK_Appointments_StatusReasonNote",
+                    "([StatusReason] IN (3, 4, 5, 9) AND " +
+                    "NULLIF(LTRIM(RTRIM([StatusReasonNote])), '') IS NOT NULL) OR " +
+                    "[StatusReason] NOT IN (3, 4, 5, 9)");
+                table.HasCheckConstraint(
+                    "CK_Appointments_StatusChangedAt",
+                    "[StatusChangedAtUtc] >= [CreatedAt]");
                 table.HasCheckConstraint("CK_Appointments_TotalPrice", "[TotalPrice] >= 0");
             });
-        modelBuilder.Entity<EmployeeSchedule>().ToTable("EmployeeSchedules", "ops");
+        modelBuilder.Entity<AppointmentStatusHistory>().ToTable(
+            "AppointmentStatusHistories",
+            "ops",
+            table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_AppointmentStatusHistories_Status",
+                    "([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7)) " +
+                    "AND [ToStatus] IN (1, 2, 3, 4, 5, 6, 7) " +
+                    "AND ([FromStatus] IS NULL OR [FromStatus] <> [ToStatus])");
+                table.HasCheckConstraint(
+                    "CK_AppointmentStatusHistories_Actor",
+                    "[ActorType] IN (1, 2, 3, 4) AND " +
+                    "(([ActorType] = 1 AND [ActorUserId] IS NULL) OR " +
+                    "([ActorType] <> 1 AND [ActorUserId] IS NOT NULL))");
+                table.HasCheckConstraint(
+                    "CK_AppointmentStatusHistories_Reason",
+                    "[Reason] = 12 OR " +
+                    "([FromStatus] IS NULL AND [ToStatus] = 1 AND [Reason] = 1) OR " +
+                    "([ToStatus] = 2 AND [Reason] = 2) OR " +
+                    "([ToStatus] = 3 AND [Reason] = 8) OR " +
+                    "([ToStatus] = 4 AND [Reason] IN (3, 4, 5, 11)) OR " +
+                    "([ToStatus] = 5 AND [Reason] IN (9, 10)) OR " +
+                    "([ToStatus] = 6 AND [Reason] = 6) OR " +
+                    "([ToStatus] = 7 AND [Reason] = 7)");
+                table.HasCheckConstraint(
+                    "CK_AppointmentStatusHistories_ReasonNote",
+                    "([Reason] IN (3, 4, 5, 9) AND " +
+                    "NULLIF(LTRIM(RTRIM([ReasonNote])), '') IS NOT NULL) OR " +
+                    "[Reason] NOT IN (3, 4, 5, 9)");
+            });
+        modelBuilder.Entity<SecurityAuditEvent>().ToTable(
+            "SecurityAuditEvents",
+            "ops",
+            table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_SecurityAuditEvents_EventType",
+                    "[EventType] IN (1, 2)");
+                table.HasCheckConstraint(
+                    "CK_SecurityAuditEvents_TargetEntityType",
+                    "LEN([TargetEntityType]) BETWEEN 1 AND 100");
+                table.HasCheckConstraint(
+                    "CK_SecurityAuditEvents_ReasonCode",
+                    "LEN([ReasonCode]) BETWEEN 1 AND 100");
+                table.HasCheckConstraint(
+                    "CK_SecurityAuditEvents_Summary",
+                    "LEN([Summary]) BETWEEN 1 AND 500");
+            });
+        modelBuilder.Entity<EmployeeSchedule>().ToTable(
+            "EmployeeSchedules",
+            "ops",
+            table => table.HasCheckConstraint(
+                "CK_EmployeeSchedules_TimeRange",
+                "[EndsAt] > [StartsAt]"));
         modelBuilder.Entity<Review>().ToTable("Reviews", "ops");
         modelBuilder.Entity<AttendanceShift>().ToTable(
             "AttendanceShifts",
@@ -324,6 +403,16 @@ public class AppDbContext : DbContext
             .HasOne(x => x.Tenant)
             .WithMany(x => x.AppointmentReminders)
             .HasForeignKey(x => x.TenantId);
+        modelBuilder.Entity<AppointmentStatusHistory>()
+            .HasOne(x => x.Tenant)
+            .WithMany()
+            .HasForeignKey(x => x.TenantId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<SecurityAuditEvent>()
+            .HasOne(x => x.Tenant)
+            .WithMany()
+            .HasForeignKey(x => x.TenantId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<EmployeeQueuePolicy>()
             .HasOne(x => x.Tenant)
             .WithMany(x => x.EmployeeQueuePolicies)
@@ -361,6 +450,22 @@ public class AppDbContext : DbContext
             .HasOne(x => x.Customer)
             .WithMany(x => x.CustomerAppointments)
             .HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<AppointmentStatusHistory>()
+            .HasOne(x => x.Appointment)
+            .WithMany(x => x.Histories)
+            .HasForeignKey(x => new { x.TenantId, x.AppointmentId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AppointmentStatusHistory>()
+            .HasOne(x => x.ActorUser)
+            .WithMany()
+            .HasForeignKey(x => x.ActorUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<SecurityAuditEvent>()
+            .HasOne(x => x.ActorUser)
+            .WithMany()
+            .HasForeignKey(x => x.ActorUserId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Review>()
             .HasOne(x => x.Appointment)
             .WithMany(x => x.Reviews)
@@ -450,15 +555,51 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<EmployeeService>().HasIndex(x => new { x.TenantId, x.EmployeeId });
         modelBuilder.Entity<EmployeeSchedule>()
             .HasIndex(x => new { x.TenantId, x.EmployeeId, x.WorkDate, x.StartsAt })
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("[IsActive] = 1");
         modelBuilder.Entity<Appointment>().Property(x => x.TotalPrice).HasColumnType("decimal(18,2)");
         modelBuilder.Entity<Appointment>().Property(x => x.RowVersion).IsRowVersion();
         modelBuilder.Entity<Appointment>().Property(x => x.CustomerNote).HasMaxLength(1000);
         modelBuilder.Entity<Appointment>().Property(x => x.StartAtUtc).HasConversion(utcDateTimeConverter);
         modelBuilder.Entity<Appointment>().Property(x => x.EndAtUtc).HasConversion(utcDateTimeConverter);
         modelBuilder.Entity<Appointment>().Property(x => x.ReservedUntilUtc).HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<Appointment>().Property(x => x.ApprovalDeadlineAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<Appointment>().Property(x => x.StatusChangedAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<Appointment>().Property(x => x.StatusReasonNote).HasMaxLength(500);
         modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartAtUtc });
         modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.CustomerId, x.StartAtUtc });
+        modelBuilder.Entity<Appointment>().HasIndex(x => new { x.CustomerId, x.StartAtUtc });
+        modelBuilder.Entity<Appointment>()
+            .HasIndex(x => new { x.Status, x.ApprovalDeadlineAtUtc })
+            .HasFilter("[IsActive] = 1 AND [Status] = 1");
+        modelBuilder.Entity<AppointmentStatusHistory>().Property(x => x.ReasonNote)
+            .HasMaxLength(500);
+        modelBuilder.Entity<AppointmentStatusHistory>().Property(x => x.ChangedAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<AppointmentStatusHistory>()
+            .HasIndex(x => new { x.TenantId, x.AppointmentId, x.ChangedAtUtc, x.Id });
+        modelBuilder.Entity<AppointmentStatusHistory>()
+            .HasIndex(x => new { x.ActorUserId, x.ChangedAtUtc });
+        modelBuilder.Entity<SecurityAuditEvent>().Property(x => x.TargetEntityType)
+            .HasMaxLength(SecurityAuditEvent.TargetEntityTypeMaxLength);
+        modelBuilder.Entity<SecurityAuditEvent>().Property(x => x.ReasonCode)
+            .HasMaxLength(SecurityAuditEvent.ReasonCodeMaxLength);
+        modelBuilder.Entity<SecurityAuditEvent>().Property(x => x.Summary)
+            .HasMaxLength(SecurityAuditEvent.SummaryMaxLength);
+        modelBuilder.Entity<SecurityAuditEvent>().Property(x => x.OccurredAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<SecurityAuditEvent>()
+            .HasIndex(x => new { x.TenantId, x.EventType, x.OccurredAtUtc });
+        modelBuilder.Entity<SecurityAuditEvent>()
+            .HasIndex(x => new
+            {
+                x.TenantId,
+                x.TargetEntityType,
+                x.TargetEntityId,
+                x.OccurredAtUtc
+            });
         modelBuilder.Entity<Review>().HasIndex(x => new { x.TenantId, x.AppointmentId }).IsUnique();
         modelBuilder.Entity<AttendanceShift>()
             .Property(x => x.CheckedInAtUtc)
@@ -558,6 +699,10 @@ public class AppDbContext : DbContext
             x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
         modelBuilder.Entity<Appointment>().HasQueryFilter(
             x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
+        modelBuilder.Entity<AppointmentStatusHistory>().HasQueryFilter(
+            x => TenantId.HasValue && x.TenantId == TenantId);
+        modelBuilder.Entity<SecurityAuditEvent>().HasQueryFilter(
+            x => TenantId.HasValue && x.TenantId == TenantId);
         modelBuilder.Entity<Review>().HasQueryFilter(
             x => x.IsActive && TenantId.HasValue && x.TenantId == TenantId);
         modelBuilder.Entity<AttendanceShift>().HasQueryFilter(

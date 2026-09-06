@@ -38,14 +38,24 @@ public class EmployeeSchedule : BaseEntity, ITenantOwned
         };
     }
 
-    public void Update(DateOnly workDate, TimeOnly startsAt, TimeOnly endsAt, string? notes)
+    public void Update(
+        DateOnly workDate,
+        TimeOnly startsAt,
+        TimeOnly endsAt,
+        string? notes,
+        DateTime changedAtUtc)
     {
         Validate(TenantId, EmployeeId, startsAt, endsAt);
+        if (changedAtUtc.Kind != DateTimeKind.Utc)
+        {
+            throw new ArgumentException("Change timestamp must use UTC.", nameof(changedAtUtc));
+        }
+
         WorkDate = workDate;
         StartsAt = startsAt;
         EndsAt = endsAt;
         Notes = NormalizeNotes(notes);
-        UpdatedAt = DateTime.UtcNow;
+        UpdatedAt = changedAtUtc;
     }
 
     private static void Validate(

@@ -5,5 +5,7 @@ public enum AppointmentStatus
     Approved = 2,
     Completed = 3,
     Canceled = 4,
-    NoShow = 5
+    NoShow = 5,
+    CheckedIn = 6,
+    InProgress = 7
 }

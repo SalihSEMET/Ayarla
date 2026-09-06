@@ -11,10 +11,20 @@ namespace Ayarla.Infrastructure.Services;
 public sealed class EmployeePortalService : IEmployeePortalService
 {
     private readonly AppDbContext _context;
+    private readonly AppointmentLifecycleOptions _lifecycleOptions;
+    private readonly AppointmentNoShowOptions _noShowOptions;
+    private readonly TimeProvider _timeProvider;
 
-    public EmployeePortalService(AppDbContext context)
+    public EmployeePortalService(
+        AppDbContext context,
+        AppointmentLifecycleOptions lifecycleOptions,
+        AppointmentNoShowOptions noShowOptions,
+        TimeProvider timeProvider)
     {
         _context = context;
+        _lifecycleOptions = lifecycleOptions;
+        _noShowOptions = noShowOptions;
+        _timeProvider = timeProvider;
     }
 
     public async Task<EmployeeDto> GetProfileAsync(Guid userId)
@@ -40,10 +50,19 @@ public sealed class EmployeePortalService : IEmployeePortalService
         Guid userId,
         DateOnly? localDate)
     {
+        var tenantId = EnsureTenantContext();
         var employeeId = await GetRequiredEmployeeIdAsync(userId);
         var query = _context.Appointments
+            .IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(appointment => appointment.EmployeeId == employeeId);
+            .Include(appointment => appointment.Customer)
+            .Include(appointment => appointment.Employee)
+                .ThenInclude(employee => employee.User)
+            .Include(appointment => appointment.EmployeeService)
+            .Where(appointment =>
+                appointment.TenantId == tenantId &&
+                appointment.EmployeeId == employeeId &&
+                appointment.IsActive);
         if (localDate.HasValue)
         {
             var (startUtc, endUtc) = await GetUtcDateRangeAsync(localDate.Value);
@@ -52,23 +71,18 @@ public sealed class EmployeePortalService : IEmployeePortalService
                 appointment.EndAtUtc > startUtc);
         }
 
-        return await query
+        var appointments = await query
             .OrderBy(appointment => appointment.StartAtUtc)
-            .Select(appointment => new TenantAppointmentDto
-            {
-                Id = appointment.Id,
-                CustomerName = appointment.Customer.FirstName + " " +
-                    appointment.Customer.LastName,
-                EmployeeName = appointment.Employee.User.FirstName + " " +
-                    appointment.Employee.User.LastName,
-                ServiceName = appointment.EmployeeService.ServiceName,
-                StartAtUtc = appointment.StartAtUtc,
-                EndAtUtc = appointment.EndAtUtc,
-                Status = (int)appointment.Status,
-                TotalPrice = appointment.TotalPrice,
-                CustomerNote = appointment.CustomerNote
-            })
             .ToListAsync();
+
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        return appointments
+            .Select(appointment => AppointmentLifecyclePolicy.ToStaffDto(
+                appointment,
+                nowUtc,
+                _lifecycleOptions,
+                _noShowOptions))
+            .ToList();
     }
 
     public async Task<IReadOnlyList<EmployeeServiceDto>> GetServicesAsync(Guid userId)

@@ -1,3 +1,4 @@
+using System.Data;
 using Ayarla.Application.DTOs.Employee;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
@@ -12,10 +13,12 @@ namespace Ayarla.Infrastructure.Services;
 public sealed class EmployeeService : IEmployeeService
 {
     private readonly AppDbContext _context;
+    private readonly TimeProvider _timeProvider;
 
-    public EmployeeService(AppDbContext context)
+    public EmployeeService(AppDbContext context, TimeProvider timeProvider)
     {
         _context = context;
+        _timeProvider = timeProvider;
     }
 
     public async Task<Guid> CreateEmployeeAsync(CreateEmployeeDto request)
@@ -102,9 +105,27 @@ public sealed class EmployeeService : IEmployeeService
 
     public async Task DeleteEmployeeAsync(Guid id)
     {
+        var tenantId = GetRequiredTenantId();
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+        await EmployeeBookingLock.AcquireAsync(_context, tenantId, id);
+
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var hasProtectedAppointment = await _context.Appointments
+            .IgnoreQueryFilters()
+            .WhereProtectedFromDeactivation(nowUtc)
+            .AnyAsync(appointment =>
+                appointment.TenantId == tenantId &&
+                appointment.EmployeeId == id);
+        if (hasProtectedAppointment)
+        {
+            throw new ConflictException(
+                "Resolve current or future active appointments before deactivating this employee.");
+        }
+
         var employee = await GetEmployeeAsync(id);
         employee.IsActive = false;
-        employee.UpdatedAt = DateTime.UtcNow;
+        employee.UpdatedAt = nowUtc;
 
         var role = await _context.UserRoleAssignments.SingleOrDefaultAsync(assignment =>
             assignment.UserId == employee.UserId &&
@@ -113,10 +134,11 @@ public sealed class EmployeeService : IEmployeeService
         if (role is not null)
         {
             role.IsActive = false;
-            role.UpdatedAt = DateTime.UtcNow;
+            role.UpdatedAt = nowUtc;
         }
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     private async Task<Employee> GetEmployeeAsync(Guid id) =>

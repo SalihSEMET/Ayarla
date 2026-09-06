@@ -84,7 +84,7 @@ public sealed class AppointmentReminderDispatcher : IAppointmentReminderDispatch
             .SingleAsync(cancellationToken);
         if (!notification.AppointmentIsActive ||
             !notification.BusinessIsActive ||
-            notification.Status is not (AppointmentStatus.Pending or AppointmentStatus.Approved))
+            notification.Status != AppointmentStatus.Approved)
         {
             reminder.Suppress(_timeProvider.GetUtcNow().UtcDateTime);
             await _context.SaveChangesAsync(cancellationToken);

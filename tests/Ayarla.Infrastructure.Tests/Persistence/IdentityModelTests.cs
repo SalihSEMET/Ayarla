@@ -89,7 +89,7 @@ public class IdentityModelTests
             .Where(entity => typeof(ITenantOwned).IsAssignableFrom(entity.ClrType))
             .ToList();
 
-        Assert.Equal(12, operationalEntities.Count);
+        Assert.Equal(14, operationalEntities.Count);
         Assert.All(operationalEntities, entity =>
         {
             Assert.Equal("ops", entity.GetSchema());
@@ -153,27 +153,113 @@ public class IdentityModelTests
         var designTimeModel = context.GetService<IDesignTimeModel>().Model;
         var business = designTimeModel.FindEntityType(typeof(Business));
         var appointment = designTimeModel.FindEntityType(typeof(Appointment));
+        var history = designTimeModel.FindEntityType(typeof(AppointmentStatusHistory));
         var schedule = designTimeModel.FindEntityType(typeof(EmployeeSchedule));
+        var user = designTimeModel.FindEntityType(typeof(AppUser));
 
         Assert.NotNull(business);
         Assert.NotNull(appointment);
+        Assert.NotNull(history);
         Assert.NotNull(schedule);
+        Assert.NotNull(user);
+        Assert.Equal(
+            typeof(long),
+            user.FindProperty(nameof(AppUser.AppointmentBookingRevision))?.ClrType);
         Assert.Equal(100, business.FindProperty(nameof(Business.TimeZoneId))?.GetMaxLength());
         Assert.Contains(appointment.GetCheckConstraints(), constraint =>
             constraint.Name == "CK_Appointments_TimeRange");
         Assert.Contains(appointment.GetCheckConstraints(), constraint =>
             constraint.Name == "CK_Appointments_Status");
         Assert.Contains(appointment.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Appointments_ApprovalDeadline");
+        Assert.Contains(appointment.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Appointments_StatusReason");
+        Assert.Contains(appointment.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Appointments_StatusReasonNote");
+        Assert.Contains(appointment.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_Appointments_StatusChangedAt");
+        Assert.Contains(appointment.GetCheckConstraints(), constraint =>
             constraint.Name == "CK_Appointments_TotalPrice");
         Assert.True(appointment.FindProperty(nameof(Appointment.RowVersion))?.IsConcurrencyToken);
         Assert.Contains(appointment.GetIndexes(), index =>
             index.Properties.Select(property => property.Name)
                 .SequenceEqual(["TenantId", "EmployeeId", "StartAtUtc"]));
+        Assert.Contains(appointment.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["CustomerId", "StartAtUtc"]));
+        Assert.Contains(history.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AppointmentStatusHistories_Status");
+        Assert.Contains(history.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AppointmentStatusHistories_Actor");
+        Assert.Contains(history.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AppointmentStatusHistories_Reason");
+        Assert.Contains(history.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_AppointmentStatusHistories_ReasonNote");
+        Assert.Contains(history.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(Appointment) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "AppointmentId"]));
+        Assert.Contains(history.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "AppointmentId", "ChangedAtUtc", "Id"]));
+        Assert.Contains(schedule.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_EmployeeSchedules_TimeRange");
 
         var scheduleIndex = Assert.Single(schedule.GetIndexes(), index =>
             index.Properties.Select(property => property.Name)
                 .SequenceEqual(["TenantId", "EmployeeId", "WorkDate", "StartsAt"]));
         Assert.True(scheduleIndex.IsUnique);
+        Assert.Equal("[IsActive] = 1", scheduleIndex.GetFilter());
+    }
+
+    [Fact]
+    public void Security_audit_events_are_tenant_scoped_immutable_and_indexed()
+    {
+        using var context = CreateContext(Guid.CreateVersion7());
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var auditEvent = designTimeModel.FindEntityType(typeof(SecurityAuditEvent));
+
+        Assert.NotNull(auditEvent);
+        Assert.Equal("ops", auditEvent.GetSchema());
+        Assert.Equal("SecurityAuditEvents", auditEvent.GetTableName());
+        Assert.Null(auditEvent.FindProperty("IsActive"));
+        Assert.Null(auditEvent.FindProperty("UpdatedAt"));
+        Assert.Equal(
+            SecurityAuditEvent.TargetEntityTypeMaxLength,
+            auditEvent.FindProperty(nameof(SecurityAuditEvent.TargetEntityType))?.GetMaxLength());
+        Assert.Equal(
+            SecurityAuditEvent.ReasonCodeMaxLength,
+            auditEvent.FindProperty(nameof(SecurityAuditEvent.ReasonCode))?.GetMaxLength());
+        Assert.Equal(
+            SecurityAuditEvent.SummaryMaxLength,
+            auditEvent.FindProperty(nameof(SecurityAuditEvent.Summary))?.GetMaxLength());
+        Assert.Contains(auditEvent.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_SecurityAuditEvents_EventType");
+        Assert.Contains(auditEvent.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_SecurityAuditEvents_TargetEntityType");
+        Assert.Contains(auditEvent.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_SecurityAuditEvents_ReasonCode");
+        Assert.Contains(auditEvent.GetCheckConstraints(), constraint =>
+            constraint.Name == "CK_SecurityAuditEvents_Summary");
+        Assert.Contains(auditEvent.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(Tenant) &&
+            foreignKey.Properties.Select(property => property.Name).SequenceEqual(["TenantId"]));
+        Assert.Contains(auditEvent.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(AppUser) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(["ActorUserId"]));
+        Assert.Contains(auditEvent.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["TenantId", "EventType", "OccurredAtUtc"]));
+        Assert.Contains(auditEvent.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual([
+                    "TenantId",
+                    "TargetEntityType",
+                    "TargetEntityId",
+                    "OccurredAtUtc"
+                ]));
+        Assert.NotEmpty(auditEvent.GetDeclaredQueryFilters());
     }
 
     [Fact]

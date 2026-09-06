@@ -55,6 +55,9 @@ var attendanceQrOptions = builder.Configuration
 var noShowOptions = builder.Configuration
     .GetSection(AppointmentNoShowOptions.SectionName)
     .Get<AppointmentNoShowOptions>() ?? new AppointmentNoShowOptions();
+var appointmentLifecycleOptions = builder.Configuration
+    .GetSection(AppointmentLifecycleOptions.SectionName)
+    .Get<AppointmentLifecycleOptions>() ?? new AppointmentLifecycleOptions();
 var businessLocationOptions = builder.Configuration
     .GetSection(BusinessLocationVerificationOptions.SectionName)
     .Get<BusinessLocationVerificationOptions>() ?? new BusinessLocationVerificationOptions();
@@ -72,6 +75,13 @@ if (noShowOptions.GracePeriodMinutes is < 1 or > 240 ||
     throw new InvalidOperationException(
         "No-show grace period must be 1-240 minutes and batch size must be 1-1000.");
 }
+if (appointmentLifecycleOptions.PendingApprovalSlaMinutes is < 1 or > 10080 ||
+    appointmentLifecycleOptions.CustomerCancellationCutoffMinutes is < 0 or > 10080 ||
+    appointmentLifecycleOptions.ExpiryBatchSize is < 1 or > 1000)
+{
+    throw new InvalidOperationException(
+        "Appointment lifecycle SLA/cutoff must be within 0-10080 minutes and batch size within 1-1000.");
+}
 if (businessLocationOptions.TokenLifetimeMinutes is < 1 or > 60 ||
     businessLocationOptions.MaxDeviceAccuracyMeters is < 10 or > 5000 ||
     businessLocationOptions.MaxDeviceDistanceMeters is < 100 or > 20000)
@@ -86,6 +96,7 @@ builder.Services.AddDataProtection().SetApplicationName("Ayarla");
 builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(attendanceQrOptions);
 builder.Services.AddSingleton(noShowOptions);
+builder.Services.AddSingleton(appointmentLifecycleOptions);
 builder.Services.AddSingleton(businessLocationOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IAttendanceQrTokenProvider, HmacAttendanceQrTokenProvider>();
@@ -107,9 +118,11 @@ builder.Services.AddScoped<IEmployeeServiceManager, EmployeeServiceManager>();
 builder.Services.AddScoped<IEmployeeScheduleManager, EmployeeScheduleManager>();
 builder.Services.AddScoped<IDiscoveryManager, DiscoveryManager>();
 builder.Services.AddScoped<IAppointmentManager, AppointmentManager>();
+builder.Services.AddScoped<IAppointmentLifecycleManager, AppointmentLifecycleManager>();
 builder.Services.AddScoped<IDashboardManager, DashboardManager>();
 builder.Services.AddScoped<IAnalyticsManager, AnalyticsManager>();
 builder.Services.AddScoped<IReviewManager, ReviewManager>();
+builder.Services.AddScoped<ISecurityAuditWriter, SecurityAuditWriter>();
 builder.Services.AddScoped<IAttendanceManager, AttendanceManager>();
 builder.Services.AddScoped<IChatManager, ChatManager>();
 builder.Services.AddScoped<IAppointmentReminderScheduleService, AppointmentReminderScheduleService>();
@@ -118,6 +131,7 @@ builder.Services.AddScoped<IAppointmentReminderQueryService, AppointmentReminder
 builder.Services.AddScoped<IPlatformAdminService, PlatformAdminService>();
 builder.Services.AddScoped<IQueueManager, QueueManager>();
 builder.Services.AddScoped<IAppointmentNoShowService, AppointmentNoShowService>();
+builder.Services.AddScoped<IAppointmentPendingExpiryService, AppointmentPendingExpiryService>();
 builder.Services.AddScoped<IPushDeviceService, PushDeviceService>();
 builder.Services.AddScoped<IBusinessLocationVerificationService, BusinessLocationVerificationService>();
 builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
@@ -359,6 +373,11 @@ using (var scope = app.Services.CreateScope())
     recurringJobs.AddOrUpdate<IAppointmentNoShowService>(
         "appointment-no-show-automation",
         service => service.ProcessOverdueAsync(CancellationToken.None),
+        "*/5 * * * *",
+        new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    recurringJobs.AddOrUpdate<IAppointmentPendingExpiryService>(
+        "appointment-pending-expiry",
+        service => service.ProcessExpiredAsync(CancellationToken.None),
         "*/5 * * * *",
         new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 }

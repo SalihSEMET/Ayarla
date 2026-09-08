@@ -336,8 +336,10 @@ public sealed class AppointmentLifecycleTests
         Assert.Equal(historyCount, approved.Histories.Count);
     }
 
-    [Fact]
-    public void Check_in_after_end_and_service_start_before_scheduled_start_are_rejected()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Check_in_at_or_after_end_is_rejected(int ticksAfterEnd)
     {
         var approved = CreateInStatus(AppointmentStatus.Approved);
         Assert.Throws<InvalidOperationException>(() => approved.TransitionTo(
@@ -346,9 +348,14 @@ public sealed class AppointmentLifecycleTests
             EmployeeUserId,
             AppointmentStatusReason.CheckedIn,
             reasonNote: null,
-            approved.EndAtUtc));
+            approved.EndAtUtc.AddTicks(ticksAfterEnd)));
         Assert.Equal(AppointmentStatus.Approved, approved.Status);
+        Assert.Equal(2, approved.Histories.Count);
+    }
 
+    [Fact]
+    public void Service_start_before_scheduled_start_is_rejected()
+    {
         var checkedIn = CreateInStatus(AppointmentStatus.CheckedIn);
         var historyCount = checkedIn.Histories.Count;
         Assert.Throws<InvalidOperationException>(() => checkedIn.TransitionTo(
@@ -395,6 +402,11 @@ public sealed class AppointmentLifecycleTests
             TimeSpan.FromMinutes(15)));
 
         var approved = CreateInStatus(AppointmentStatus.Approved);
+        Assert.Equal(
+            [AppointmentLifecycleAction.CheckIn, AppointmentLifecycleAction.Cancel],
+            approved.GetAllowedActions(
+                approved.EndAtUtc.AddTicks(-1),
+                TimeSpan.FromMinutes(15)));
         Assert.DoesNotContain(
             AppointmentLifecycleAction.MarkNoShow,
             approved.GetAllowedActions(
@@ -406,9 +418,19 @@ public sealed class AppointmentLifecycleTests
                 approved.EndAtUtc,
                 TimeSpan.FromMinutes(15)));
         Assert.Equal(
+            [AppointmentLifecycleAction.Cancel],
+            approved.GetAllowedActions(
+                approved.EndAtUtc.AddMinutes(15).AddTicks(-1),
+                TimeSpan.FromMinutes(15)));
+        Assert.Equal(
             [AppointmentLifecycleAction.MarkNoShow],
             approved.GetAllowedActions(
                 approved.EndAtUtc.AddMinutes(15),
+                TimeSpan.FromMinutes(15)));
+        Assert.Equal(
+            [AppointmentLifecycleAction.MarkNoShow],
+            approved.GetAllowedActions(
+                approved.EndAtUtc.AddHours(1),
                 TimeSpan.FromMinutes(15)));
 
         var checkedIn = CreateInStatus(AppointmentStatus.CheckedIn);

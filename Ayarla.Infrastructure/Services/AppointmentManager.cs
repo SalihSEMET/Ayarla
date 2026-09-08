@@ -312,8 +312,17 @@ public sealed class AppointmentManager : IAppointmentManager
             reminder.Suppress(changedAtUtc);
         }
 
-        await _context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new ConflictException(
+                "The appointment changed while the cancellation was being applied. Reload it and try again.",
+                exception);
+        }
     }
 
     private async Task<IReadOnlyList<AppointmentSlot>> CalculateAvailableSlotsAsync(

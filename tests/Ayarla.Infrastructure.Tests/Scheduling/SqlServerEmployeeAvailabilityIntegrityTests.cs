@@ -175,56 +175,114 @@ public sealed class SqlServerEmployeeAvailabilityIntegrityTests
     }
 
     [SqlServerFact]
-    public async Task In_progress_appointment_remains_protected_after_its_reserved_window()
+    public async Task Started_appointment_remains_protected_after_its_reserved_window()
     {
         var serverConnectionString = GetServerConnectionString();
-        var databaseConnectionString = CreateIsolatedDatabaseConnectionString(
-            serverConnectionString);
-
-        try
+        foreach (var lifecycleStatus in new[]
+                 {
+                     AppointmentStatus.CheckedIn,
+                     AppointmentStatus.InProgress
+                 })
         {
-            var scenario = await InitializeAppointmentScenarioAsync(
-                databaseConnectionString,
-                createPastInProgressAppointment: true);
+            var databaseConnectionString = CreateIsolatedDatabaseConnectionString(
+                serverConnectionString);
 
-            await using (var serviceContext = CreateContext(
-                             databaseConnectionString,
-                             scenario.TenantId))
+            try
             {
-                await Assert.ThrowsAsync<ConflictException>(() =>
-                    new EmployeeServiceManager(
+                var scenario = await InitializeAppointmentScenarioAsync(
+                    databaseConnectionString,
+                    pastLifecycleStatus: lifecycleStatus);
+
+                await using (var serviceContext = CreateContext(
+                                 databaseConnectionString,
+                                 scenario.TenantId))
+                {
+                    await Assert.ThrowsAsync<ConflictException>(() =>
+                        new EmployeeServiceManager(
+                                serviceContext,
+                                new FixedTimeProvider(Now))
+                            .DeleteServiceAsync(scenario.ServiceId));
+                }
+
+                await using (var employeeContext = CreateContext(
+                                 databaseConnectionString,
+                                 scenario.TenantId))
+                {
+                    await Assert.ThrowsAsync<ConflictException>(() =>
+                        new EmployeeManager(
+                                employeeContext,
+                                new FixedTimeProvider(Now))
+                            .DeleteEmployeeAsync(scenario.EmployeeId));
+                }
+
+                await AssertDeactivationStateAsync(
+                    databaseConnectionString,
+                    scenario,
+                    expectedActive: true);
+
+                await using var verification = CreateContext(databaseConnectionString, null);
+                var appointment = await verification.Appointments
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .SingleAsync(item => item.Id == scenario.AppointmentId);
+                Assert.Equal(lifecycleStatus, appointment.Status);
+                Assert.True(appointment.ReservedUntilUtc <= Now.UtcDateTime);
+            }
+            finally
+            {
+                await DeleteDatabaseAsync(databaseConnectionString);
+            }
+        }
+    }
+
+    [SqlServerFact]
+    public async Task Unstarted_appointment_no_longer_blocks_deactivation_after_reserved_window()
+    {
+        var serverConnectionString = GetServerConnectionString();
+        foreach (var lifecycleStatus in new[]
+                 {
+                     AppointmentStatus.Pending,
+                     AppointmentStatus.Approved
+                 })
+        {
+            var databaseConnectionString = CreateIsolatedDatabaseConnectionString(
+                serverConnectionString);
+
+            try
+            {
+                var scenario = await InitializeAppointmentScenarioAsync(
+                    databaseConnectionString,
+                    pastLifecycleStatus: lifecycleStatus);
+
+                await using (var serviceContext = CreateContext(
+                                 databaseConnectionString,
+                                 scenario.TenantId))
+                {
+                    await new EmployeeServiceManager(
                             serviceContext,
                             new FixedTimeProvider(Now))
-                        .DeleteServiceAsync(scenario.ServiceId));
-            }
+                        .DeleteServiceAsync(scenario.ServiceId);
+                }
 
-            await using (var employeeContext = CreateContext(
-                             databaseConnectionString,
-                             scenario.TenantId))
-            {
-                await Assert.ThrowsAsync<ConflictException>(() =>
-                    new EmployeeManager(
+                await using (var employeeContext = CreateContext(
+                                 databaseConnectionString,
+                                 scenario.TenantId))
+                {
+                    await new EmployeeManager(
                             employeeContext,
                             new FixedTimeProvider(Now))
-                        .DeleteEmployeeAsync(scenario.EmployeeId));
+                        .DeleteEmployeeAsync(scenario.EmployeeId);
+                }
+
+                await AssertDeactivationStateAsync(
+                    databaseConnectionString,
+                    scenario,
+                    expectedActive: false);
             }
-
-            await AssertDeactivationStateAsync(
-                databaseConnectionString,
-                scenario,
-                expectedActive: true);
-
-            await using var verification = CreateContext(databaseConnectionString, null);
-            var appointment = await verification.Appointments
-                .IgnoreQueryFilters()
-                .AsNoTracking()
-                .SingleAsync(item => item.Id == scenario.AppointmentId);
-            Assert.Equal(AppointmentStatus.InProgress, appointment.Status);
-            Assert.True(appointment.ReservedUntilUtc <= Now.UtcDateTime);
-        }
-        finally
-        {
-            await DeleteDatabaseAsync(databaseConnectionString);
+            finally
+            {
+                await DeleteDatabaseAsync(databaseConnectionString);
+            }
         }
     }
 
@@ -248,7 +306,7 @@ public sealed class SqlServerEmployeeAvailabilityIntegrityTests
 
     private static async Task<AppointmentScenario> InitializeAppointmentScenarioAsync(
         string connectionString,
-        bool createPastInProgressAppointment = false)
+        AppointmentStatus? pastLifecycleStatus = null)
     {
         await using var context = CreateContext(connectionString, null);
         await context.Database.MigrateAsync();
@@ -268,10 +326,10 @@ public sealed class SqlServerEmployeeAvailabilityIntegrityTests
             durationInMinutes: 30,
             bufferInMinutes: 15,
             price: 500m);
-        var createdAtUtc = createPastInProgressAppointment
+        var createdAtUtc = pastLifecycleStatus.HasValue
             ? Now.UtcDateTime.AddDays(-1)
             : Now.UtcDateTime;
-        var startAtUtc = createPastInProgressAppointment
+        var startAtUtc = pastLifecycleStatus.HasValue
             ? Now.UtcDateTime.AddHours(-2)
             : Now.UtcDateTime.AddDays(1);
         var endAtUtc = startAtUtc.AddMinutes(30);
@@ -287,7 +345,7 @@ public sealed class SqlServerEmployeeAvailabilityIntegrityTests
             customerNote: null,
             createdAtUtc,
             createdAtUtc.AddHours(12));
-        if (createPastInProgressAppointment)
+        if (pastLifecycleStatus is not null and not AppointmentStatus.Pending)
         {
             appointment.TransitionTo(
                 AppointmentLifecycleAction.Approve,
@@ -296,20 +354,27 @@ public sealed class SqlServerEmployeeAvailabilityIntegrityTests
                 AppointmentStatusReason.Approved,
                 reasonNote: null,
                 createdAtUtc.AddHours(1));
-            appointment.TransitionTo(
-                AppointmentLifecycleAction.CheckIn,
-                AppointmentActorType.Employee,
-                employeeUser.Id,
-                AppointmentStatusReason.CheckedIn,
-                reasonNote: null,
-                startAtUtc);
-            appointment.TransitionTo(
-                AppointmentLifecycleAction.StartService,
-                AppointmentActorType.Employee,
-                employeeUser.Id,
-                AppointmentStatusReason.ServiceStarted,
-                reasonNote: null,
-                startAtUtc);
+            if (pastLifecycleStatus is AppointmentStatus.CheckedIn or AppointmentStatus.InProgress)
+            {
+                appointment.TransitionTo(
+                    AppointmentLifecycleAction.CheckIn,
+                    AppointmentActorType.Employee,
+                    employeeUser.Id,
+                    AppointmentStatusReason.CheckedIn,
+                    reasonNote: null,
+                    startAtUtc);
+            }
+
+            if (pastLifecycleStatus == AppointmentStatus.InProgress)
+            {
+                appointment.TransitionTo(
+                    AppointmentLifecycleAction.StartService,
+                    AppointmentActorType.Employee,
+                    employeeUser.Id,
+                    AppointmentStatusReason.ServiceStarted,
+                    reasonNote: null,
+                    startAtUtc);
+            }
         }
 
         context.AddRange(

@@ -559,6 +559,7 @@ public class AppDbContext : DbContext
             .HasFilter("[IsActive] = 1");
         modelBuilder.Entity<Appointment>().Property(x => x.TotalPrice).HasColumnType("decimal(18,2)");
         modelBuilder.Entity<Appointment>().Property(x => x.RowVersion).IsRowVersion();
+        modelBuilder.Entity<Appointment>().Property(x => x.BookingRequestId).IsRequired(false);
         modelBuilder.Entity<Appointment>().Property(x => x.CustomerNote).HasMaxLength(1000);
         modelBuilder.Entity<Appointment>().Property(x => x.StartAtUtc).HasConversion(utcDateTimeConverter);
         modelBuilder.Entity<Appointment>().Property(x => x.EndAtUtc).HasConversion(utcDateTimeConverter);
@@ -571,6 +572,10 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartAtUtc });
         modelBuilder.Entity<Appointment>().HasIndex(x => new { x.TenantId, x.CustomerId, x.StartAtUtc });
         modelBuilder.Entity<Appointment>().HasIndex(x => new { x.CustomerId, x.StartAtUtc });
+        modelBuilder.Entity<Appointment>()
+            .HasIndex(x => new { x.CustomerId, x.BookingRequestId })
+            .IsUnique()
+            .HasFilter("[BookingRequestId] IS NOT NULL");
         modelBuilder.Entity<Appointment>()
             .HasIndex(x => new { x.Status, x.ApprovalDeadlineAtUtc })
             .HasFilter("[IsActive] = 1 AND [Status] = 1");

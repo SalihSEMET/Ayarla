@@ -47,6 +47,82 @@ public sealed class SqlServerBookingIntegrationTests
         }
     }
 
+    [SqlServerFact]
+    public async Task Concurrent_customer_cancellation_returns_a_conflict_for_the_loser()
+    {
+        var serverConnectionString = Environment.GetEnvironmentVariable(ConnectionStringVariable)
+            ?? throw new InvalidOperationException(
+                $"{ConnectionStringVariable} was removed after test discovery.");
+        var databaseConnectionString = CreateIsolatedDatabaseConnectionString(
+            serverConnectionString);
+
+        try
+        {
+            var scenario = await InitializeScenarioAsync(databaseConnectionString);
+            Guid appointmentId;
+            await using (var seedContext = CreateContext(databaseConnectionString, null))
+            {
+                var appointment = Appointment.Create(
+                    scenario.FirstTenantId,
+                    scenario.FirstCustomerId,
+                    scenario.EmployeeId,
+                    scenario.ServiceId,
+                    Now.UtcDateTime.AddDays(2),
+                    Now.UtcDateTime.AddDays(2).AddMinutes(30),
+                    Now.UtcDateTime.AddDays(2).AddMinutes(45),
+                    500m,
+                    customerNote: null,
+                    Now.UtcDateTime,
+                    Now.UtcDateTime.AddHours(12),
+                    Guid.CreateVersion7());
+                seedContext.Appointments.Add(appointment);
+                await seedContext.SaveChangesAsync();
+                appointmentId = appointment.Id;
+            }
+
+            var saveBarrier = new CoordinatedSaveChangesInterceptor(participantCount: 2);
+            await using var firstContext = CreateContext(
+                databaseConnectionString,
+                tenantId: null,
+                interceptor: saveBarrier);
+            await using var secondContext = CreateContext(
+                databaseConnectionString,
+                tenantId: null,
+                interceptor: saveBarrier);
+            var firstManager = new AppointmentManager(
+                firstContext,
+                new FixedTimeProvider(Now.AddMinutes(1)),
+                new AppointmentLifecycleOptions());
+            var secondManager = new AppointmentManager(
+                secondContext,
+                new FixedTimeProvider(Now.AddMinutes(1)),
+                new AppointmentLifecycleOptions());
+
+            var outcomes = await Task.WhenAll(
+                TryCancelAsync(firstManager, scenario.FirstCustomerId, appointmentId),
+                TryCancelAsync(secondManager, scenario.FirstCustomerId, appointmentId));
+
+            Assert.Single(outcomes, outcome => outcome is null);
+            Assert.Single(outcomes, outcome => outcome is ConflictException);
+
+            await using var verification = CreateContext(databaseConnectionString, null);
+            var appointmentStatus = await verification.Appointments
+                .IgnoreQueryFilters()
+                .Where(appointment => appointment.Id == appointmentId)
+                .Select(appointment => appointment.Status)
+                .SingleAsync();
+            Assert.Equal(AppointmentStatus.Canceled, appointmentStatus);
+            Assert.Equal(2, await verification.AppointmentStatusHistories
+                .IgnoreQueryFilters()
+                .CountAsync(history => history.AppointmentId == appointmentId));
+        }
+        finally
+        {
+            await using var cleanup = CreateContext(databaseConnectionString, null);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
     private static async Task<BookingScenario> InitializeScenarioAsync(string connectionString)
     {
         await using var context = CreateContext(connectionString, null);
@@ -537,6 +613,25 @@ public sealed class SqlServerBookingIntegrationTests
                 isOwner: true,
                 appointmentId,
                 request);
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
+    }
+
+    private static async Task<Exception?> TryCancelAsync(
+        AppointmentManager manager,
+        Guid customerId,
+        Guid appointmentId)
+    {
+        try
+        {
+            await manager.CancelCustomerAppointmentAsync(
+                customerId,
+                appointmentId,
+                new CancelCustomerAppointmentDto { Reason = "Customer plans changed." });
             return null;
         }
         catch (Exception exception)

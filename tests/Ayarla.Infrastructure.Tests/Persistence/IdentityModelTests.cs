@@ -181,12 +181,18 @@ public class IdentityModelTests
         Assert.Contains(appointment.GetCheckConstraints(), constraint =>
             constraint.Name == "CK_Appointments_TotalPrice");
         Assert.True(appointment.FindProperty(nameof(Appointment.RowVersion))?.IsConcurrencyToken);
+        Assert.True(appointment.FindProperty(nameof(Appointment.BookingRequestId))?.IsNullable);
         Assert.Contains(appointment.GetIndexes(), index =>
             index.Properties.Select(property => property.Name)
                 .SequenceEqual(["TenantId", "EmployeeId", "StartAtUtc"]));
         Assert.Contains(appointment.GetIndexes(), index =>
             index.Properties.Select(property => property.Name)
                 .SequenceEqual(["CustomerId", "StartAtUtc"]));
+        var bookingRequestIndex = Assert.Single(appointment.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(["CustomerId", "BookingRequestId"]));
+        Assert.True(bookingRequestIndex.IsUnique);
+        Assert.Equal("[BookingRequestId] IS NOT NULL", bookingRequestIndex.GetFilter());
         Assert.Contains(history.GetCheckConstraints(), constraint =>
             constraint.Name == "CK_AppointmentStatusHistories_Status");
         Assert.Contains(history.GetCheckConstraints(), constraint =>

@@ -114,6 +114,15 @@ public sealed class SqlServerNoShowAutomationIntegrationTests
                     history.Reason == AppointmentStatusReason.ApprovalExpired);
             Assert.Equal(AppointmentActorType.System, expiryHistory.ActorType);
             Assert.Null(expiryHistory.ActorUserId);
+            var noShowHistory = await verification.AppointmentStatusHistories
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .SingleAsync(history =>
+                    history.AppointmentId == scenario.OverdueApprovedId &&
+                    history.Reason == AppointmentStatusReason.AutomaticNoShow);
+            Assert.Equal(AppointmentActorType.System, noShowHistory.ActorType);
+            Assert.Null(noShowHistory.ActorUserId);
+            Assert.Equal(Now.UtcDateTime, noShowHistory.ChangedAtUtc);
         }
         finally
         {

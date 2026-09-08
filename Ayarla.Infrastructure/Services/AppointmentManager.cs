@@ -80,7 +80,7 @@ public sealed class AppointmentManager : IAppointmentManager
 
         await using var transaction = await _context.Database.BeginTransactionAsync(
             IsolationLevel.ReadCommitted);
-        await AcquireCustomerBookingLockAsync(customerId);
+        await CustomerBookingLock.AcquireAsync(_context, customerId);
         var replay = await FindBookingReplayAsync(customerId, request.BookingRequestId);
         if (replay is not null)
         {
@@ -99,6 +99,7 @@ public sealed class AppointmentManager : IAppointmentManager
             throw new RequestValidationException("Appointments must start in the future.");
         }
 
+        await BusinessBookingLock.AcquireByIdAsync(_context, request.BusinessId);
         var business = await GetBusinessReferenceAsync(request.BusinessId);
         await EmployeeBookingLock.AcquireAsync(
             _context,
@@ -282,13 +283,14 @@ public sealed class AppointmentManager : IAppointmentManager
 
         try
         {
-            appointment.TransitionTo(
+            var history = appointment.TransitionTo(
                 AppointmentLifecycleAction.Cancel,
                 AppointmentActorType.Customer,
                 customerId,
                 AppointmentStatusReason.CanceledByCustomer,
                 reason,
                 changedAtUtc);
+            _context.AppointmentStatusHistories.Add(history);
         }
         catch (ArgumentException exception)
         {
@@ -312,8 +314,17 @@ public sealed class AppointmentManager : IAppointmentManager
             reminder.Suppress(changedAtUtc);
         }
 
-        await _context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new ConflictException(
+                "The appointment changed while the cancellation was being applied. Reload it and try again.",
+                exception);
+        }
     }
 
     private async Task<IReadOnlyList<AppointmentSlot>> CalculateAvailableSlotsAsync(
@@ -418,20 +429,6 @@ public sealed class AppointmentManager : IAppointmentManager
             business.TenantId,
             business.TimeZoneId,
             openingHours);
-    }
-
-    private async Task AcquireCustomerBookingLockAsync(Guid customerId)
-    {
-        var lockedCustomers = await _context.Users
-            .IgnoreQueryFilters()
-            .Where(customer => customer.Id == customerId && customer.IsActive)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(
-                customer => customer.AppointmentBookingRevision,
-                customer => customer.AppointmentBookingRevision + 1));
-        if (lockedCustomers != 1)
-        {
-            throw new ResourceNotFoundException("Active customer not found.");
-        }
     }
 
     private async Task<BookingReplay?> FindBookingReplayAsync(

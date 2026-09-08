@@ -111,13 +111,14 @@ public sealed class AppointmentLifecycleManager : IAppointmentLifecycleManager
         var statusReason = ResolveStatusReason(request.Action);
         try
         {
-            appointment.TransitionTo(
+            var history = appointment.TransitionTo(
                 request.Action,
                 isOwner ? AppointmentActorType.BusinessOwner : AppointmentActorType.Employee,
                 actorUserId,
                 statusReason,
                 reasonNote,
                 nowUtc);
+            _context.AppointmentStatusHistories.Add(history);
         }
         catch (ArgumentException exception)
         {

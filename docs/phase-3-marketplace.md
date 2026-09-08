@@ -94,6 +94,10 @@ when its identifier is otherwise valid.
 Reviews require a completed appointment belonging to the caller and resolved
 tenant. The business row is locked before inserting the review; review creation
 and recalculation of `AverageRating` and `ReviewCount` commit in one transaction.
+If the caller has an active owner or employee membership in that same tenant,
+the review is rejected and the attempt is recorded with a fixed audit code and
+summary that omit the user-supplied comment. A privileged membership in another
+tenant does not block a genuine customer review.
 
 Anonymous discovery, availability and review-list endpoints use the discovery
 rate-limit policy. Owner schedule updates and customer writes retain their

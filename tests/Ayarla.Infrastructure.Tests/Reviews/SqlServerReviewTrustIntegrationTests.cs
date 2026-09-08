@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
+using Ayarla.Application.DTOs.Appointment;
 using Ayarla.Application.DTOs.Review;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces;
@@ -9,6 +12,7 @@ using Ayarla.Infrastructure.Services;
 using Ayarla.Infrastructure.Tests;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using NetTopologySuite.Geometries;
 using EmployeeServiceEntity = Ayarla.Domain.Entities.Tenant.EmployeeService;
 
@@ -117,6 +121,80 @@ public sealed class SqlServerReviewTrustIntegrationTests
         }
     }
 
+    [SqlServerFact]
+    public async Task Review_and_booking_share_customer_then_business_lock_order()
+    {
+        var serverConnectionString = Environment.GetEnvironmentVariable(ConnectionStringVariable)
+            ?? throw new InvalidOperationException(
+                $"{ConnectionStringVariable} was removed after test discovery.");
+        var databaseConnectionString = CreateIsolatedDatabaseConnectionString(
+            serverConnectionString);
+
+        try
+        {
+            var scenario = await InitializeScenarioAsync(databaseConnectionString);
+            var reviewCommands = new LockOrderRecordingInterceptor();
+            await using var reviewContext = CreateContext(
+                databaseConnectionString,
+                tenantId: null,
+                interceptor: reviewCommands);
+            await using var bookingContext = CreateContext(databaseConnectionString, null);
+            var reviewManager = CreateReviewManager(reviewContext);
+            var bookingManager = new AppointmentManager(
+                bookingContext,
+                new FixedTimeProvider(Now),
+                new AppointmentLifecycleOptions());
+            var startGate = new TaskCompletionSource(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+
+            var reviewTask = RunAfterAsync(
+                startGate.Task,
+                () => reviewManager.CreateReviewAsync(
+                    scenario.OwnerUserId,
+                    new CreateReviewDto
+                    {
+                        BusinessId = scenario.SecondBusinessId,
+                        AppointmentId = scenario.CrossTenantAppointmentId,
+                        Rating = 5,
+                        Comment = "A lock-order regression review."
+                    }));
+            var bookingTask = RunAfterAsync(
+                startGate.Task,
+                () => bookingManager.CreateAppointmentAsync(
+                    scenario.OwnerUserId,
+                    new CreateAppointmentDto
+                    {
+                        BookingRequestId = Guid.CreateVersion7(),
+                        BusinessId = scenario.SecondBusinessId,
+                        EmployeeId = scenario.SecondEmployeeId,
+                        EmployeeServiceId = scenario.SecondServiceId,
+                        StartAt = new DateTimeOffset(
+                            2030,
+                            1,
+                            3,
+                            7,
+                            0,
+                            0,
+                            TimeSpan.Zero)
+                    }));
+
+            startGate.SetResult();
+            await Task.WhenAll((Task)reviewTask, bookingTask)
+                .WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.True(await reviewTask);
+            Assert.NotEqual(Guid.Empty, await bookingTask);
+            Assert.Equal(
+                ["Customer", "Business"],
+                reviewCommands.LockTargets.Take(2).ToArray());
+        }
+        finally
+        {
+            await using var cleanup = CreateContext(databaseConnectionString, null);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
     private static async Task AssertPrivilegedReviewRejectedAsync(
         string connectionString,
         Guid actorUserId,
@@ -210,6 +288,17 @@ public sealed class SqlServerReviewTrustIntegrationTests
             secondTenant.Id,
             secondOwner.Id,
             "Second Review Business");
+        var secondBusinessHours = BusinessOpeningHour.CreateOpen(
+            secondBusiness.Id,
+            DayOfWeek.Thursday,
+            new TimeOnly(9, 0),
+            new TimeOnly(13, 0));
+        var secondEmployeeSchedule = EmployeeSchedule.Create(
+            secondTenant.Id,
+            secondEmployee.Id,
+            new DateOnly(2030, 1, 3),
+            new TimeOnly(10, 0),
+            new TimeOnly(12, 0));
         var ownerAppointment = CreateCompletedAppointment(
             firstTenant.Id,
             owner.Id,
@@ -253,8 +342,10 @@ public sealed class SqlServerReviewTrustIntegrationTests
                 secondTenant.Id),
             firstBusiness,
             secondBusiness,
+            secondBusinessHours,
             firstEmployee,
             secondEmployee,
+            secondEmployeeSchedule,
             firstService,
             secondService,
             ownerAppointment,
@@ -269,6 +360,8 @@ public sealed class SqlServerReviewTrustIntegrationTests
             employeeUser.Id,
             firstBusiness.Id,
             secondBusiness.Id,
+            secondEmployee.Id,
+            secondService.Id,
             ownerAppointment.Id,
             employeeAppointment.Id,
             crossTenantAppointment.Id);
@@ -362,12 +455,19 @@ public sealed class SqlServerReviewTrustIntegrationTests
         return builder.ConnectionString;
     }
 
-    private static AppDbContext CreateContext(string connectionString, Guid? tenantId)
+    private static AppDbContext CreateContext(
+        string connectionString,
+        Guid? tenantId,
+        IInterceptor? interceptor = null)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlServer(connectionString, sqlServer => sqlServer.UseNetTopologySuite())
-            .Options;
-        return new AppDbContext(options, new TestTenantService(tenantId));
+            .UseSqlServer(connectionString, sqlServer => sqlServer.UseNetTopologySuite());
+        if (interceptor is not null)
+        {
+            options.AddInterceptors(interceptor);
+        }
+
+        return new AppDbContext(options.Options, new TestTenantService(tenantId));
     }
 
     private sealed record ReviewTrustScenario(
@@ -377,6 +477,8 @@ public sealed class SqlServerReviewTrustIntegrationTests
         Guid EmployeeUserId,
         Guid FirstBusinessId,
         Guid SecondBusinessId,
+        Guid SecondEmployeeId,
+        Guid SecondServiceId,
         Guid OwnerAppointmentId,
         Guid EmployeeAppointmentId,
         Guid CrossTenantAppointmentId);
@@ -403,5 +505,61 @@ public sealed class SqlServerReviewTrustIntegrationTests
         }
 
         public override DateTimeOffset GetUtcNow() => _utcNow;
+    }
+
+    private sealed class LockOrderRecordingInterceptor : DbCommandInterceptor
+    {
+        public ConcurrentQueue<string> LockTargets { get; } = new();
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            RecordLockTarget(command.CommandText);
+            return base.NonQueryExecutingAsync(
+                command,
+                eventData,
+                result,
+                cancellationToken);
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            RecordLockTarget(command.CommandText);
+            return base.ReaderExecutingAsync(
+                command,
+                eventData,
+                result,
+                cancellationToken);
+        }
+
+        private void RecordLockTarget(string commandText)
+        {
+            if (!commandText.StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (commandText.Contains("[dbo].[Users]", StringComparison.Ordinal))
+            {
+                LockTargets.Enqueue("Customer");
+            }
+            else if (commandText.Contains("[dbo].[Businesses]", StringComparison.Ordinal))
+            {
+                LockTargets.Enqueue("Business");
+            }
+        }
+    }
+
+    private static async Task<T> RunAfterAsync<T>(Task startGate, Func<Task<T>> operation)
+    {
+        await startGate;
+        return await operation();
     }
 }

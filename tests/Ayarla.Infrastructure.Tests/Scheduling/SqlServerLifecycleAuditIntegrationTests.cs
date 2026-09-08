@@ -60,6 +60,21 @@ public sealed class SqlServerLifecycleAuditIntegrationTests
                 await Assert.ThrowsAsync<ConflictException>(() => manager.TransitionAsync(
                     scenario.OwnerUserId,
                     isOwner: true,
+                    scenario.InvalidStateAppointmentId,
+                    new AppointmentLifecycleTransitionDto
+                    {
+                        Action = AppointmentLifecycleAction.Approve
+                    }));
+            }
+
+            await using (var context = CreateContext(
+                             databaseConnectionString,
+                             scenario.FirstTenantId))
+            {
+                var manager = CreateLifecycleManager(context);
+                await Assert.ThrowsAsync<ConflictException>(() => manager.TransitionAsync(
+                    scenario.OwnerUserId,
+                    isOwner: true,
                     scenario.PolicyRejectedAppointmentId,
                     new AppointmentLifecycleTransitionDto
                     {
@@ -119,12 +134,13 @@ public sealed class SqlServerLifecycleAuditIntegrationTests
                 .OrderBy(auditEvent => auditEvent.ReasonCode)
                 .ToListAsync();
 
-            Assert.Equal(4, auditEvents.Count);
+            Assert.Equal(5, auditEvents.Count);
             Assert.Equal(
                 [
                     "employee_assignment_mismatch",
                     "lifecycle_concurrency_conflict",
                     "lifecycle_domain_transition_rejected",
+                    "lifecycle_policy_rejected",
                     "lifecycle_policy_rejected"
                 ],
                 auditEvents.Select(auditEvent => auditEvent.ReasonCode).ToArray());
@@ -153,21 +169,28 @@ public sealed class SqlServerLifecycleAuditIntegrationTests
             {
                 scenario.AssignmentMismatchAppointmentId,
                 scenario.PolicyRejectedAppointmentId,
-                scenario.DomainRejectedAppointmentId
+                scenario.DomainRejectedAppointmentId,
+                scenario.InvalidStateAppointmentId
             };
             var unchangedAppointments = await verification.Appointments
                 .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(appointment => unchangedAppointmentIds.Contains(appointment.Id))
                 .ToListAsync();
-            Assert.Equal(3, unchangedAppointments.Count);
+            Assert.Equal(4, unchangedAppointments.Count);
+            Assert.Equal(
+                AppointmentStatus.Approved,
+                Assert.Single(
+                    unchangedAppointments,
+                    appointment => appointment.Id == scenario.InvalidStateAppointmentId).Status);
             Assert.All(
-                unchangedAppointments,
+                unchangedAppointments.Where(
+                    appointment => appointment.Id != scenario.InvalidStateAppointmentId),
                 appointment => Assert.Equal(AppointmentStatus.Pending, appointment.Status));
             var unchangedHistoryCount = await verification.AppointmentStatusHistories
                 .IgnoreQueryFilters()
                 .CountAsync(history => unchangedAppointmentIds.Contains(history.AppointmentId));
-            Assert.Equal(3, unchangedHistoryCount);
+            Assert.Equal(5, unchangedHistoryCount);
 
             var concurrencyHistories = await verification.AppointmentStatusHistories
                 .IgnoreQueryFilters()
@@ -315,6 +338,21 @@ public sealed class SqlServerLifecycleAuditIntegrationTests
             Now.UtcDateTime.AddHours(1),
             Now.UtcDateTime.AddHours(3),
             Now.UtcDateTime.AddHours(2));
+        var invalidState = CreatePendingAppointment(
+            firstTenant.Id,
+            customer.Id,
+            assignedEmployee.Id,
+            firstService.Id,
+            Now.UtcDateTime.AddDays(-1),
+            Now.UtcDateTime.AddDays(1).AddHours(3),
+            Now.UtcDateTime.AddHours(12));
+        invalidState.TransitionTo(
+            AppointmentLifecycleAction.Approve,
+            AppointmentActorType.BusinessOwner,
+            owner.Id,
+            AppointmentStatusReason.Approved,
+            reasonNote: null,
+            Now.UtcDateTime.AddHours(-1));
         var concurrencyAppointment = CreatePendingAppointment(
             firstTenant.Id,
             customer.Id,
@@ -362,6 +400,7 @@ public sealed class SqlServerLifecycleAuditIntegrationTests
             assignmentMismatch,
             policyRejected,
             domainRejected,
+            invalidState,
             concurrencyAppointment,
             crossTenantAppointment);
         await context.SaveChangesAsync();
@@ -373,6 +412,7 @@ public sealed class SqlServerLifecycleAuditIntegrationTests
             assignmentMismatch.Id,
             policyRejected.Id,
             domainRejected.Id,
+            invalidState.Id,
             concurrencyAppointment.Id,
             crossTenantAppointment.Id);
     }
@@ -449,6 +489,7 @@ public sealed class SqlServerLifecycleAuditIntegrationTests
         Guid AssignmentMismatchAppointmentId,
         Guid PolicyRejectedAppointmentId,
         Guid DomainRejectedAppointmentId,
+        Guid InvalidStateAppointmentId,
         Guid ConcurrencyAppointmentId,
         Guid CrossTenantAppointmentId);
 
@@ -515,7 +556,9 @@ public sealed class SqlServerLifecycleAuditIntegrationTests
                 _release.TrySetResult();
             }
 
-            await _release.Task.WaitAsync(cancellationToken);
+            await _release.Task.WaitAsync(
+                TimeSpan.FromSeconds(15),
+                cancellationToken);
             return result;
         }
     }

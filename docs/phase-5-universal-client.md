@@ -9,11 +9,12 @@ does not ship role dashboards backed by mock data.
 
 The phase includes:
 
-- responsive marketplace discovery, GPS filtering, booking, cancellation and
-  reviews for customers;
-- camera QR attendance, daily appointments and service proposals for employees;
-- appointment, analytics, team, schedule, service, QR and attendance management
-  for business owners;
+- responsive marketplace discovery, GPS filtering, idempotent booking,
+  reason-and-cutoff-aware cancellation and reviews for customers;
+- camera QR attendance, daily appointment lifecycle controls and service
+  proposals for employees;
+- appointment lifecycle, analytics, team, schedule, service, QR and attendance
+  management for business owners;
 - read-only platform observability for Super Admins; and
 - SignalR chat, attendance QR and appointment reminder clients with REST
   recovery paths.
@@ -42,6 +43,11 @@ back to idempotent REST sends plus ten-second polling when disconnected. The
 owner QR display falls back to the authenticated QR endpoint every 30 seconds.
 Reminder history is always recoverable through REST.
 
+Appointment queries refetch every 30 seconds while the application is in the
+foreground. After a lifecycle `409 Conflict`, the client closes stale action UI,
+invalidates the exact active appointment query and refetches the server state
+before another action is offered.
+
 ## Backend client surfaces added in this phase
 
 The universal client required a few role-safe read models that did not exist in
@@ -49,6 +55,11 @@ the Phase 4 API:
 
 - `GET /api/appointment/mine` and
   `PUT /api/appointment/{appointmentId}/cancel` derive the customer from JWT;
+- customer cancellation carries a validated reason and is available only before
+  the configured start-time cutoff;
+- `PUT /api/appointment-lifecycle/{appointmentId}/transition` exposes
+  `Approve`, `Reject`, `CheckIn`, `StartService`, `Complete`, `Cancel` and
+  `MarkNoShow` according to the server-provided allowed-action set;
 - `/api/employee-portal` exposes only the current employee profile, services and
   appointments for the selected tenant;
 - `GET /api/business/profile` returns the selected owner's business and current
@@ -150,7 +161,7 @@ npx eas-cli@latest submit --profile production --platform ios
 These external account and credential steps cannot be completed by source code
 alone.
 
-## Notification acceptance boundary
+## Phase 5 notification acceptance boundary
 
 The Phase 4 notification gateway publishes durable Hangfire reminder delivery
 through SignalR. Phase 5 presents those events as in-app history and, when the
@@ -158,11 +169,11 @@ user grants permission, as a local Android/iOS notification while the client is
 connected. Web keeps the durable in-app history without importing native
 notification code.
 
-True background remote delivery while the application is terminated still
-requires a device-token registration contract and an APNs, FCM or Expo Push
-implementation of `IReminderNotificationGateway`. No provider credential or
-fake push success is included in this phase. This boundary does not affect live
-foreground device testing, REST history recovery or Hangfire durability.
+At the Phase 5 boundary, true background remote delivery while the application
+was terminated still required a device-token registration contract and a push
+provider. Phase 6 subsequently added Expo device-token registration and remote
+push delivery. The historical Phase 5 boundary does not affect foreground
+testing, REST history recovery or Hangfire durability.
 
 ## Verification
 

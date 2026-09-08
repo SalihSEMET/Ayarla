@@ -69,13 +69,14 @@ public sealed class AppointmentNoShowService : IAppointmentNoShowService
                     reminder.Status != ReminderDeliveryStatus.Delivered &&
                     reminder.Status != ReminderDeliveryStatus.Suppressed)
                 .ToListAsync(cancellationToken);
-            appointment.TransitionTo(
+            var history = appointment.TransitionTo(
                 AppointmentLifecycleAction.MarkNoShow,
                 AppointmentActorType.System,
                 actorUserId: null,
                 AppointmentStatusReason.AutomaticNoShow,
                 reasonNote: null,
                 nowUtc);
+            _context.AppointmentStatusHistories.Add(history);
             foreach (var reminder in reminders)
             {
                 reminder.Suppress(nowUtc);

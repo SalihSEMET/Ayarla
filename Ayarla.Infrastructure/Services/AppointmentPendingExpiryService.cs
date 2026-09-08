@@ -69,13 +69,14 @@ public sealed class AppointmentPendingExpiryService : IAppointmentPendingExpiryS
                     reminder.Status != ReminderDeliveryStatus.Delivered &&
                     reminder.Status != ReminderDeliveryStatus.Suppressed)
                 .ToListAsync(cancellationToken);
-            appointment.TransitionTo(
+            var history = appointment.TransitionTo(
                 AppointmentLifecycleAction.Cancel,
                 AppointmentActorType.System,
                 actorUserId: null,
                 AppointmentStatusReason.ApprovalExpired,
                 reasonNote: null,
                 nowUtc);
+            _context.AppointmentStatusHistories.Add(history);
             foreach (var reminder in reminders)
             {
                 reminder.Suppress(nowUtc);

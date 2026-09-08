@@ -69,6 +69,8 @@ appointments that remain unresolved after their service end plus the configurabl
 15-minute grace period transition to `NoShow` in bounded batches. The process is idempotent,
 uses `rowversion` concurrency protection, suppresses undelivered reminders and
 emits the corresponding customer notification.
+Only `Approved` rows are candidates; `CheckedIn` and `InProgress` appointments
+are excluded from automatic no-show processing.
 
 Configuration lives under `NoShowAutomation`:
 

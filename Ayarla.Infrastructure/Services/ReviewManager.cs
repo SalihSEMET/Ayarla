@@ -46,15 +46,8 @@ public sealed class ReviewManager : IReviewManager
         await using var transaction = await _context.Database.BeginTransactionAsync(
             IsolationLevel.ReadCommitted);
         var changedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        var lockedBusinesses = await _context.Businesses
-            .Where(business => business.Id == request.BusinessId)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(
-                business => business.ReviewCount,
-                business => business.ReviewCount));
-        if (lockedBusinesses != 1)
-        {
-            throw new ResourceNotFoundException("Business not found.");
-        }
+        await CustomerBookingLock.AcquireAsync(_context, customerId);
+        await BusinessBookingLock.AcquireByIdAsync(_context, request.BusinessId);
 
         var tenantId = await _context.Businesses
             .AsNoTracking()

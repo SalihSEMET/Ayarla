@@ -28,6 +28,10 @@ import {
   type TenantAppointment,
 } from '@/services/api/contracts';
 import { ownerApi } from '@/services/api/owner-api';
+import {
+  appointmentForegroundFreshness,
+  refreshAppointmentQueryAfterConflict,
+} from '@/services/query/appointment-query-freshness';
 import { queryKeys } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, formatDateTime, getLocalDateKey } from '@/utils/formatters';
@@ -70,6 +74,7 @@ export function OwnerDashboardScreen() {
     ),
   });
   const appointments = useQuery({
+    ...appointmentForegroundFreshness,
     queryFn: ({ signal }) => ownerApi.getAppointments(signal),
     queryKey: queryKeys.owner.appointments(queryScope),
   });
@@ -80,6 +85,17 @@ export function OwnerDashboardScreen() {
       reason,
     }: NonNullable<typeof pendingTransition> & { reason?: string }) =>
       ownerApi.transitionAppointment(appointment.id, action, reason),
+    onError: async (error) => {
+      const refreshed = await refreshAppointmentQueryAfterConflict({
+        error,
+        queryClient,
+        queryKey: queryKeys.owner.appointments(queryScope),
+      });
+      if (refreshed) {
+        setPendingTransition(null);
+        setTransitionReason('');
+      }
+    },
     onSuccess: async () => {
       setPendingTransition(null);
       setTransitionReason('');

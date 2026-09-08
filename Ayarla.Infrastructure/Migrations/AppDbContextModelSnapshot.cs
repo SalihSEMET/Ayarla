@@ -31,6 +31,9 @@ namespace Ayarla.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("NEWSEQUENTIALID()");
 
+                    b.Property<long>("AppointmentBookingRevision")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -418,6 +421,12 @@ namespace Ayarla.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("NEWSEQUENTIALID()");
 
+                    b.Property<DateTime>("ApprovalDeadlineAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("BookingRequestId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -455,6 +464,16 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<DateTime>("StatusChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("StatusReason")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StatusReasonNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -466,7 +485,14 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CustomerId");
+                    b.HasIndex("CustomerId", "BookingRequestId")
+                        .IsUnique()
+                        .HasFilter("[BookingRequestId] IS NOT NULL");
+
+                    b.HasIndex("CustomerId", "StartAtUtc");
+
+                    b.HasIndex("Status", "ApprovalDeadlineAtUtc")
+                        .HasFilter("[IsActive] = 1 AND [Status] = 1");
 
                     b.HasIndex("TenantId", "EmployeeServiceId");
 
@@ -476,7 +502,15 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.ToTable("Appointments", "ops", t =>
                         {
-                            t.HasCheckConstraint("CK_Appointments_Status", "[Status] IN (1, 2, 3, 4, 5)");
+                            t.HasCheckConstraint("CK_Appointments_ApprovalDeadline", "[ApprovalDeadlineAtUtc] >= [CreatedAt] AND [ApprovalDeadlineAtUtc] <= [StartAtUtc]");
+
+                            t.HasCheckConstraint("CK_Appointments_Status", "[Status] IN (1, 2, 3, 4, 5, 6, 7)");
+
+                            t.HasCheckConstraint("CK_Appointments_StatusChangedAt", "[StatusChangedAtUtc] >= [CreatedAt]");
+
+                            t.HasCheckConstraint("CK_Appointments_StatusReason", "[StatusReason] = 12 OR ([Status] = 1 AND [StatusReason] = 1) OR ([Status] = 2 AND [StatusReason] = 2) OR ([Status] = 3 AND [StatusReason] = 8) OR ([Status] = 4 AND [StatusReason] IN (3, 4, 5, 11)) OR ([Status] = 5 AND [StatusReason] IN (9, 10)) OR ([Status] = 6 AND [StatusReason] = 6) OR ([Status] = 7 AND [StatusReason] = 7)");
+
+                            t.HasCheckConstraint("CK_Appointments_StatusReasonNote", "([StatusReason] IN (3, 4, 5, 9) AND NULLIF(LTRIM(RTRIM([StatusReasonNote])), '') IS NOT NULL) OR [StatusReason] NOT IN (3, 4, 5, 9)");
 
                             t.HasCheckConstraint("CK_Appointments_TimeRange", "[EndAtUtc] > [StartAtUtc] AND [ReservedUntilUtc] >= [EndAtUtc]");
 
@@ -555,6 +589,59 @@ namespace Ayarla.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_AppointmentReminders_DeliveryState", "([Status] = 3 AND [DeliveredAtUtc] IS NOT NULL) OR ([Status] <> 3 AND [DeliveredAtUtc] IS NULL)");
 
                             t.HasCheckConstraint("CK_AppointmentReminders_Status", "[Status] IN (1, 2, 3, 4, 5) AND [AttemptCount] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.AppointmentStatusHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<int>("ActorType")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("FromStatus")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReasonNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ToStatus")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId", "ChangedAtUtc");
+
+                    b.HasIndex("TenantId", "AppointmentId", "ChangedAtUtc", "Id");
+
+                    b.ToTable("AppointmentStatusHistories", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_AppointmentStatusHistories_Actor", "[ActorType] IN (1, 2, 3, 4) AND (([ActorType] = 1 AND [ActorUserId] IS NULL) OR ([ActorType] <> 1 AND [ActorUserId] IS NOT NULL))");
+
+                            t.HasCheckConstraint("CK_AppointmentStatusHistories_Reason", "[Reason] = 12 OR ([FromStatus] IS NULL AND [ToStatus] = 1 AND [Reason] = 1) OR ([ToStatus] = 2 AND [Reason] = 2) OR ([ToStatus] = 3 AND [Reason] = 8) OR ([ToStatus] = 4 AND [Reason] IN (3, 4, 5, 11)) OR ([ToStatus] = 5 AND [Reason] IN (9, 10)) OR ([ToStatus] = 6 AND [Reason] = 6) OR ([ToStatus] = 7 AND [Reason] = 7)");
+
+                            t.HasCheckConstraint("CK_AppointmentStatusHistories_ReasonNote", "([Reason] IN (3, 4, 5, 9) AND NULLIF(LTRIM(RTRIM([ReasonNote])), '') IS NOT NULL) OR [Reason] NOT IN (3, 4, 5, 9)");
+
+                            t.HasCheckConstraint("CK_AppointmentStatusHistories_Status", "([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7)) AND [ToStatus] IN (1, 2, 3, 4, 5, 6, 7) AND ([FromStatus] IS NULL OR [FromStatus] <> [ToStatus])");
                         });
                 });
 
@@ -874,9 +961,13 @@ namespace Ayarla.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "EmployeeId", "WorkDate", "StartsAt")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
 
-                    b.ToTable("EmployeeSchedules", "ops");
+                    b.ToTable("EmployeeSchedules", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_EmployeeSchedules_TimeRange", "[EndsAt] > [StartsAt]");
+                        });
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.EmployeeService", b =>
@@ -1081,6 +1172,63 @@ namespace Ayarla.Infrastructure.Migrations
                     b.ToTable("Reviews", "ops");
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.SecurityAuditEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("EventType")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("TargetEntityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TargetEntityType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("TenantId", "EventType", "OccurredAtUtc");
+
+                    b.HasIndex("TenantId", "TargetEntityType", "TargetEntityId", "OccurredAtUtc");
+
+                    b.ToTable("SecurityAuditEvents", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_SecurityAuditEvents_EventType", "[EventType] IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_SecurityAuditEvents_ReasonCode", "LEN([ReasonCode]) BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("CK_SecurityAuditEvents_Summary", "LEN([Summary]) BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("CK_SecurityAuditEvents_TargetEntityType", "LEN([TargetEntityType]) BETWEEN 1 AND 100");
+                        });
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.AuthSession", b =>
                 {
                     b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
@@ -1219,6 +1367,33 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("Appointment");
 
                     b.Navigation("RecipientUser");
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.AppointmentStatusHistory", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "ActorUser")
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Tenant.Appointment", "Appointment")
+                        .WithMany("Histories")
+                        .HasForeignKey("TenantId", "AppointmentId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ActorUser");
+
+                    b.Navigation("Appointment");
 
                     b.Navigation("Tenant");
                 });
@@ -1490,6 +1665,25 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.SecurityAuditEvent", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "ActorUser")
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ActorUser");
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.AppUser", b =>
                 {
                     b.Navigation("AppointmentReminders");
@@ -1553,6 +1747,8 @@ namespace Ayarla.Infrastructure.Migrations
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Tenant.Appointment", b =>
                 {
+                    b.Navigation("Histories");
+
                     b.Navigation("Reminders");
 
                     b.Navigation("Reviews");

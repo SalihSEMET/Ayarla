@@ -26,6 +26,10 @@ import type {
   TenantAppointment,
 } from '@/services/api/contracts';
 import { employeeApi } from '@/services/api/employee-api';
+import {
+  appointmentForegroundFreshness,
+  refreshAppointmentQueryAfterConflict,
+} from '@/services/query/appointment-query-freshness';
 import { queryKeys } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import {
@@ -50,6 +54,7 @@ export function EmployeeTodayScreen() {
     queryKey: queryKeys.employee.profile(queryScope),
   });
   const appointments = useQuery({
+    ...appointmentForegroundFreshness,
     enabled: /^\d{4}-\d{2}-\d{2}$/.test(date),
     queryFn: ({ signal }) => employeeApi.getAppointments(date, signal),
     queryKey: queryKeys.employee.appointments.byDate(queryScope, date),
@@ -61,6 +66,17 @@ export function EmployeeTodayScreen() {
       reason,
     }: NonNullable<typeof pendingTransition> & { reason?: string }) =>
       employeeApi.transitionAppointment(appointment.id, action, reason),
+    onError: async (error) => {
+      const refreshed = await refreshAppointmentQueryAfterConflict({
+        error,
+        queryClient,
+        queryKey: queryKeys.employee.appointments.byDate(queryScope, date),
+      });
+      if (refreshed) {
+        setPendingTransition(null);
+        setTransitionReason('');
+      }
+    },
     onSuccess: async () => {
       setPendingTransition(null);
       setTransitionReason('');

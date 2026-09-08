@@ -30,6 +30,10 @@ import {
 } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
 import { queueApi } from '@/services/api/queue-api';
+import {
+  appointmentForegroundFreshness,
+  refreshAppointmentQueryAfterConflict,
+} from '@/services/query/appointment-query-freshness';
 import { queryKeys } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
@@ -177,6 +181,7 @@ export function CustomerAppointmentsScreen() {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [cancellationReason, setCancellationReason] = useState('');
   const appointments = useQuery({
+    ...appointmentForegroundFreshness,
     queryFn: ({ signal }) => customerApi.getAppointments(signal),
     queryKey: queryKeys.customer.appointments(queryScope),
   });
@@ -188,6 +193,17 @@ export function CustomerAppointmentsScreen() {
   const cancel = useMutation({
     mutationFn: ({ appointmentId, reason }: { appointmentId: string; reason: string }) =>
       customerApi.cancelAppointment(appointmentId, reason),
+    onError: async (error) => {
+      const refreshed = await refreshAppointmentQueryAfterConflict({
+        error,
+        queryClient,
+        queryKey: queryKeys.customer.appointments(queryScope),
+      });
+      if (refreshed) {
+        setConfirmingId(null);
+        setCancellationReason('');
+      }
+    },
     onSuccess: async () => {
       setConfirmingId(null);
       setCancellationReason('');

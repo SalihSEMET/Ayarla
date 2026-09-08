@@ -124,45 +124,45 @@ gibi veri bütünlüğü problemlerini kapatmak.
   `EndAtUtc + grace` sonrasına taşı.
 - [x] Uzun hizmetin devam ederken `NoShow` olmadığını test et.
 
-Bu küçük düzeltme, daha kapsamlı durum modeli tamamlanana kadar yanlış terminal
-durumları engeller.
+`EndAtUtc + grace` kuralı tamamlanan durum modelinin kalıcı otomatik `NoShow`
+sınırıdır.
 
 ### 2.2 — Check-in ve hizmet durumları
 
-- [~] `CheckedIn` ve `InProgress` durumlarını domain modeline ekle.
-- [ ] İzin verilen geçiş tablosunu tanımla.
-- [ ] Migration ve mevcut veri dönüşümünü oluştur.
-- [ ] Owner/employee API aksiyonlarını ekle.
-- [ ] İstemciye check-in, hizmete başla ve tamamla kontrollerini ekle.
+- [x] `CheckedIn` ve `InProgress` durumlarını domain modeline ekle.
+- [x] İzin verilen geçiş tablosunu tanımla.
+- [x] Migration ve mevcut veri dönüşümünü oluştur.
+- [x] Owner/employee API aksiyonlarını ekle.
+- [x] İstemciye check-in, hizmete başla ve tamamla kontrollerini ekle.
 
 ### 2.3 — Zamansal geçiş kuralları
 
-- [ ] Gelecekteki randevunun tamamlanmasını/no-show yapılmasını engelle.
-- [ ] Müşteri iptal cutoff'unu tanımla.
-- [ ] İptal, red ve no-show nedeni ekle.
-- [ ] Değişikliği yapan aktör ve zamanı durum geçmişinde sakla.
+- [x] Gelecekteki randevunun tamamlanmasını/no-show yapılmasını engelle.
+- [x] Müşteri iptal cutoff'unu tanımla.
+- [x] İptal, red ve no-show nedeni ekle.
+- [x] Değişikliği yapan aktör ve zamanı durum geçmişinde sakla.
 
 ### 2.4 — Uygunluk bütünlüğü
 
-- [ ] Slotları işletme çalışma saatleriyle kesiştir.
-- [ ] Aynı müşterinin çakışan aktif randevusunu engelle.
-- [ ] Çalışan programı overlap yarışını transaction/lock ile kapat.
-- [ ] Çalışan veya hizmet pasifleştirilirken gelecekteki randevuları koru,
+- [x] Slotları işletme çalışma saatleriyle kesiştir.
+- [x] Aynı müşterinin çakışan aktif randevusunu engelle.
+- [x] Çalışan programı overlap yarışını transaction/lock ile kapat.
+- [x] Çalışan veya hizmet pasifleştirilirken gelecekteki randevuları koru,
   transfer et veya kontrollü iptal et.
 
 ### 2.5 — Pending randevu süresi
 
-- [ ] İşletmenin onaylaması için SLA/son tarih tanımla.
-- [ ] Süresi geçen `Pending` randevuları otomatik expire/cancel et.
-- [ ] `Pending` randevuya yaklaşan randevu reminder'ı gönderme.
-- [ ] Müşteriye onay/red/expiry sonucunu bildir.
+- [x] İşletmenin onaylaması için SLA/son tarih tanımla.
+- [x] Süresi geçen `Pending` randevuları otomatik expire/cancel et.
+- [x] `Pending` randevuya yaklaşan randevu reminder'ı gönderme.
+- [x] Müşteriye onay/red/expiry sonucunu bildir.
 
 ### 2.6 — Booking idempotency ve yorum güveni
 
-- [ ] Rezervasyon oluşturmaya idempotency key ekle.
-- [ ] Aynı anahtarla retry sonucunda aynı randevuyu döndür.
-- [ ] Owner/employee'nin kendi tenant'ı için müşteri yorumu üretmesini engelle.
-- [ ] Şüpheli durum değişikliklerini audit event olarak kaydet.
+- [x] Rezervasyon oluşturmaya idempotency key ekle.
+- [x] Aynı anahtarla retry sonucunda aynı randevuyu döndür.
+- [x] Owner/employee'nin kendi tenant'ı için müşteri yorumu üretmesini engelle.
+- [x] Şüpheli durum değişikliklerini audit event olarak kaydet.
 
 ## 3. Canlı sıra yaşam döngüsü
 
@@ -472,8 +472,8 @@ Paket 8–10 ihtiyaç ve kullanıcı verisine göre uygulanır. Marketplace ve �
 
 ## Sıradaki iş
 
-İkinci ana adım olan **1 — Oturum ve istemci veri izolasyonu** tamamlandı.
-Sıradaki ana adım **2 — Randevu yaşam döngüsü ve doğruluğu**dur; kullanıcı açıkça
+Üçüncü ana adım olan **2 — Randevu yaşam döngüsü ve doğruluğu** tamamlandı.
+Sıradaki ana adım **3 — Canlı sıra yaşam döngüsü**dür; kullanıcı açıkça
 izin vermeden başlanmaz. Her ana adım ayrı `codex/` branch'inde ilerler, önemli
 alt işler İngilizce commit'lerle kaydedilir, `main` branch'ine gönderilir ve ana
 adım sonunda kontrol için durulur.

@@ -89,7 +89,10 @@ Booking creates reminder outbox rows in the same database transaction as the
 appointment when the one-day or two-hour due instant is still in the future. A
 failed Hangfire scheduling call therefore cannot remove the durable intent. The
 `appointment-reminder-reconciliation` recurring job runs every five minutes and
-schedules rows that do not yet have a Hangfire job identifier.
+schedules rows that do not yet have a Hangfire job identifier. Intents remain
+unscheduled while the appointment is `Pending`; approval opens the scheduling
+gate, and delivery occurs only while the appointment remains active and
+`Approved`.
 
 Hangfire 1.8 uses the same SQL Server database under the separate `jobs` schema.
 The processing server is registered as a hosted service. `/ops/jobs` exposes the
@@ -102,7 +105,8 @@ Reminder delivery states are:
 - `Processing` — a dispatcher holds the current processing lease;
 - `Delivered` — the provider accepted the idempotent notification;
 - `Failed` — the provider failed and Hangfire can retry; and
-- `Suppressed` — the appointment or business is no longer active/bookable.
+- `Suppressed` — the appointment is no longer both active and `Approved`, or the
+  business is no longer active.
 
 `rowversion` protects concurrent state changes. The reminder identifier is also
 the provider idempotency key. Duplicate Hangfire executions return after a
@@ -148,9 +152,12 @@ The opt-in SQL Server suite additionally:
 - proves customer, employee, owner and tenant chat boundaries;
 - proves message retry idempotency;
 - creates reminder intents with the winning concurrent booking;
+- proves pending intents are neither scheduled nor delivered and approval opens
+  the scheduling gate;
 - reconciles missing background-job identifiers;
 - records provider failure and succeeds on retry without duplicate delivery;
-- suppresses reminders for canceled appointments; and
+- suppresses undelivered reminders after rejection, expiry, cancellation or
+  no-show; and
 - applies the complete migration chain to isolated temporary databases.
 
 ```bash

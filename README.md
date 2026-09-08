@@ -66,9 +66,9 @@ Faz 2, işletme operasyonlarını ortak `ops` şemasına taşıyarak çalışan 
 - Çalışan `POST /api/EmployeeService/proposals` ile hizmet süresi ve buffer önerir. İşletme yöneticisi öneriyi onaylar veya gerekçeyle reddeder; yalnızca onaylı hizmetler rezervasyona açılır.
 - İşletme yöneticisi `/api/employee-schedules` uçlarından tarih ve yerel saat bazlı çalışma aralıklarını yönetir. Çakışan aralıklar reddedilir.
 - `GET /api/Appointment/available-slots` işletmenin saat dilimini kullanarak uygun saatleri hesaplar ve UTC zaman damgaları döndürür.
-- Müşteri `POST /api/Appointment/book` ile UTC offset'i içeren bir başlangıç zamanı gönderir. Hizmet süresi ile buffer birlikte müsaitliği kapatır.
-- Rezervasyon oluşturma, çalışan satırı üzerinde transaction süresince SQL Server kilidi alır ve kilit içinde müsaitliği yeniden hesaplar. Aynı çalışan ve zaman için yarışan isteklerden yalnızca biri kaydedilir.
-- Randevu durumları domain state machine üzerinden `Pending → Approved/Canceled` ve `Approved → Completed/Canceled/NoShow` geçişleriyle sınırlandırılır.
+- Müşteri `POST /api/Appointment/book` ile UTC offset'i içeren başlangıç zamanı ve zorunlu, istemci üretimli `BookingRequestId` gönderir. Aynı müşteri ve anahtarla aynı payload yeniden gönderildiğinde mevcut randevu döner; farklı payload `409 Conflict` üretir.
+- Rezervasyon oluşturma, müşteri, işletme ve çalışan satırlarını bu sırayla transaction süresince kilitler; işletme saatlerini, çalışan slotunu ve müşterinin tenant'lar arası aktif randevu çakışmalarını kilit içinde yeniden doğrular. Aynı çalışan veya müşteriye ait çakışan isteklerden yalnızca biri kaydedilir.
+- Randevu durumları domain state machine üzerinden `Pending → Approved/Canceled`, `Approved → CheckedIn/Canceled/NoShow`, `CheckedIn → InProgress/Canceled` ve `InProgress → Completed` geçişleriyle sınırlandırılır. Zamansal kurallar erken hizmet başlangıcını/tamamlamayı engeller; `NoShow` yalnız `EndAtUtc + grace` sonrasında uygulanır. Her başarılı geçiş aktör, neden ve UTC zamanıyla değişmez geçmişe yazılır.
 
 İşletmenin saat dilimi sunucu tarafında doğrulanmış konumdan belirlenir. Veritabanındaki randevu zamanları UTC olarak tutulur ve materialize edilir. Uç sözleşmeleri ve çalışma örnekleri [Faz 2 rezervasyon dokümanında](docs/phase-2-booking-core.md) açıklanmıştır.
 
@@ -81,7 +81,7 @@ Faz 3, ortak `dbo.Businesses` kataloğunu konum tabanlı müşteri keşfi ile re
 - `GET /api/Discovery/businesses/{businessId}` işletme vitrini, haftalık çalışma saatleri, aktif çalışanlar ve yalnızca onaylı hizmetleri döndürür.
 - İşletme yöneticisi `PUT /api/business/opening-hours` ile yedi günlük programı atomik olarak günceller. Normal, kapalı, 24 saat açık ve gece yarısını aşan çalışma aralıkları desteklenir.
 - Public rezervasyon, uygunluk ve yorum sözleşmeleri iç tenant kimliğini açığa çıkarmaz. İstemci `BusinessId` gönderir; API güvenilir `TenantId` değerini katalogdan çözüp tüm operasyon sorgularına açık tenant koşulları ekler.
-- Tamamlanmış randevudan sonra yazılan yorum ile işletmenin `AverageRating` ve `ReviewCount` özeti aynı transaction içinde güncellenir.
+- Tamamlanmış randevudan sonra yazılan yorum ile işletmenin `AverageRating` ve `ReviewCount` özeti aynı transaction içinde güncellenir. İlgili tenant'ta aktif owner veya employee üyeliği bulunan kullanıcıların yorum girişimi reddedilir; kullanıcının yorum metnini içermeyen sabit kod ve özetli security audit event olarak kaydedilir.
 - Anonim keşif, uygunluk ve yorum okuma uçları IP bazlı discovery rate limit'ine tabidir.
 
 Arama parametreleri, çalışma saati semantiği, tenant sınırı ve test yaklaşımı [Faz 3 marketplace dokümanında](docs/phase-3-marketplace.md) açıklanmıştır.
@@ -94,8 +94,8 @@ Faz 4, gerçek zamanlı işletme operasyonları ile dayanıklı arka plan işler
 - İşletme sahibi ve çalışanlar vardiya raporlarına yalnız güvenilir JWT tenant bağlamıyla erişir. `ops.AttendanceShifts` aynı çalışan için yalnız bir açık vardiyaya izin verir.
 - Müşteri `BusinessId` ile konuşma başlatır. `/hubs/chat` ve `/api/chat` akışları her katılım/mesaj işleminde güncel müşteri veya tenant üyeliğini veritabanından yeniden doğrular.
 - Chat mesajları `ClientMessageId` ile idempotent'tir; reconnect/retry aynı mesajı ikinci kez yazmaz. Geçmiş kararlı cursor/sayfa sınırıyla okunur.
-- Rezervasyon transaction'ı uygun olduğunda 1 gün ve 2 saat önceki reminder kayıtlarını da oluşturur. Hangfire işleri SQL Server `jobs` şemasında saklanır; 5 dakikalık reconciler eksik schedule kayıtlarını onarır.
-- Reminder teslimi retry/idempotency state machine'iyle korunur. İptal veya devre dışı randevular `Suppressed` olur. Mevcut çalışan adaptör SignalR in-app teslimidir; SMS, APNs veya FCM sağlayıcısı `IReminderNotificationGateway` üzerinden credentials ile ayrıca bağlanabilir.
+- Rezervasyon transaction'ı uygun olduğunda 1 gün ve 2 saat önceki reminder intent kayıtlarını oluşturur. Pending intent'ler schedule veya deliver edilmez; onay scheduling'i açar ve delivery yalnız aktif `Approved` randevuda gerçekleşir. Hangfire işleri SQL Server `jobs` şemasında saklanır ve 5 dakikalık reconciler eksik schedule kayıtlarını onarır.
+- Reminder teslimi retry/idempotency state machine'iyle korunur. Randevu artık aktif `Approved` değilse veya işletme aktif değilse teslim edilmemiş reminder `Suppressed` olur; dispatcher teslim anında bu koşulları yeniden doğrular. Mevcut çalışan adaptör SignalR in-app teslimidir; SMS, APNs veya FCM sağlayıcısı `IReminderNotificationGateway` üzerinden credentials ile ayrıca bağlanabilir.
 - Hangfire dashboard yalnız `SuperAdmin` policy'siyle `/ops/jobs` altında açılır.
 
 Hub event'leri, REST sözleşmeleri, token güvenliği ve background-job işletim modeli [Faz 4 realtime operations dokümanında](docs/phase-4-realtime-operations.md) açıklanmıştır.
@@ -121,7 +121,7 @@ Faz 6, ücretli plan ayrımı olmadan tüm işletmelere aynı operasyon araçlar
 - Çalışan-hizmet bazlı günlük veya sabah/öğleden sonra kotaları, müşteri bekleme sırası ve tahmini bekleme süresi desteklenir.
 - Yetkili çalışan ya da işletme sahibi sıradaki müşteriyi çağırır; hizmeti başlatır ve tamamlar. Geçersiz durum geçişleri domain kurallarıyla reddedilir.
 - Android cihaz kayıtları Expo push token ile saklanır. Randevu ve sıra olayları kalıcı uygulama içi bildirime ek olarak uzaktan push kanalına iletilir; geçersiz cihaz token'ları devre dışı bırakılır.
-- Onaylı randevular başlangıçtan 15 dakika sonra hâlâ işlenmediyse Hangfire tarafından otomatik `NoShow` durumuna geçirilir; bekleyen hatırlatmalar bastırılır.
+- Yalnız hâlâ `Approved` olan randevular, hizmet bitişi `EndAtUtc` üzerine yapılandırılmış grace süresi eklendikten sonra Hangfire tarafından otomatik `NoShow` durumuna geçirilir; bekleyen hatırlatmalar bastırılır. `CheckedIn` ve `InProgress` randevular bu otomasyona girmez.
 - Tenant gerektiren owner/employee policy'leri geçerli `tenant_id` claim'i olmadan çalışmaz. Rol ve tenant sınırları policy, session ve gerçek SQL Server testleriyle korunur.
 - İşletme adresinde şehir, ilçe ve mahalle bağımlı listelerden seçilir. Sunucu resmi hiyerarşiyi doğrular, adresi geocode eder ve cihaz konumuyla karşılaştırır. Koordinat ve saat dilimi kullanıcı tarafından girilmez veya formda gösterilmez.
 
@@ -137,7 +137,7 @@ dotnet ef database update \
   --startup-project Ayarla.WebAPI
 ```
 
-Migration geçmişi Faz 2'de veri korunması gerekmeyen geliştirme ortamı için yeni bir başlangıç olarak oluşturulmuştur. Bu başlangıç, sıfırlama öncesi bir ortama doğrudan uygulanmamalıdır. Faz 3 spatial migration'ı ise Faz 2 `Latitude`, `Longitude` ve `AvarageRating` verilerini yeni modele taşır ve gerçek SQL Server yükseltme testiyle doğrulanır.
+Migration geçmişi Faz 2'de veri korunması gerekmeyen geliştirme ortamı için yeni bir başlangıç olarak oluşturulmuştur. Bu başlangıç, sıfırlama öncesi bir ortama doğrudan uygulanmamalıdır. Faz 3 spatial migration'ı Faz 2 `Latitude`, `Longitude` ve `AvarageRating` verilerini yeni modele taşır. `CompleteAppointmentLifecycleIntegrity` migration'ı ise lifecycle alanlarını, durum geçmişi/security audit tablolarını ve idempotency/eşzamanlılık indekslerini ekler; legacy randevuları `System/LegacyImport` geçmişiyle dönüştürür ve legacy `Pending` randevuların teslim edilmemiş reminder'larını bastırır. Her iki veri dönüşümü gerçek SQL Server yükseltme testleriyle doğrulanır.
 
 ### Verification
 
@@ -147,7 +147,7 @@ dotnet build Ayarla.slnx --configuration Release --no-restore --warnaserror
 dotnet test Ayarla.slnx --configuration Release --no-build --no-restore
 ```
 
-Gerçek SQL Server tenant izolasyonu, kilitleme, spatial sorgu, QR replay, chat idempotency, reminder retry ve migration yükseltme testleri bağlantı sağlandığında normal test paketine dahil edilir:
+Gerçek SQL Server tenant izolasyonu, employee/customer kilitleme, booking idempotency ve çakışma, lifecycle concurrency/audit, pending expiry/reminder gate, yorum güveni, spatial sorgu, QR replay, chat idempotency, reminder retry ve migration yükseltme testleri bağlantı sağlandığında normal test paketine dahil edilir:
 
 ```bash
 AYARLA_TEST_SQLSERVER="Server=localhost,1433;Database=master;User Id=sa;Password=<password>;TrustServerCertificate=True" \

@@ -49,6 +49,93 @@ public sealed class SqlServerBookingIdempotencyIntegrationTests
         }
     }
 
+    [SqlServerFact]
+    public async Task Concurrent_cross_tenant_overlaps_for_same_customer_allow_only_one_booking()
+    {
+        var serverConnectionString = Environment.GetEnvironmentVariable(ConnectionStringVariable)
+            ?? throw new InvalidOperationException(
+                $"{ConnectionStringVariable} was removed after test discovery.");
+        var connectionString = CreateIsolatedDatabaseConnectionString(serverConnectionString);
+
+        try
+        {
+            var scenario = await InitializeScenarioAsync(connectionString);
+            var firstRequest = CreateRequest(
+                Guid.CreateVersion7(),
+                scenario.FirstBusinessId,
+                scenario.FirstEmployeeId,
+                scenario.FirstServiceId,
+                At(2030, 1, 2, 9, 0));
+            var secondRequest = CreateRequest(
+                Guid.CreateVersion7(),
+                scenario.SecondBusinessId,
+                scenario.SecondEmployeeId,
+                scenario.SecondServiceId,
+                At(2030, 1, 2, 9, 0));
+            Assert.NotEqual(firstRequest.BookingRequestId, secondRequest.BookingRequestId);
+
+            await using var firstContext = CreateContext(connectionString);
+            await using var secondContext = CreateContext(connectionString);
+            var release = new TaskCompletionSource(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstAttempt = TryBookAfterReleaseAsync(
+                CreateManager(firstContext),
+                scenario.SecondCustomerId,
+                firstRequest,
+                release.Task);
+            var secondAttempt = TryBookAfterReleaseAsync(
+                CreateManager(secondContext),
+                scenario.SecondCustomerId,
+                secondRequest,
+                release.Task);
+
+            release.SetResult();
+            var outcomes = await Task.WhenAll(firstAttempt, secondAttempt)
+                .WaitAsync(TimeSpan.FromSeconds(15));
+
+            var successful = Assert.Single(outcomes, outcome => outcome.Exception is null);
+            Assert.NotNull(successful.AppointmentId);
+            var rejected = Assert.Single(outcomes, outcome => outcome.Exception is not null);
+            var conflict = Assert.IsType<ConflictException>(rejected.Exception);
+            Assert.Contains("overlapping active appointment", conflict.Message);
+
+            await using var verification = CreateContext(connectionString);
+            var requestIds = new[]
+            {
+                firstRequest.BookingRequestId,
+                secondRequest.BookingRequestId
+            };
+            var appointments = await verification.Appointments
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(appointment =>
+                    appointment.CustomerId == scenario.SecondCustomerId &&
+                    requestIds.Contains(appointment.BookingRequestId!.Value))
+                .ToListAsync();
+            var appointment = Assert.Single(appointments);
+            Assert.Equal(successful.AppointmentId, appointment.Id);
+            Assert.Contains(appointment.BookingRequestId!.Value, requestIds);
+            Assert.Equal(AppointmentStatus.Pending, appointment.Status);
+
+            var reminders = await verification.AppointmentReminders
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(reminder => reminder.AppointmentId == appointment.Id)
+                .ToListAsync();
+            Assert.Equal(2, reminders.Count);
+            Assert.Single(await verification.AppointmentStatusHistories
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(history => history.AppointmentId == appointment.Id)
+                .ToListAsync());
+        }
+        finally
+        {
+            await using var cleanup = CreateContext(connectionString);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
     private static async Task AssertBusinessHoursBoundariesAsync(
         string connectionString,
         BookingScenario scenario)
@@ -237,6 +324,25 @@ public sealed class SqlServerBookingIdempotencyIntegrationTests
         Assert.All(reminders, reminder => Assert.Null(reminder.BackgroundJobId));
     }
 
+    private static async Task<BookingAttempt> TryBookAfterReleaseAsync(
+        AppointmentManager manager,
+        Guid customerId,
+        CreateAppointmentDto request,
+        Task release)
+    {
+        await release.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            return new BookingAttempt(
+                await manager.CreateAppointmentAsync(customerId, request),
+                Exception: null);
+        }
+        catch (Exception exception)
+        {
+            return new BookingAttempt(AppointmentId: null, exception);
+        }
+    }
+
     private static async Task<BookingScenario> InitializeScenarioAsync(string connectionString)
     {
         await using var context = CreateContext(connectionString);
@@ -406,6 +512,8 @@ public sealed class SqlServerBookingIdempotencyIntegrationTests
         Guid SecondServiceId,
         Guid FirstCustomerId,
         Guid SecondCustomerId);
+
+    private sealed record BookingAttempt(Guid? AppointmentId, Exception? Exception);
 
     private sealed class TestTenantService : ITenantService
     {

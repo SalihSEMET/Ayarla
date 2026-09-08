@@ -334,34 +334,34 @@ public sealed class SqlServerBookingIntegrationTests
         await AssertLifecycleConcurrencyAsync(connectionString, scenario, appointment.CustomerId);
         await AssertEmployeePortalAsync(connectionString, scenario, appointment.Id);
 
-        appointment.TransitionTo(
+        verification.AppointmentStatusHistories.Add(appointment.TransitionTo(
             AppointmentLifecycleAction.Approve,
             AppointmentActorType.BusinessOwner,
             scenario.OwnerId,
             AppointmentStatusReason.Approved,
             reasonNote: null,
-            Now.UtcDateTime);
-        appointment.TransitionTo(
+            Now.UtcDateTime));
+        verification.AppointmentStatusHistories.Add(appointment.TransitionTo(
             AppointmentLifecycleAction.CheckIn,
             AppointmentActorType.Employee,
             scenario.FirstEmployeeUserId,
             AppointmentStatusReason.CheckedIn,
             reasonNote: null,
-            appointment.StartAtUtc);
-        appointment.TransitionTo(
+            appointment.StartAtUtc));
+        verification.AppointmentStatusHistories.Add(appointment.TransitionTo(
             AppointmentLifecycleAction.StartService,
             AppointmentActorType.Employee,
             scenario.FirstEmployeeUserId,
             AppointmentStatusReason.ServiceStarted,
             reasonNote: null,
-            appointment.StartAtUtc);
-        appointment.TransitionTo(
+            appointment.StartAtUtc));
+        verification.AppointmentStatusHistories.Add(appointment.TransitionTo(
             AppointmentLifecycleAction.Complete,
             AppointmentActorType.Employee,
             scenario.FirstEmployeeUserId,
             AppointmentStatusReason.ServiceCompleted,
             reasonNote: null,
-            appointment.EndAtUtc);
+            appointment.EndAtUtc));
         await verification.SaveChangesAsync();
 
         await using var reviewContext = CreateContext(connectionString, null);
@@ -764,7 +764,9 @@ public sealed class SqlServerBookingIntegrationTests
                 _release.TrySetResult();
             }
 
-            await _release.Task.WaitAsync(cancellationToken);
+            await _release.Task.WaitAsync(
+                TimeSpan.FromSeconds(15),
+                cancellationToken);
             return result;
         }
     }

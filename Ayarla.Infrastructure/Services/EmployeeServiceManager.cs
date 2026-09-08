@@ -116,9 +116,15 @@ public sealed class EmployeeServiceManager : IEmployeeServiceManager
 
     public async Task RejectServiceAsync(Guid id, RejectEmployeeServiceDto request)
     {
+        var tenantId = GetRequiredTenantId();
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+        var employeeId = await GetServiceEmployeeIdAsync(id);
+        await EmployeeBookingLock.AcquireAsync(_context, tenantId, employeeId);
         var service = await GetServiceAsync(id);
         ExecuteValidated(() => service.Reject(request.Reason));
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     public async Task DeleteServiceAsync(Guid id)

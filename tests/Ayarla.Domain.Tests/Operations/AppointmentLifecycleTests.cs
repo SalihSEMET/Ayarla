@@ -197,7 +197,7 @@ public sealed class AppointmentLifecycleTests
         var changedAtUtc = ResolveAllowedTransitionTime(action, appointment);
         var actorUserId = ResolveActorUserId(actorType);
 
-        appointment.TransitionTo(
+        var history = appointment.TransitionTo(
             action,
             actorType,
             actorUserId,
@@ -211,7 +211,7 @@ public sealed class AppointmentLifecycleTests
         Assert.Equal(changedAtUtc, appointment.StatusChangedAtUtc);
         Assert.Equal(changedAtUtc, appointment.UpdatedAt);
         Assert.Equal(previousHistoryCount + 1, appointment.Histories.Count);
-        var history = appointment.Histories.Last();
+        Assert.Same(history, appointment.Histories.Last());
         Assert.Equal(fromStatus, history.FromStatus);
         Assert.Equal(expectedStatus, history.ToStatus);
         Assert.Equal(actorType, history.ActorType);

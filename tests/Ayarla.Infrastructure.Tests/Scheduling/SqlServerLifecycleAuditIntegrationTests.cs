@@ -556,7 +556,9 @@ public sealed class SqlServerLifecycleAuditIntegrationTests
                 _release.TrySetResult();
             }
 
-            await _release.Task.WaitAsync(cancellationToken);
+            await _release.Task.WaitAsync(
+                TimeSpan.FromSeconds(15),
+                cancellationToken);
             return result;
         }
     }

@@ -180,7 +180,7 @@ public class Appointment : BaseEntity, ITenantOwned
         return appointment;
     }
 
-    public void TransitionTo(
+    public AppointmentStatusHistory TransitionTo(
         AppointmentLifecycleAction action,
         AppointmentActorType actorType,
         Guid? actorUserId,
@@ -267,6 +267,7 @@ public class Appointment : BaseEntity, ITenantOwned
         StatusReasonNote = history.ReasonNote;
         UpdatedAt = changedAtUtc;
         Histories.Add(history);
+        return history;
     }
 
     private static void EnsureActionReason(

@@ -133,13 +133,14 @@ public sealed class SqlServerEmployeeAvailabilityIntegrityTests
             {
                 var appointment = await cancellationContext.Appointments
                     .SingleAsync(item => item.Id == scenario.AppointmentId);
-                appointment.TransitionTo(
+                var history = appointment.TransitionTo(
                     AppointmentLifecycleAction.Cancel,
                     AppointmentActorType.Customer,
                     scenario.CustomerId,
                     AppointmentStatusReason.CanceledByCustomer,
                     "Customer plans changed.",
                     Now.UtcDateTime.AddMinutes(1));
+                cancellationContext.AppointmentStatusHistories.Add(history);
                 await cancellationContext.SaveChangesAsync();
             }
 

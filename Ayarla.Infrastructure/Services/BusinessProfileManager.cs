@@ -1,3 +1,4 @@
+using System.Data;
 using Ayarla.Application.DTOs.Business;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
@@ -57,6 +58,9 @@ public sealed class BusinessProfileManager : IBusinessProfileManager
         ValidateRequest(request);
         var tenantId = _context.TenantId
             ?? throw new ForbiddenException("A tenant context is required.");
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+        await BusinessBookingLock.AcquireByTenantAsync(_context, tenantId);
         var business = await _context.Businesses
             .SingleOrDefaultAsync(item => item.TenantId == tenantId)
             ?? throw new ResourceNotFoundException("Business not found.");
@@ -79,6 +83,7 @@ public sealed class BusinessProfileManager : IBusinessProfileManager
         }
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     private static void ValidateRequest(UpdateBusinessOpeningHoursDto request)

@@ -7,5 +7,6 @@ public enum QueueEntryStatus
     Serving = 3,
     Completed = 4,
     Cancelled = 5,
-    Expired = 6
+    Expired = 6,
+    NoShow = 7
 }

@@ -8,54 +8,54 @@ import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
+import {
+  isActiveQueueStatus,
+  queuePeriodLabels,
+  queueStatusDetails,
+} from '@/features/queue/queue-presentation';
 import { ApiError } from '@/services/api/api-client';
 import {
   type StaffQueueEntry,
   QueueEntryStatus,
-  QueuePeriod,
 } from '@/services/api/contracts';
 import { queueApi } from '@/services/api/queue-api';
 import { queryKeys } from '@/services/query/query-keys';
+import {
+  queueForegroundFreshness,
+  refreshQueueQueriesAfterConflict,
+} from '@/services/query/queue-query-freshness';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
-
-const statusDetails = {
-  [QueueEntryStatus.Waiting]: { label: 'Bekliyor', tone: 'warning' },
-  [QueueEntryStatus.Called]: { label: 'Çağrıldı', tone: 'info' },
-  [QueueEntryStatus.Serving]: { label: 'Hizmette', tone: 'success' },
-  [QueueEntryStatus.Completed]: { label: 'Tamamlandı', tone: 'neutral' },
-  [QueueEntryStatus.Cancelled]: { label: 'Ayrıldı', tone: 'danger' },
-  [QueueEntryStatus.Expired]: { label: 'Süresi doldu', tone: 'neutral' },
-} as const;
-
-const periodLabels = {
-  [QueuePeriod.Daily]: 'Günlük',
-  [QueuePeriod.Morning]: 'Sabah',
-  [QueuePeriod.Afternoon]: 'Öğleden sonra',
-} as const;
+import { formatDateTime } from '@/utils/formatters';
 
 type QueueOperation = {
-  action: 'call' | 'complete' | 'start';
+  action: 'call' | 'complete' | 'start' | 'recall' | 'no-show' | 'return';
   id: string;
 };
 
 export function QueueOperationsPanel({ date }: { date?: string }) {
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
+  const entriesQueryKey = queryKeys.queue.staffEntries.byDate(queryScope, date ?? 'today');
   const entries = useQuery({
+    ...queueForegroundFreshness,
     enabled: !date || /^\d{4}-\d{2}-\d{2}$/.test(date),
     queryFn: ({ signal }) => queueApi.getStaffEntries(date, signal),
-    queryKey: queryKeys.queue.staffEntries.byDate(
-      queryScope,
-      date ?? 'today',
-    ),
-    refetchInterval: 5_000,
+    queryKey: entriesQueryKey,
   });
   const operation = useMutation({
     mutationFn: ({ action, id }: QueueOperation) => {
       if (action === 'call') return queueApi.callNext(id);
       if (action === 'start') return queueApi.startService(id);
+      if (action === 'recall') return queueApi.recall(id);
+      if (action === 'no-show') return queueApi.markNoShow(id);
+      if (action === 'return') return queueApi.returnToQueue(id);
       return queueApi.completeService(id);
     },
+    onError: (error) => refreshQueueQueriesAfterConflict({
+      error,
+      queryClient,
+      queryKeys: [entriesQueryKey],
+    }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.queue.staffEntries.all(queryScope),
@@ -65,12 +65,9 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
 
   const activeEntries =
     entries.data?.filter((entry) =>
-      [
-        QueueEntryStatus.Waiting,
-        QueueEntryStatus.Called,
-        QueueEntryStatus.Serving,
-      ].includes(entry.status),
+      isActiveQueueStatus(entry.status),
     ) ?? [];
+  const historyEntries = entries.data?.filter((entry) => !isActiveQueueStatus(entry.status)) ?? [];
   const serviceGroups = Array.from(
     activeEntries.reduce((groups, entry) => {
       const group = groups.get(entry.employeeServiceId) ?? [];
@@ -89,7 +86,7 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
   return (
     <View style={styles.section}>
       <SectionHeading
-        description="Her hizmette tek müşteri çağrılır; hizmet tamamlanınca sıradaki kişi çağrılabilir."
+        description="Çağrılan müşteriyi tekrar çağırabilir, sıranın sonuna alabilir veya gelmedi olarak kapatabilirsin. Çağrı süresi dolunca kayıt otomatik olarak kapanır."
         title="Canlı sıra yönetimi"
       />
       {entries.isPending ? <LoadingState label="Canlı sıralar yükleniyor…" /> : null}
@@ -107,18 +104,22 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
         );
         const first = group[0];
         if (!first) return null;
+        const employeeHasCurrent = activeEntries.some((entry) =>
+          entry.employeeId === first.employeeId &&
+          [QueueEntryStatus.Called, QueueEntryStatus.Serving].includes(entry.status),
+        );
         return (
           <AppCard key={serviceId} style={styles.serviceCard}>
             <View style={styles.heading}>
               <View style={styles.grow}>
                 <AppText variant="heading">{first.serviceName}</AppText>
                 <AppText muted variant="caption">
-                  {first.employeeName} · {periodLabels[first.period]} · {waiting.length} kişi bekliyor
+                  {first.employeeName} · {queuePeriodLabels[first.period]} · {waiting.length} kişi bekliyor
                 </AppText>
               </View>
               <AppButton
-                disabled={Boolean(current) || waiting.length === 0}
-                label={current ? 'Aktif müşteri var' : 'Sıradakini çağır'}
+                disabled={operation.isPending || employeeHasCurrent || waiting.length === 0}
+                label={current ? 'Aktif müşteri var' : employeeHasCurrent ? 'Çalışan başka hizmette' : 'Sıradakini çağır'}
                 loading={
                   operation.isPending &&
                   operation.variables?.action === 'call' &&
@@ -128,22 +129,33 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
               />
             </View>
             {group.map((entry) => {
-              const status = statusDetails[entry.status];
+              const status = queueStatusDetails[entry.status];
               return (
                 <View key={entry.id} style={styles.entryRow}>
                   <AppText variant="display">#{entry.queueNumber}</AppText>
                   <View style={styles.grow}>
                     <AppText variant="bodyStrong">{entry.customerName}</AppText>
                     <AppText muted variant="caption">
-                      {periodLabels[entry.period]}
+                      {queuePeriodLabels[entry.period]}
                     </AppText>
+                    {entry.calledExpiresAtUtc && entry.status === QueueEntryStatus.Called ? (
+                      <AppText muted variant="caption">
+                        Çağrıya geliş için son zaman: {formatDateTime(entry.calledExpiresAtUtc)}
+                      </AppText>
+                    ) : null}
+                    {entry.windowEndsAtUtc ? (
+                      <AppText muted variant="caption">
+                        Sıra döneminin bitişi: {formatDateTime(entry.windowEndsAtUtc)}
+                      </AppText>
+                    ) : null}
                   </View>
                   <StatusPill label={status.label} tone={status.tone} />
                   {entry.canStart ? (
                     <AppButton
+                      disabled={operation.isPending}
                       label="Hizmeti başlat"
                       loading={
-                        operation.isPending && operation.variables?.id === entry.id
+                        operation.isPending && operation.variables?.id === entry.id && operation.variables.action === 'start'
                       }
                       onPress={() => operation.mutate({ action: 'start', id: entry.id })}
                       variant="secondary"
@@ -151,11 +163,39 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
                   ) : null}
                   {entry.canComplete ? (
                     <AppButton
+                      disabled={operation.isPending}
                       label="Tamamla"
                       loading={
-                        operation.isPending && operation.variables?.id === entry.id
+                        operation.isPending && operation.variables?.id === entry.id && operation.variables.action === 'complete'
                       }
                       onPress={() => operation.mutate({ action: 'complete', id: entry.id })}
+                    />
+                  ) : null}
+                  {entry.canRecall ? (
+                    <AppButton
+                      disabled={operation.isPending}
+                      label="Tekrar çağır"
+                      loading={operation.isPending && operation.variables?.id === entry.id && operation.variables.action === 'recall'}
+                      onPress={() => operation.mutate({ action: 'recall', id: entry.id })}
+                      variant="secondary"
+                    />
+                  ) : null}
+                  {entry.canReturnToQueue ? (
+                    <AppButton
+                      disabled={operation.isPending}
+                      label="Sıranın sonuna al"
+                      loading={operation.isPending && operation.variables?.id === entry.id && operation.variables.action === 'return'}
+                      onPress={() => operation.mutate({ action: 'return', id: entry.id })}
+                      variant="secondary"
+                    />
+                  ) : null}
+                  {entry.canMarkNoShow ? (
+                    <AppButton
+                      disabled={operation.isPending}
+                      label="Gelmedi"
+                      loading={operation.isPending && operation.variables?.id === entry.id && operation.variables.action === 'no-show'}
+                      onPress={() => operation.mutate({ action: 'no-show', id: entry.id })}
+                      variant="danger"
                     />
                   ) : null}
                 </View>
@@ -164,6 +204,23 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
           </AppCard>
         );
       })}
+      {historyEntries.length ? (
+        <AppCard style={styles.serviceCard}>
+          <AppText variant="bodyStrong">Kapanan sıralar</AppText>
+          {historyEntries.map((entry) => (
+            <View key={entry.id} style={styles.entryRow}>
+              <AppText variant="bodyStrong">#{entry.queueNumber}</AppText>
+              <View style={styles.grow}>
+                <AppText>{entry.customerName}</AppText>
+                <AppText muted variant="caption">
+                  {entry.serviceName} · {entry.employeeName} · {queuePeriodLabels[entry.period]}
+                </AppText>
+              </View>
+              <StatusPill {...queueStatusDetails[entry.status]} />
+            </View>
+          ))}
+        </AppCard>
+      ) : null}
     </View>
   );
 }

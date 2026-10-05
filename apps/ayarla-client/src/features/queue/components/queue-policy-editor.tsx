@@ -114,6 +114,12 @@ export function QueuePolicyEditor({
         <AppButton label="Kapat" onPress={() => setExpanded(false)} variant="ghost" />
       </View>
 
+      <AppText muted variant="caption">
+        Günlük kota, işletme ve çalışanın ortak çalışma saatlerinde geçerlidir.
+        Sabah sırası öğleden sonra başlangıcında kapanır; öğleden sonra ayrı bir
+        kota ve sıra başlar. Bekleyen ve çağrılan kayıtlar dönem bitince kapanır.
+      </AppText>
+
       <View style={styles.modeRow}>
         {[
           { label: 'Tek günlük kota', value: QueueCapacityMode.Daily },

@@ -73,4 +73,22 @@ export const queueApi = {
       `/api/queue/staff/entries/${queueEntryId}/complete`,
       { method: 'PUT' },
     ),
+
+  recall: (queueEntryId: string) =>
+    authenticatedRequest<StaffQueueEntry>(
+      `/api/queue/staff/entries/${queueEntryId}/recall`,
+      { method: 'PUT' },
+    ),
+
+  markNoShow: (queueEntryId: string) =>
+    authenticatedRequest<StaffQueueEntry>(
+      `/api/queue/staff/entries/${queueEntryId}/no-show`,
+      { method: 'PUT' },
+    ),
+
+  returnToQueue: (queueEntryId: string) =>
+    authenticatedRequest<StaffQueueEntry>(
+      `/api/queue/staff/entries/${queueEntryId}/return-to-queue`,
+      { method: 'PUT' },
+    ),
 };

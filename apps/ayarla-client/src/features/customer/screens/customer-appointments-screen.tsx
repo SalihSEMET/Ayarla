@@ -18,6 +18,7 @@ import {
   isActiveAppointmentStatus,
 } from '@/features/appointments/appointment-presentation';
 import { AppointmentTransitionConfirmation } from '@/features/appointments/components/appointment-transition-confirmation';
+import { isActiveQueueStatus, queuePeriodLabels, queueStatusDetails } from '@/features/queue/queue-presentation';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import {
@@ -26,7 +27,6 @@ import {
   type CustomerAppointment,
   type QueueEntry,
   QueueEntryStatus,
-  QueuePeriod,
 } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
 import { queueApi } from '@/services/api/queue-api';
@@ -35,23 +35,9 @@ import {
   refreshAppointmentQueryAfterConflict,
 } from '@/services/query/appointment-query-freshness';
 import { queryKeys } from '@/services/query/query-keys';
+import { queueForegroundFreshness, refreshQueueQueriesAfterConflict } from '@/services/query/queue-query-freshness';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
-
-const queueStatusDetails = {
-  [QueueEntryStatus.Waiting]: { label: 'Sırada bekliyor', tone: 'warning' },
-  [QueueEntryStatus.Called]: { label: 'Çağrıldı', tone: 'info' },
-  [QueueEntryStatus.Serving]: { label: 'Hizmet başladı', tone: 'success' },
-  [QueueEntryStatus.Completed]: { label: 'Tamamlandı', tone: 'neutral' },
-  [QueueEntryStatus.Cancelled]: { label: 'İptal edildi', tone: 'danger' },
-  [QueueEntryStatus.Expired]: { label: 'Süresi doldu', tone: 'neutral' },
-} as const;
-
-const queuePeriodLabels = {
-  [QueuePeriod.Daily]: 'Günlük sıra',
-  [QueuePeriod.Morning]: 'Sabah sırası',
-  [QueuePeriod.Afternoon]: 'Öğleden sonra sırası',
-} as const;
 
 function QueueCard({
   canceling,
@@ -78,9 +64,27 @@ function QueueCard({
         <AppText variant="display">#{entry.queueNumber}</AppText>
         <View style={styles.grow}>
           <AppText variant="bodyStrong">{queuePeriodLabels[entry.period]}</AppText>
-          <AppText muted variant="caption">
-            Önünde {entry.peopleAhead} kişi · yaklaşık {entry.estimatedWaitMinutes} dk
-          </AppText>
+          {entry.status === QueueEntryStatus.Waiting ? (
+            <AppText muted variant="caption">
+              Önünde {entry.peopleAhead} kişi · yaklaşık {entry.estimatedWaitMinutes} dk
+            </AppText>
+          ) : null}
+          {entry.status === QueueEntryStatus.Called && entry.calledExpiresAtUtc ? (
+            <AppText variant="caption">
+              Lütfen hizmet noktasına git. Çağrıya geliş için son zaman: {formatDateTime(entry.calledExpiresAtUtc)}
+            </AppText>
+          ) : null}
+          {isActiveQueueStatus(entry.status) && entry.windowEndsAtUtc ? (
+            <AppText muted variant="caption">
+              Sıra döneminin bitişi: {formatDateTime(entry.windowEndsAtUtc)}
+            </AppText>
+          ) : null}
+          {entry.status === QueueEntryStatus.Expired && entry.expiredAtUtc ? (
+            <AppText muted variant="caption">Dönem kapandı: {formatDateTime(entry.expiredAtUtc)}</AppText>
+          ) : null}
+          {entry.status === QueueEntryStatus.NoShow && entry.noShowAtUtc ? (
+            <AppText muted variant="caption">Çağrı kapandı: {formatDateTime(entry.noShowAtUtc)}</AppText>
+          ) : null}
         </View>
       </View>
       {entry.canCancel ? (
@@ -186,9 +190,9 @@ export function CustomerAppointmentsScreen() {
     queryKey: queryKeys.customer.appointments(queryScope),
   });
   const queues = useQuery({
+    ...queueForegroundFreshness,
     queryFn: ({ signal }) => queueApi.getMine(signal),
     queryKey: queryKeys.customer.queues(queryScope),
-    refetchInterval: 10_000,
   });
   const cancel = useMutation({
     mutationFn: ({ appointmentId, reason }: { appointmentId: string; reason: string }) =>
@@ -214,10 +218,23 @@ export function CustomerAppointmentsScreen() {
   });
   const cancelQueue = useMutation({
     mutationFn: queueApi.cancel,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.customer.queues(queryScope),
-      });
+    onError: (error) => refreshQueueQueriesAfterConflict({
+      error,
+      queryClient,
+      queryKeys: [queryKeys.customer.queues(queryScope)],
+    }),
+    onSuccess: async (_, queueEntryId) => {
+      const entry = queues.data?.find((item) => item.id === queueEntryId);
+      await Promise.all([
+        queryClient.invalidateQueries({
+          exact: true,
+          queryKey: queryKeys.customer.queues(queryScope),
+        }),
+        ...(entry ? [queryClient.invalidateQueries({
+          exact: true,
+          queryKey: queryKeys.public.queueAvailability(entry.businessId, entry.employeeServiceId),
+        })] : []),
+      ]);
     },
   });
 
@@ -236,11 +253,7 @@ export function CustomerAppointmentsScreen() {
         : null;
   const activeQueues =
     queues.data?.filter((entry) =>
-      [
-        QueueEntryStatus.Waiting,
-        QueueEntryStatus.Called,
-        QueueEntryStatus.Serving,
-      ].includes(entry.status),
+      isActiveQueueStatus(entry.status),
     ) ?? [];
   const queueHistory =
     queues.data?.filter((entry) => !activeQueues.includes(entry)) ?? [];

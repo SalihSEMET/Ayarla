@@ -10,18 +10,14 @@ import { AppTopBar } from '@/components/ui/app-top-bar';
 import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
+import { getQueueUnavailableReason, queuePeriodLabels } from '@/features/queue/queue-presentation';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
-import { QueuePeriod } from '@/services/api/contracts';
 import { queueApi } from '@/services/api/queue-api';
 import { queryKeys } from '@/services/query/query-keys';
+import { queueForegroundFreshness, refreshQueueQueriesAfterConflict } from '@/services/query/queue-query-freshness';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
-
-const periodLabels: Record<QueuePeriod, string> = {
-  [QueuePeriod.Daily]: 'Bugün',
-  [QueuePeriod.Morning]: 'Sabah',
-  [QueuePeriod.Afternoon]: 'Öğleden sonra',
-};
+import { formatDateTime } from '@/utils/formatters';
 
 export function JoinQueueScreen() {
   const { businessId, serviceId } = useLocalSearchParams<{
@@ -32,22 +28,31 @@ export function JoinQueueScreen() {
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
+  const availabilityQueryKey = queryKeys.public.queueAvailability(businessId, serviceId);
+  const customerQueuesQueryKey = queryKeys.customer.queues(queryScope);
   const availability = useQuery({
+    ...queueForegroundFreshness,
     enabled: Boolean(businessId && serviceId),
     queryFn: ({ signal }) =>
       queueApi.getAvailability(businessId, serviceId, signal),
-    queryKey: queryKeys.public.queueAvailability(businessId, serviceId),
-    refetchInterval: 10_000,
+    queryKey: availabilityQueryKey,
   });
   const join = useMutation({
     mutationFn: () => queueApi.join(businessId, serviceId),
+    onError: (error) => refreshQueueQueriesAfterConflict({
+      error,
+      queryClient,
+      queryKeys: [availabilityQueryKey, customerQueuesQueryKey],
+    }),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({
-          queryKey: queryKeys.customer.queues(queryScope),
+          exact: true,
+          queryKey: customerQueuesQueryKey,
         }),
         queryClient.invalidateQueries({
-          queryKey: queryKeys.public.queueAvailability(businessId, serviceId),
+          exact: true,
+          queryKey: availabilityQueryKey,
         }),
       ]);
     },
@@ -83,7 +88,7 @@ export function JoinQueueScreen() {
         <AppCard style={styles.card}>
           <AppText variant="heading">
             {availability.data.period
-              ? periodLabels[availability.data.period]
+              ? queuePeriodLabels[availability.data.period]
               : 'Sıra kapalı'}
           </AppText>
           {availability.data.isEnabled ? (
@@ -109,6 +114,15 @@ export function JoinQueueScreen() {
           ) : (
             <AppText muted>Bu hizmet için canlı sıra şu anda kullanılmıyor.</AppText>
           )}
+          {availability.data.windowStartsAtUtc && availability.data.windowEndsAtUtc ? (
+            <AppText muted variant="caption">
+              Katılım dönemi: {formatDateTime(availability.data.windowStartsAtUtc)} –{' '}
+              {formatDateTime(availability.data.windowEndsAtUtc)}
+            </AppText>
+          ) : null}
+          {!availability.data.canJoin ? (
+            <AppText>{getQueueUnavailableReason(availability.data.unavailableReason)}</AppText>
+          ) : null}
         </AppCard>
       ) : null}
 
@@ -131,14 +145,16 @@ export function JoinQueueScreen() {
       {join.error instanceof ApiError ? (
         <AppText style={{ color: theme.danger }}>{join.error.message}</AppText>
       ) : null}
-      {!join.data && availability.data?.isEnabled ? (
+      {!join.data && availability.data ? (
         <AppButton
-          disabled={availability.data.remainingCapacity <= 0}
+          disabled={!availability.data.canJoin || availability.isFetching}
           fullWidth
           label={
-            availability.data.remainingCapacity > 0
+            availability.data.canJoin
               ? 'Sıraya katıl'
-              : 'Bu dönem dolu'
+              : availability.data.unavailableReason === 'queue-full'
+                ? 'Bu dönem dolu'
+                : 'Katılım kapalı'
           }
           loading={join.isPending}
           onPress={() => join.mutate()}

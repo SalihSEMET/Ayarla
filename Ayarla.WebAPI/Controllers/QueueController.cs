@@ -107,6 +107,24 @@ public sealed class QueueController : ControllerBase
             queueEntryId,
             User.IsInRole(nameof(UserRole.BusinessOwner))));
 
+    [Authorize(Policy = AuthorizationPolicies.QueueStaff)]
+    [HttpPut("staff/entries/{queueEntryId:guid}/recall")]
+    public async Task<ActionResult<StaffQueueEntryDto>> Recall(Guid queueEntryId) =>
+        await ExecuteAsync(() => _queueManager.RecallAsync(
+            User.GetRequiredUserId(), queueEntryId, User.IsInRole(nameof(UserRole.BusinessOwner))));
+
+    [Authorize(Policy = AuthorizationPolicies.QueueStaff)]
+    [HttpPut("staff/entries/{queueEntryId:guid}/no-show")]
+    public async Task<ActionResult<StaffQueueEntryDto>> MarkNoShow(Guid queueEntryId) =>
+        await ExecuteAsync(() => _queueManager.MarkNoShowAsync(
+            User.GetRequiredUserId(), queueEntryId, User.IsInRole(nameof(UserRole.BusinessOwner))));
+
+    [Authorize(Policy = AuthorizationPolicies.QueueStaff)]
+    [HttpPut("staff/entries/{queueEntryId:guid}/return-to-queue")]
+    public async Task<ActionResult<StaffQueueEntryDto>> ReturnToQueue(Guid queueEntryId) =>
+        await ExecuteAsync(() => _queueManager.ReturnToQueueAsync(
+            User.GetRequiredUserId(), queueEntryId, User.IsInRole(nameof(UserRole.BusinessOwner))));
+
     private async Task<ActionResult<T>> ExecuteAsync<T>(Func<Task<T>> operation)
     {
         return Ok(await operation());

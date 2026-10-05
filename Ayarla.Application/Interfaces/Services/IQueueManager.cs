@@ -18,4 +18,7 @@ public interface IQueueManager
     Task<StaffQueueEntryDto> CallNextAsync(Guid userId, Guid employeeServiceId, bool isOwner);
     Task<StaffQueueEntryDto> StartServiceAsync(Guid userId, Guid queueEntryId, bool isOwner);
     Task<StaffQueueEntryDto> CompleteServiceAsync(Guid userId, Guid queueEntryId, bool isOwner);
+    Task<StaffQueueEntryDto> RecallAsync(Guid userId, Guid queueEntryId, bool isOwner);
+    Task<StaffQueueEntryDto> MarkNoShowAsync(Guid userId, Guid queueEntryId, bool isOwner);
+    Task<StaffQueueEntryDto> ReturnToQueueAsync(Guid userId, Guid queueEntryId, bool isOwner);
 }

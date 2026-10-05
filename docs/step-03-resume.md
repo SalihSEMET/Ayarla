@@ -1,5 +1,8 @@
 # Adım 3 tamamlanma ve kurtarma kaydı
 
+Bu belge önceki adımın tarihsel kaydıdır. Canlı sıra adımı da tamamlandı;
+güncel devam noktası ve kurallar [Adım 4 kurtarma notundadır](step-04-resume.md).
+
 Bu kayıt, **2 — Randevu yaşam döngüsü ve doğruluğu** ana adımının kapanış
 durumunu ve olası bir limit/kesinti sonrasında doğrulanacak son noktaları saklar.
 

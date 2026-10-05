@@ -7,6 +7,10 @@ public sealed class QueueAvailabilityDto
     public Guid BusinessId { get; set; }
     public Guid EmployeeServiceId { get; set; }
     public bool IsEnabled { get; set; }
+    public bool CanJoin { get; set; }
+    public string? UnavailableReason { get; set; }
+    public DateTimeOffset? WindowStartsAtUtc { get; set; }
+    public DateTimeOffset? WindowEndsAtUtc { get; set; }
     public DateOnly LocalDate { get; set; }
     public QueuePeriod? Period { get; set; }
     public int Capacity { get; set; }

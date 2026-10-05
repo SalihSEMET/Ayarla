@@ -168,6 +168,7 @@ export enum QueueEntryStatus {
   Completed = 4,
   Cancelled = 5,
   Expired = 6,
+  NoShow = 7,
 }
 
 export type QueuePolicy = {
@@ -196,6 +197,10 @@ export type QueueAvailability = {
   businessId: Guid;
   employeeServiceId: Guid;
   isEnabled: boolean;
+  canJoin: boolean;
+  unavailableReason: string | null;
+  windowStartsAtUtc: IsoDateTime | null;
+  windowEndsAtUtc: IsoDateTime | null;
   localDate: string;
   period: QueuePeriod | null;
   capacity: number;
@@ -219,9 +224,14 @@ export type QueueEntry = {
   peopleAhead: number;
   estimatedWaitMinutes: number;
   joinedAtUtc: IsoDateTime;
+  waitingSinceUtc: IsoDateTime;
+  windowEndsAtUtc: IsoDateTime | null;
   calledAtUtc: IsoDateTime | null;
+  calledExpiresAtUtc: IsoDateTime | null;
   serviceStartedAtUtc: IsoDateTime | null;
   completedAtUtc: IsoDateTime | null;
+  expiredAtUtc: IsoDateTime | null;
+  noShowAtUtc: IsoDateTime | null;
   canCancel: boolean;
 };
 
@@ -238,10 +248,19 @@ export type StaffQueueEntry = {
   queueNumber: number;
   status: QueueEntryStatus;
   joinedAtUtc: IsoDateTime;
+  waitingSinceUtc: IsoDateTime;
+  windowEndsAtUtc: IsoDateTime | null;
   calledAtUtc: IsoDateTime | null;
+  calledExpiresAtUtc: IsoDateTime | null;
   serviceStartedAtUtc: IsoDateTime | null;
+  completedAtUtc: IsoDateTime | null;
+  expiredAtUtc: IsoDateTime | null;
+  noShowAtUtc: IsoDateTime | null;
   canStart: boolean;
   canComplete: boolean;
+  canRecall: boolean;
+  canMarkNoShow: boolean;
+  canReturnToQueue: boolean;
 };
 
 export type PublicEmployee = {

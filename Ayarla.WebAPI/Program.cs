@@ -58,6 +58,9 @@ var noShowOptions = builder.Configuration
 var appointmentLifecycleOptions = builder.Configuration
     .GetSection(AppointmentLifecycleOptions.SectionName)
     .Get<AppointmentLifecycleOptions>() ?? new AppointmentLifecycleOptions();
+var queueLifecycleOptions = builder.Configuration
+    .GetSection(QueueLifecycleOptions.SectionName)
+    .Get<QueueLifecycleOptions>() ?? new QueueLifecycleOptions();
 var businessLocationOptions = builder.Configuration
     .GetSection(BusinessLocationVerificationOptions.SectionName)
     .Get<BusinessLocationVerificationOptions>() ?? new BusinessLocationVerificationOptions();
@@ -89,6 +92,12 @@ if (businessLocationOptions.TokenLifetimeMinutes is < 1 or > 60 ||
     throw new InvalidOperationException(
         "Business location verification settings are outside the supported limits.");
 }
+if (queueLifecycleOptions.CalledTimeoutMinutes is < 1 or > 120 ||
+    queueLifecycleOptions.BatchSize is < 1 or > 1000)
+{
+    throw new InvalidOperationException(
+        "Queue called timeout must be 1-120 minutes and batch size must be 1-1000.");
+}
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache();
@@ -97,6 +106,7 @@ builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(attendanceQrOptions);
 builder.Services.AddSingleton(noShowOptions);
 builder.Services.AddSingleton(appointmentLifecycleOptions);
+builder.Services.AddSingleton(queueLifecycleOptions);
 builder.Services.AddSingleton(businessLocationOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IAttendanceQrTokenProvider, HmacAttendanceQrTokenProvider>();
@@ -130,6 +140,7 @@ builder.Services.AddScoped<IAppointmentReminderDispatcher, AppointmentReminderDi
 builder.Services.AddScoped<IAppointmentReminderQueryService, AppointmentReminderQueryService>();
 builder.Services.AddScoped<IPlatformAdminService, PlatformAdminService>();
 builder.Services.AddScoped<IQueueManager, QueueManager>();
+builder.Services.AddScoped<IQueueLifecycleService, QueueLifecycleService>();
 builder.Services.AddScoped<IAppointmentNoShowService, AppointmentNoShowService>();
 builder.Services.AddScoped<IAppointmentPendingExpiryService, AppointmentPendingExpiryService>();
 builder.Services.AddScoped<IPushDeviceService, PushDeviceService>();
@@ -379,6 +390,11 @@ using (var scope = app.Services.CreateScope())
         "appointment-pending-expiry",
         service => service.ProcessExpiredAsync(CancellationToken.None),
         "*/5 * * * *",
+        new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    recurringJobs.AddOrUpdate<IQueueLifecycleService>(
+        "queue-lifecycle-reconciliation",
+        service => service.ReconcileAsync(CancellationToken.None),
+        "* * * * *",
         new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 }
 

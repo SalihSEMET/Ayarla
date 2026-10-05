@@ -163,6 +163,13 @@ export async function apiRequest<T>(
   } = options;
   const headers = new Headers(customHeaders);
   const controller = new AbortController();
+  let rejectAborted: (reason: unknown) => void = () => {};
+  const aborted = new Promise<never>((_resolve, reject) => {
+    rejectAborted = reject;
+  });
+  const rejectOnAbort = () =>
+    rejectAborted(controller.signal.reason ?? new Error('Request aborted.'));
+  controller.signal.addEventListener('abort', rejectOnAbort, { once: true });
   let timedOut = false;
   const abortFromCaller = () => controller.abort(externalSignal?.reason);
   const timeout = setTimeout(() => {
@@ -184,16 +191,48 @@ export async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
 
-  let response: Response;
   try {
-    response = await fetch(createUrl(path, query), {
-      ...requestInit,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: 'include',
-      headers,
-      signal: controller.signal,
-    });
+    const { response, payload } = await Promise.race([
+      (async () => {
+        if (controller.signal.aborted) {
+          throw controller.signal.reason ?? new Error('Request aborted.');
+        }
+        const response = await fetch(createUrl(path, query), {
+          ...requestInit,
+          body: body === undefined ? undefined : JSON.stringify(body),
+          credentials: 'include',
+          headers,
+          signal: controller.signal,
+        });
+        const payload = await parseResponse(response);
+        return { response, payload };
+      })(),
+      aborted,
+    ]);
+
+    if (!response.ok) {
+      const errorPayload = toErrorPayload(payload);
+      const message =
+        errorPayload?.detail ??
+        errorPayload?.message ??
+        getFirstFieldError(errorPayload?.errors) ??
+        errorPayload?.title ??
+        getNonEmptyString(payload) ??
+        `İstek başarısız oldu (${response.status}).`;
+
+      throw new ApiError(
+        response.status,
+        message,
+        errorPayload,
+        parseRetryAfter(response.headers.get('retry-after')),
+      );
+    }
+
+    return payload as T;
   } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
     if (timedOut) {
       throw new ApiError(
         0,
@@ -209,26 +248,6 @@ export async function apiRequest<T>(
   } finally {
     clearTimeout(timeout);
     externalSignal?.removeEventListener('abort', abortFromCaller);
+    controller.signal.removeEventListener('abort', rejectOnAbort);
   }
-
-  const payload = await parseResponse(response);
-  if (!response.ok) {
-    const errorPayload = toErrorPayload(payload);
-    const message =
-      errorPayload?.detail ??
-      errorPayload?.message ??
-      getFirstFieldError(errorPayload?.errors) ??
-      errorPayload?.title ??
-      getNonEmptyString(payload) ??
-      `İstek başarısız oldu (${response.status}).`;
-
-    throw new ApiError(
-      response.status,
-      message,
-      errorPayload,
-      parseRetryAfter(response.headers.get('retry-after')),
-    );
-  }
-
-  return payload as T;
 }

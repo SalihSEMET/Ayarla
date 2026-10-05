@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import { z } from 'zod';
@@ -64,7 +64,13 @@ export function RegisterBusinessScreen() {
   const [loadingProvinces, setLoadingProvinces] = useState(true);
   const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [loadingNeighborhoods, setLoadingNeighborhoods] = useState(false);
-  const [verifyingLocation, setVerifyingLocation] = useState(false);
+  const [submissionPhase, setSubmissionPhase] = useState<
+    'locating' | 'verifying' | 'registering' | null
+  >(null);
+  const activeSubmission = useRef<AbortController | null>(null);
+  const registrationStarted = useRef(false);
+  const mounted = useRef(true);
+  const submitting = submissionPhase !== null || busy;
   const [formError, setFormError] = useState<string | null>(null);
   const {
     control,
@@ -88,6 +94,15 @@ export function RegisterBusinessScreen() {
     },
     resolver: zodResolver(registerBusinessSchema),
   });
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      activeSubmission.current?.abort();
+      activeSubmission.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -152,13 +167,23 @@ export function RegisterBusinessScreen() {
     }
   };
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = () => handleSubmit(async (values) => {
+    if (!mounted.current || activeSubmission.current || busy) return;
+
+    const controller = new AbortController();
+    activeSubmission.current = controller;
+    registrationStarted.current = false;
+    const isCurrentSubmission = () =>
+      mounted.current && activeSubmission.current === controller && !controller.signal.aborted;
     setFormError(null);
     useSessionStore.setState({ error: null });
-    setVerifyingLocation(true);
+    setSubmissionPhase('locating');
 
     try {
-      const deviceLocation = await getBusinessDeviceLocation();
+      const deviceLocation = await getBusinessDeviceLocation(controller.signal);
+      if (!isCurrentSubmission()) return;
+
+      setSubmissionPhase('verifying');
       const verification = await locationApi.verifyBusiness({
         addressDetail: values.addressDetail,
         deviceAccuracyMeters: deviceLocation.accuracyMeters,
@@ -168,14 +193,20 @@ export function RegisterBusinessScreen() {
         neighborhoodId: values.neighborhoodId,
         provinceId: values.provinceId,
         street: values.street,
-      });
+      }, controller.signal);
+      if (!isCurrentSubmission()) return;
 
+      registrationStarted.current = true;
+      setSubmissionPhase('registering');
       await registerBusiness({
         ...values,
         locationVerificationToken: verification.verificationToken,
       });
-      router.replace(getSessionHome(useSessionStore.getState().mode));
+      if (isCurrentSubmission()) {
+        router.replace(getSessionHome(useSessionStore.getState().mode));
+      }
     } catch (error) {
+      if (!isCurrentSubmission()) return;
       applyApiFieldValidationErrors<RegisterBusinessValues>(error, setError, [
         'ownerFirstName',
         'ownerLastName',
@@ -191,9 +222,21 @@ export function RegisterBusinessScreen() {
       ]);
       setFormError(getErrorMessage(error));
     } finally {
-      setVerifyingLocation(false);
+      if (activeSubmission.current === controller) {
+        activeSubmission.current = null;
+        setSubmissionPhase(null);
+      }
     }
-  });
+  })();
+
+  const cancelVerification = () => {
+    // A queued press from the previous phase must not cancel a registration POST.
+    if (!mounted.current || registrationStarted.current) return;
+    activeSubmission.current?.abort();
+    activeSubmission.current = null;
+    setSubmissionPhase(null);
+    setFormError(null);
+  };
 
   return (
     <AuthShell
@@ -216,6 +259,7 @@ export function RegisterBusinessScreen() {
         render={({ field }) => (
           <AppTextField
             autoComplete="given-name"
+            editable={!submitting}
             error={errors.ownerFirstName?.message}
             label="Ad"
             onBlur={field.onBlur}
@@ -230,6 +274,7 @@ export function RegisterBusinessScreen() {
         render={({ field }) => (
           <AppTextField
             autoComplete="family-name"
+            editable={!submitting}
             error={errors.ownerLastName?.message}
             label="Soyad"
             onBlur={field.onBlur}
@@ -245,6 +290,7 @@ export function RegisterBusinessScreen() {
           <AppTextField
             autoCapitalize="none"
             autoComplete="email"
+            editable={!submitting}
             error={errors.ownerEmail?.message}
             keyboardType="email-address"
             label="E-posta"
@@ -260,6 +306,7 @@ export function RegisterBusinessScreen() {
         render={({ field }) => (
           <AppTextField
             autoComplete="new-password"
+            editable={!submitting}
             error={errors.ownerPassword?.message}
             label="Şifre"
             onBlur={field.onBlur}
@@ -278,6 +325,7 @@ export function RegisterBusinessScreen() {
         name="businessName"
         render={({ field }) => (
           <AppTextField
+            editable={!submitting}
             error={errors.businessName?.message}
             label="İşletme adı"
             onBlur={field.onBlur}
@@ -291,6 +339,7 @@ export function RegisterBusinessScreen() {
         name="category"
         render={({ field }) => (
           <AppTextField
+            editable={!submitting}
             error={errors.category?.message}
             helperText="Örnek: Kuaför, güzellik merkezi, berber"
             label="Kategori"
@@ -309,6 +358,7 @@ export function RegisterBusinessScreen() {
         name="provinceId"
         render={({ field }) => (
           <AppSelectField
+            disabled={submitting}
             error={errors.provinceId?.message}
             label="Şehir"
             loading={loadingProvinces}
@@ -325,7 +375,7 @@ export function RegisterBusinessScreen() {
         name="districtId"
         render={({ field }) => (
           <AppSelectField
-            disabled={!districts.length}
+            disabled={submitting || !districts.length}
             error={errors.districtId?.message}
             label="İlçe"
             loading={loadingDistricts}
@@ -342,7 +392,7 @@ export function RegisterBusinessScreen() {
         name="neighborhoodId"
         render={({ field }) => (
           <AppSelectField
-            disabled={!neighborhoods.length}
+            disabled={submitting || !neighborhoods.length}
             error={errors.neighborhoodId?.message}
             label="Mahalle"
             loading={loadingNeighborhoods}
@@ -361,6 +411,7 @@ export function RegisterBusinessScreen() {
         name="street"
         render={({ field }) => (
           <AppTextField
+            editable={!submitting}
             error={errors.street?.message}
             label="Cadde / Sokak"
             onBlur={field.onBlur}
@@ -374,6 +425,7 @@ export function RegisterBusinessScreen() {
         name="addressDetail"
         render={({ field }) => (
           <AppTextField
+            editable={!submitting}
             error={errors.addressDetail?.message}
             helperText="Bina, kapı, kat ve işletmeyi bulmayı kolaylaştıran detayları yaz."
             label="Adres detayı"
@@ -398,6 +450,10 @@ export function RegisterBusinessScreen() {
           Kaydı tamamladığında adres ve cihaz konumu birbiriyle güvenli biçimde
           karşılaştırılır. Teknik konum bilgileri ekranda gösterilmez.
         </AppText>
+        <AppText variant="caption">
+          Konum iznini onayla ve işletmenin bulunduğu yerde olduğundan emin ol.
+          Konum alınamazsa tarayıcı ve cihaz konum ayarlarını kontrol edip tekrar dene.
+        </AppText>
         <AppText muted variant="caption">
           Adres verileri: TurkiyeAPI · Harita doğrulaması: © OpenStreetMap katkıda
           bulunanlar
@@ -418,12 +474,26 @@ export function RegisterBusinessScreen() {
         />
       ) : null}
       <AppButton
-        disabled={Boolean(catalogError) || loadingProvinces}
+        disabled={Boolean(catalogError) || loadingProvinces || loadingDistricts || loadingNeighborhoods}
         fullWidth
-        label={verifyingLocation ? 'Adres doğrulanıyor' : 'İşletmemi oluştur'}
-        loading={busy || verifyingLocation}
-        onPress={onSubmit}
+        label={submissionPhase === 'locating'
+          ? 'Cihaz konumu alınıyor'
+          : submissionPhase === 'verifying'
+            ? 'Adres doğrulanıyor'
+            : submissionPhase === 'registering'
+              ? 'İşletme oluşturuluyor'
+              : 'İşletmemi oluştur'}
+        loading={submitting}
+        onPress={() => void onSubmit()}
       />
+      {submissionPhase === 'locating' || submissionPhase === 'verifying' ? (
+        <AppButton
+          fullWidth
+          label="Doğrulamayı iptal et"
+          onPress={cancelVerification}
+          variant="secondary"
+        />
+      ) : null}
     </AuthShell>
   );
 }

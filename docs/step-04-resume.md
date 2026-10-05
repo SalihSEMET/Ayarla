@@ -1,5 +1,10 @@
 # Adım 4 tamamlanma ve kurtarma kaydı
 
+Bu ana adımın ardından işletme kaydındaki konum bekleme hatası ayrı bir ara
+düzeltmeyle giderildi. En son durum ve kapalı sunucularla ilgili devam notu
+[işletme kaydı düzeltme kaydındadır](business-registration-verification-fix.md).
+Sıradaki ana adım hâlâ **4 — Bildirim güvenilirliği**dir.
+
 2026-10-05 tarihinde konuşmadaki dördüncü ana adım, yol haritasındaki
 **3 — Canlı sıra yaşam döngüsü** tamamlandı. Çalışma branch'i
 `codex/step-04-queue-lifecycle`, başlangıç `main` commit'i `07292c6` idi.

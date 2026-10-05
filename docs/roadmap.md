@@ -476,6 +476,9 @@ Paket 8–10 ihtiyaç ve kullanıcı verisine göre uygulanır. Marketplace ve �
 ## Sıradaki iş
 
 Dördüncü ana adım olan **3 — Canlı sıra yaşam döngüsü** tamamlandı.
+İşletme kaydında cihaz konumu beklenirken takılma hatası da ayrı bir ara düzeltme
+paketinde giderildi; [kök neden, testler ve devam notu](business-registration-verification-fix.md)
+bu paketin kaydını içerir. Ana adım numaraları değişmedi.
 Sıradaki ana adım **4 — Bildirim güvenilirliği**dir; kullanıcı açıkça
 izin vermeden başlanmaz. Her ana adım ayrı `codex/` branch'inde ilerler, önemli
 alt işler İngilizce commit'lerle kaydedilir, `main` branch'ine gönderilir ve ana

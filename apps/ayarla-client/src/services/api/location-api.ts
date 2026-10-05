@@ -14,9 +14,10 @@ export const locationApi = {
   getNeighborhoods: (districtId: number) =>
     apiRequest<AddressOption[]>(`/api/locations/districts/${districtId}/neighborhoods`),
 
-  verifyBusiness: (request: VerifyBusinessLocationRequest) =>
+  verifyBusiness: (request: VerifyBusinessLocationRequest, signal?: AbortSignal) =>
     apiRequest<BusinessLocationVerification>('/api/locations/verify-business', {
       body: request,
       method: 'POST',
+      signal,
     }),
 };

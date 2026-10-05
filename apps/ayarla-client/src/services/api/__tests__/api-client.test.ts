@@ -211,4 +211,102 @@ describe('apiRequest', () => {
     await expect(request).rejects.toBeDefined();
     expect(fetchState.signal?.aborted).toBe(true);
   });
+
+  it('keeps the request deadline active while reading the response body', async () => {
+    jest.useFakeTimers();
+    const fetchState: { signal?: AbortSignal } = {};
+    fetchMock.mockImplementation((_url: string, init: RequestInit) => {
+      fetchState.signal = init.signal as AbortSignal;
+      return Promise.resolve({
+        ...response(200),
+        text: () => new Promise<string>(() => {}),
+      });
+    });
+    const outcome = jest.fn();
+    const pending = apiRequest('/api/locations/verify-business').catch(outcome);
+
+    await jest.advanceTimersByTimeAsync(15000);
+
+    expect(outcome).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 0, message: expect.stringContaining('zamanında') }),
+    );
+    expect(fetchState.signal?.aborted).toBe(true);
+    await pending;
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('stops waiting for a response body when the caller cancels', async () => {
+    jest.useFakeTimers();
+    const caller = new AbortController();
+    const fetchState: { signal?: AbortSignal } = {};
+    fetchMock.mockImplementation((_url: string, init: RequestInit) => {
+      fetchState.signal = init.signal as AbortSignal;
+      return Promise.resolve({
+        ...response(200),
+        text: () => new Promise<string>(() => {}),
+      });
+    });
+    const outcome = jest.fn();
+    const pending = apiRequest('/api/locations/verify-business', {
+      signal: caller.signal,
+    }).catch(outcome);
+    await jest.advanceTimersByTimeAsync(0);
+
+    caller.abort();
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(outcome).toHaveBeenCalledWith(expect.objectContaining({ status: 0 }));
+    expect(fetchState.signal?.aborted).toBe(true);
+    await pending;
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('bounds a fetch implementation that does not respond to abort', async () => {
+    jest.useFakeTimers();
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    const outcome = jest.fn();
+    const pending = apiRequest('/api/locations/verify-business').catch(outcome);
+
+    await jest.advanceTimersByTimeAsync(15000);
+
+    expect(outcome).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 0, message: expect.stringContaining('zamanında') }),
+    );
+    await pending;
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('does not send a request whose caller has already cancelled', async () => {
+    jest.useFakeTimers();
+    const caller = new AbortController();
+    caller.abort();
+
+    await expect(
+      apiRequest('/api/locations/verify-business', { signal: caller.signal }),
+    ).rejects.toEqual(expect.objectContaining({ status: 0 }));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('ignores a successful body that arrives after the deadline', async () => {
+    jest.useFakeTimers();
+    let resolveBody: (body: string) => void = () => {};
+    fetchMock.mockResolvedValue({
+      ...response(200, {}),
+      text: () => new Promise<string>((resolve) => { resolveBody = resolve; }),
+    });
+    const success = jest.fn();
+    const failure = jest.fn();
+    const pending = apiRequest('/api/locations/verify-business').then(success, failure);
+    await jest.advanceTimersByTimeAsync(15000);
+    await pending;
+
+    resolveBody(JSON.stringify({ verificationToken: 'late-token' }));
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(success).not.toHaveBeenCalled();
+    expect(failure).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+  });
 });

@@ -328,6 +328,37 @@ public sealed class QueueEntryLifecycleTests
         Assert.Equal(originalUpdatedAt, entry.UpdatedAt);
     }
 
+    [Fact]
+    public void Closing_a_changed_window_expires_waiting_entries_before_the_original_deadline()
+    {
+        var entry = Create();
+        entry.Expire(JoinedAtUtc.AddMinutes(2), windowClosed: true);
+        Assert.Equal(QueueEntryStatus.Expired, entry.Status);
+        Assert.Equal(JoinedAtUtc.AddMinutes(10), entry.WindowEndsAtUtc);
+    }
+
+    [Fact]
+    public void Closing_a_changed_window_never_expires_a_running_service()
+    {
+        var entry = Create();
+        entry.Call(JoinedAtUtc);
+        entry.StartService(JoinedAtUtc);
+        Assert.Throws<InvalidOperationException>(() =>
+            entry.Expire(JoinedAtUtc.AddMinutes(2), windowClosed: true));
+    }
+
+    [Fact]
+    public void Returning_uses_a_separate_ordering_timestamp_without_advancing_the_transition_clock()
+    {
+        var entry = Create();
+        entry.Call(JoinedAtUtc);
+        entry.ReturnToQueue(JoinedAtUtc, JoinedAtUtc.AddTicks(1));
+        Assert.Equal(JoinedAtUtc.AddTicks(1), entry.WaitingSinceUtc);
+        Assert.Equal(JoinedAtUtc, entry.UpdatedAt);
+        entry.Call(JoinedAtUtc);
+        Assert.Equal(QueueEntryStatus.Called, entry.Status);
+    }
+
     private static QueueEntry Prepare(string operation)
     {
         var entry = Create();

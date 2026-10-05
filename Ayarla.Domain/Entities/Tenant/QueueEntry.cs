@@ -47,7 +47,8 @@ public class QueueEntry : BaseEntity, ITenantOwned
         QueuePeriod period,
         int queueNumber,
         DateTime joinedAtUtc,
-        DateTime? windowEndsAtUtc = null)
+        DateTime? windowEndsAtUtc = null,
+        DateTime? waitingSinceUtc = null)
     {
         if (tenantId == Guid.Empty || policyId == Guid.Empty || employeeId == Guid.Empty ||
             employeeServiceId == Guid.Empty || customerId == Guid.Empty)
@@ -70,6 +71,12 @@ public class QueueEntry : BaseEntity, ITenantOwned
         {
             ValidateWindowEnd(windowEndsAtUtc.Value, joinedAtUtc);
         }
+        var positionTime = waitingSinceUtc ?? joinedAtUtc;
+        EnsureUtc(positionTime, nameof(waitingSinceUtc));
+        if (positionTime < joinedAtUtc)
+        {
+            throw new ArgumentException("Queue position timestamp cannot precede joining.", nameof(waitingSinceUtc));
+        }
 
         return new QueueEntry
         {
@@ -83,7 +90,7 @@ public class QueueEntry : BaseEntity, ITenantOwned
             QueueNumber = queueNumber,
             Status = QueueEntryStatus.Waiting,
             JoinedAtUtc = joinedAtUtc,
-            WaitingSinceUtc = joinedAtUtc,
+            WaitingSinceUtc = positionTime,
             WindowEndsAtUtc = windowEndsAtUtc,
             CreatedAt = joinedAtUtc
         };
@@ -157,7 +164,7 @@ public class QueueEntry : BaseEntity, ITenantOwned
         UpdatedAt = changedAtUtc;
     }
 
-    public void ReturnToQueue(DateTime returnedAtUtc)
+    public void ReturnToQueue(DateTime returnedAtUtc, DateTime? waitingSinceUtc = null)
     {
         if (Status != QueueEntryStatus.Called)
         {
@@ -166,14 +173,20 @@ public class QueueEntry : BaseEntity, ITenantOwned
 
         EnsureChronologicalTimestamp(returnedAtUtc, nameof(returnedAtUtc));
         EnsureOpenWindow(returnedAtUtc);
+        var positionTime = waitingSinceUtc ?? returnedAtUtc;
+        EnsureUtc(positionTime, nameof(waitingSinceUtc));
+        if (positionTime < returnedAtUtc)
+        {
+            throw new ArgumentException("Queue position timestamp cannot precede returning.", nameof(waitingSinceUtc));
+        }
         Status = QueueEntryStatus.Waiting;
-        WaitingSinceUtc = returnedAtUtc;
+        WaitingSinceUtc = positionTime;
         CalledAtUtc = null;
         CalledExpiresAtUtc = null;
         UpdatedAt = returnedAtUtc;
     }
 
-    public void Expire(DateTime expiredAtUtc)
+    public void Expire(DateTime expiredAtUtc, bool windowClosed = false)
     {
         if (Status is not (QueueEntryStatus.Waiting or QueueEntryStatus.Called))
         {
@@ -181,7 +194,7 @@ public class QueueEntry : BaseEntity, ITenantOwned
         }
 
         EnsureChronologicalTimestamp(expiredAtUtc, nameof(expiredAtUtc));
-        if (WindowEndsAtUtc.HasValue && expiredAtUtc < WindowEndsAtUtc.Value)
+        if (!windowClosed && WindowEndsAtUtc.HasValue && expiredAtUtc < WindowEndsAtUtc.Value)
         {
             throw new InvalidOperationException("A queue entry cannot expire before its window ends.");
         }

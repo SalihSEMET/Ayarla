@@ -343,7 +343,7 @@ public class AppDbContext : DbContext
             {
                 table.HasCheckConstraint("CK_QueueEntries_Number", "[QueueNumber] > 0");
                 table.HasCheckConstraint("CK_QueueEntries_Period", "[Period] IN (1, 2, 3)");
-                table.HasCheckConstraint("CK_QueueEntries_Status", "[Status] IN (1, 2, 3, 4, 5, 6)");
+                table.HasCheckConstraint("CK_QueueEntries_Status", "[Status] IN (1, 2, 3, 4, 5, 6, 7)");
                 table.HasCheckConstraint(
                     "CK_QueueEntries_Cancellation",
                     "([Status] = 5 AND [CancelledAtUtc] IS NOT NULL) OR ([Status] <> 5 AND [CancelledAtUtc] IS NULL)");
@@ -353,7 +353,19 @@ public class AppDbContext : DbContext
                     "([Status] = 2 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR " +
                     "([Status] = 3 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NULL) OR " +
                     "([Status] = 4 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NOT NULL) OR " +
-                    "([Status] IN (5, 6) AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL)");
+                    "([Status] IN (5, 6) AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR " +
+                    "([Status] = 7 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL)");
+                table.HasCheckConstraint(
+                    "CK_QueueEntries_Window",
+                    "[WaitingSinceUtc] >= [JoinedAtUtc] AND ([WindowEndsAtUtc] IS NULL OR [WindowEndsAtUtc] > [JoinedAtUtc])");
+                table.HasCheckConstraint(
+                    "CK_QueueEntries_CallDeadline",
+                    "([CalledAtUtc] IS NULL AND [CalledExpiresAtUtc] IS NULL) OR " +
+                    "([CalledAtUtc] IS NOT NULL AND [CalledExpiresAtUtc] IS NOT NULL AND [CalledExpiresAtUtc] > [CalledAtUtc])");
+                table.HasCheckConstraint(
+                    "CK_QueueEntries_TerminalTime",
+                    "(([Status] = 6 AND [ExpiredAtUtc] IS NOT NULL AND [ExpiredAtUtc] >= [JoinedAtUtc]) OR ([Status] <> 6 AND [ExpiredAtUtc] IS NULL)) AND " +
+                    "(([Status] = 7 AND [NoShowAtUtc] IS NOT NULL AND [NoShowAtUtc] >= [CalledAtUtc]) OR ([Status] <> 7 AND [NoShowAtUtc] IS NULL))");
             });
 
         modelBuilder.Entity<Employee>().HasAlternateKey(x => new { x.TenantId, x.Id });
@@ -680,6 +692,22 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<QueueEntry>()
             .Property(x => x.CompletedAtUtc)
             .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<QueueEntry>().Property(x => x.WaitingSinceUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<QueueEntry>().Property(x => x.WindowEndsAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<QueueEntry>().Property(x => x.CalledExpiresAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<QueueEntry>().Property(x => x.ExpiredAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<QueueEntry>().Property(x => x.NoShowAtUtc)
+            .HasConversion(utcDateTimeConverter);
+        modelBuilder.Entity<QueueEntry>()
+            .HasIndex(x => new { x.TenantId, x.EmployeeId })
+            .IsUnique()
+            .HasFilter("[IsActive] = 1 AND [Status] IN (2, 3)");
+        modelBuilder.Entity<QueueEntry>()
+            .HasIndex(x => new { x.Status, x.WindowEndsAtUtc, x.CalledExpiresAtUtc });
         modelBuilder.Entity<QueueEntry>()
             .HasIndex(x => new { x.TenantId, x.EmployeeServiceId, x.QueueDate, x.QueueNumber })
             .IsUnique();

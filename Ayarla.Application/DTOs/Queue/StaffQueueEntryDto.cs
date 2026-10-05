@@ -16,8 +16,17 @@ public sealed class StaffQueueEntryDto
     public int QueueNumber { get; set; }
     public QueueEntryStatus Status { get; set; }
     public DateTimeOffset JoinedAtUtc { get; set; }
+    public DateTimeOffset WaitingSinceUtc { get; set; }
+    public DateTimeOffset? WindowEndsAtUtc { get; set; }
     public DateTimeOffset? CalledAtUtc { get; set; }
+    public DateTimeOffset? CalledExpiresAtUtc { get; set; }
     public DateTimeOffset? ServiceStartedAtUtc { get; set; }
+    public DateTimeOffset? CompletedAtUtc { get; set; }
+    public DateTimeOffset? ExpiredAtUtc { get; set; }
+    public DateTimeOffset? NoShowAtUtc { get; set; }
     public bool CanStart { get; set; }
     public bool CanComplete { get; set; }
+    public bool CanRecall { get; set; }
+    public bool CanMarkNoShow { get; set; }
+    public bool CanReturnToQueue { get; set; }
 }

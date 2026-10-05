@@ -1041,6 +1041,9 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<DateTime?>("CalledAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("CalledExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("CancelledAtUtc")
                         .HasColumnType("datetime2");
 
@@ -1062,10 +1065,16 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<Guid>("EmployeeServiceId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("ExpiredAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
                     b.Property<DateTime>("JoinedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("NoShowAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<int>("Period")
@@ -1095,13 +1104,23 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime>("WaitingSinceUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("WindowEndsAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
 
-                    b.HasIndex("TenantId", "EmployeeId");
+                    b.HasIndex("TenantId", "EmployeeId")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1 AND [Status] IN (2, 3)");
 
                     b.HasIndex("TenantId", "EmployeeQueuePolicyId");
+
+                    b.HasIndex("Status", "WindowEndsAtUtc", "CalledExpiresAtUtc");
 
                     b.HasIndex("TenantId", "EmployeeServiceId", "QueueDate", "CustomerId")
                         .IsUnique()
@@ -1114,15 +1133,21 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.ToTable("QueueEntries", "ops", t =>
                         {
+                            t.HasCheckConstraint("CK_QueueEntries_CallDeadline", "([CalledAtUtc] IS NULL AND [CalledExpiresAtUtc] IS NULL) OR ([CalledAtUtc] IS NOT NULL AND [CalledExpiresAtUtc] IS NOT NULL AND [CalledExpiresAtUtc] > [CalledAtUtc])");
+
                             t.HasCheckConstraint("CK_QueueEntries_Cancellation", "([Status] = 5 AND [CancelledAtUtc] IS NOT NULL) OR ([Status] <> 5 AND [CancelledAtUtc] IS NULL)");
 
-                            t.HasCheckConstraint("CK_QueueEntries_Lifecycle", "([Status] = 1 AND [CalledAtUtc] IS NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 2 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 3 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 4 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NOT NULL) OR ([Status] IN (5, 6) AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL)");
+                            t.HasCheckConstraint("CK_QueueEntries_Lifecycle", "([Status] = 1 AND [CalledAtUtc] IS NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 2 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 3 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 4 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NOT NULL AND [CompletedAtUtc] IS NOT NULL) OR ([Status] IN (5, 6) AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL) OR ([Status] = 7 AND [CalledAtUtc] IS NOT NULL AND [ServiceStartedAtUtc] IS NULL AND [CompletedAtUtc] IS NULL)");
 
                             t.HasCheckConstraint("CK_QueueEntries_Number", "[QueueNumber] > 0");
 
                             t.HasCheckConstraint("CK_QueueEntries_Period", "[Period] IN (1, 2, 3)");
 
-                            t.HasCheckConstraint("CK_QueueEntries_Status", "[Status] IN (1, 2, 3, 4, 5, 6)");
+                            t.HasCheckConstraint("CK_QueueEntries_Status", "[Status] IN (1, 2, 3, 4, 5, 6, 7)");
+
+                            t.HasCheckConstraint("CK_QueueEntries_TerminalTime", "(([Status] = 6 AND [ExpiredAtUtc] IS NOT NULL AND [ExpiredAtUtc] >= [JoinedAtUtc]) OR ([Status] <> 6 AND [ExpiredAtUtc] IS NULL)) AND (([Status] = 7 AND [NoShowAtUtc] IS NOT NULL AND [NoShowAtUtc] >= [CalledAtUtc]) OR ([Status] <> 7 AND [NoShowAtUtc] IS NULL))");
+
+                            t.HasCheckConstraint("CK_QueueEntries_Window", "[WaitingSinceUtc] >= [JoinedAtUtc] AND ([WindowEndsAtUtc] IS NULL OR [WindowEndsAtUtc] > [JoinedAtUtc])");
                         });
                 });
 

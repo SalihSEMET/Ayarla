@@ -171,29 +171,32 @@ kilitlemesini engellemek.
 
 ### 3.1 — Sıraya katılma doğrulaması
 
-- [ ] İşletmenin açık olduğunu kontrol et.
-- [ ] Çalışanın aktif programda olduğunu kontrol et.
-- [ ] Queue policy'nin gün/periyot penceresini açıkça modelle.
-- [ ] Availability ve Join endpoint'lerinin aynı kuralı kullanmasını sağla.
+- [x] İşletmenin açık olduğunu kontrol et.
+- [x] Çalışanın aktif programda olduğunu kontrol et.
+- [x] Queue policy'nin gün/periyot penceresini açıkça modelle.
+- [x] Availability ve Join endpoint'lerinin aynı kuralı kullanmasını sağla.
 
 ### 3.2 — Eksik sıra aksiyonları
 
-- [ ] `Tekrar çağır`, `Atla/Gelmedi`, `Sıraya geri koy` aksiyonlarını ekle.
-- [ ] Called durumundaki kayıt için timeout tanımla.
-- [ ] Müşteri ve personel yetkilerini ayrı ayrı doğrula.
+- [x] `Tekrar çağır`, `Atla/Gelmedi`, `Sıraya geri koy` aksiyonlarını ekle.
+- [x] Called durumundaki kayıt için timeout tanımla.
+- [x] Müşteri ve personel yetkilerini ayrı ayrı doğrula.
 
 ### 3.3 — Gün sonu expiry
 
-- [ ] `QueueEntry.Expire` domain metodunu ekle.
-- [ ] Hangfire gün sonu/periyot sonu job'u ekle.
-- [ ] Eski `Waiting` ve `Called` kayıtlarını terminal duruma geçir.
-- [ ] Müşteri geçmişinde süresi geçmiş kaydı doğru etiketle.
+- [x] `QueueEntry.Expire` domain metodunu ekle.
+- [x] Hangfire gün sonu/periyot sonu job'u ekle.
+- [x] Eski `Waiting` ve `Called` kayıtlarını terminal duruma geçir.
+- [x] Müşteri geçmişinde süresi geçmiş kaydı doğru etiketle.
 
 ### 3.4 — Sıra ekranı ve testleri
 
-- [ ] Personel UI'ına yeni aksiyonları ekle.
-- [ ] Bekleme tahminini mevcut servis ilerlemesine göre iyileştir.
-- [ ] Kapalı saat, timeout, eşzamanlı call-next ve expiry testleri ekle.
+- [x] Personel UI'ına yeni aksiyonları ekle.
+- [x] Bekleme tahminini mevcut servis ilerlemesine göre iyileştir.
+- [x] Kapalı saat, timeout, eşzamanlı call-next ve expiry testleri ekle.
+
+Uygulanan kurallar, migration ve doğrulama kaydı [canlı sıra belgesinde](queue-lifecycle.md),
+kesinti sonrası devam noktası [Adım 4 kurtarma notunda](step-04-resume.md) bulunur.
 
 ## 4. Bildirim güvenilirliği
 
@@ -472,8 +475,8 @@ Paket 8–10 ihtiyaç ve kullanıcı verisine göre uygulanır. Marketplace ve �
 
 ## Sıradaki iş
 
-Üçüncü ana adım olan **2 — Randevu yaşam döngüsü ve doğruluğu** tamamlandı.
-Sıradaki ana adım **3 — Canlı sıra yaşam döngüsü**dür; kullanıcı açıkça
+Dördüncü ana adım olan **3 — Canlı sıra yaşam döngüsü** tamamlandı.
+Sıradaki ana adım **4 — Bildirim güvenilirliği**dir; kullanıcı açıkça
 izin vermeden başlanmaz. Her ana adım ayrı `codex/` branch'inde ilerler, önemli
 alt işler İngilizce commit'lerle kaydedilir, `main` branch'ine gönderilir ve ana
 adım sonunda kontrol için durulur.

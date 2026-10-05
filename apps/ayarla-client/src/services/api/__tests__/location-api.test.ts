@@ -1,0 +1,34 @@
+import { apiRequest } from '../api-client';
+import { locationApi } from '../location-api';
+
+jest.mock('../api-client', () => ({ apiRequest: jest.fn() }));
+
+const apiRequestMock = jest.mocked(apiRequest);
+
+describe('business location verification API', () => {
+  beforeEach(() => apiRequestMock.mockReset());
+
+  it('passes cancellation and the original address to the verification endpoint', async () => {
+    const signal = new AbortController().signal;
+    const request = {
+      addressDetail: 'No 10',
+      deviceAccuracyMeters: 12,
+      deviceLatitude: 41.0082,
+      deviceLongitude: 28.9784,
+      districtId: 100,
+      neighborhoodId: 200,
+      provinceId: 34,
+      street: 'Örnek Sokak',
+    };
+    const verification = { verificationToken: 'verified-token' };
+    apiRequestMock.mockResolvedValue(verification);
+
+    await expect(locationApi.verifyBusiness(request, signal)).resolves.toBe(verification);
+
+    expect(apiRequestMock).toHaveBeenCalledWith('/api/locations/verify-business', {
+      body: request,
+      method: 'POST',
+      signal,
+    });
+  });
+});

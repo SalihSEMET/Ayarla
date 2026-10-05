@@ -14,7 +14,7 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { radii, spacing } from '@/constants/theme';
 import { QueuePolicyEditor } from '@/features/queue/components/queue-policy-editor';
 import { useAppTheme } from '@/hooks/use-app-theme';
-import { ApiError } from '@/services/api/api-client';
+import { ApiError, getApiFieldValidationErrors } from '@/services/api/api-client';
 import {
   ServiceApprovalStatus,
   type EmployeeService,
@@ -32,6 +32,24 @@ const serviceStatuses = {
 } as const;
 
 type DeleteTarget = { id: string; kind: 'employee' | 'schedule' | 'service' };
+
+function parseServiceNumber(value: string) {
+  return value.trim() ? Number(value) : Number.NaN;
+}
+
+function getServiceTimingError(value: string, minimum: number, maximum: number) {
+  const number = parseServiceNumber(value);
+  return Number.isFinite(number) && Number.isInteger(number) && number >= minimum && number <= maximum
+    ? undefined
+    : `${minimum}–${maximum} arasında tam sayı gir.`;
+}
+
+function getServicePriceError(value: string) {
+  const number = parseServiceNumber(value);
+  return Number.isFinite(number) && number >= 0 && number <= 999999999.99
+    ? undefined
+    : 'Fiyat 0–999.999.999,99 ₺ arasında olmalı.';
+}
 
 export function OwnerTeamScreen() {
   const queryClient = useQueryClient();
@@ -189,7 +207,12 @@ export function OwnerTeamScreen() {
     },
   });
 
+  const clearAddServiceError = () => { if (addService.isError) addService.reset(); };
+  const clearApprovalError = () => { if (approveService.isError) approveService.reset(); };
+  const clearRejectionError = () => { if (rejectService.isError) rejectService.reset(); };
   const showReview = (service: EmployeeService) => {
+    clearApprovalError();
+    clearRejectionError();
     setReviewingService(service);
     setReviewDuration(String(service.proposedDurationInMinutes));
     setReviewBuffer(String(service.proposedBufferInMinutes));
@@ -203,16 +226,21 @@ export function OwnerTeamScreen() {
     /^\d{2}:\d{2}$/.test(startsAt) &&
     /^\d{2}:\d{2}$/.test(endsAt) &&
     startsAt < endsAt;
+  const durationError = getServiceTimingError(duration, 5, 1440);
+  const bufferError = getServiceTimingError(buffer, 0, 240);
+  const priceError = getServicePriceError(price);
+  const reviewDurationError = getServiceTimingError(reviewDuration, 5, 1440);
+  const reviewBufferError = getServiceTimingError(reviewBuffer, 0, 240);
+  const reviewPriceError = getServicePriceError(reviewPrice);
   const serviceFormValid =
     Boolean(activeEmployeeId) &&
     serviceName.trim().length >= 2 &&
-    Number(duration) >= 5 &&
-    Number(buffer) >= 0 &&
-    Number(price) >= 0;
+    serviceName.trim().length <= 200 &&
+    !durationError &&
+    !bufferError &&
+    !priceError;
   const reviewValid =
-    Number(reviewDuration) >= 5 &&
-    Number(reviewBuffer) >= 0 &&
-    Number(reviewPrice) >= 0;
+    !reviewDurationError && !reviewBufferError && !reviewPriceError;
   const operationError = [
     createEmployee.error,
     createSchedule.error,
@@ -276,6 +304,9 @@ export function OwnerTeamScreen() {
               onPress={() => {
                 setSelectedEmployeeId(employee.id);
                 setReviewingService(null);
+                clearAddServiceError();
+                clearApprovalError();
+                clearRejectionError();
               }}
               style={[
                 styles.employeeTab,
@@ -360,32 +391,38 @@ export function OwnerTeamScreen() {
           <AppCard style={styles.form}>
             <SectionHeading title="Onaylı hizmet ekle" />
             <AppTextField
+              error={serviceName.trim().length > 200
+                ? 'Hizmet adı en fazla 200 karakter olmalı.'
+                : getApiFieldValidationErrors(addService.error, 'serviceName')[0]}
               label="Hizmet adı"
-              onChangeText={setServiceName}
+              onChangeText={(value) => { setServiceName(value); clearAddServiceError(); }}
               value={serviceName}
             />
             <View style={styles.formRow}>
               <View style={styles.smallField}>
                 <AppTextField
+                  error={durationError ?? getApiFieldValidationErrors(addService.error, 'durationInMinutes')[0]}
                   keyboardType="number-pad"
                   label="Süre (dk)"
-                  onChangeText={setDuration}
+                  onChangeText={(value) => { setDuration(value); clearAddServiceError(); }}
                   value={duration}
                 />
               </View>
               <View style={styles.smallField}>
                 <AppTextField
+                  error={bufferError ?? getApiFieldValidationErrors(addService.error, 'bufferInMinutes')[0]}
                   keyboardType="number-pad"
                   label="Hazırlık (dk)"
-                  onChangeText={setBuffer}
+                  onChangeText={(value) => { setBuffer(value); clearAddServiceError(); }}
                   value={buffer}
                 />
               </View>
               <View style={styles.smallField}>
                 <AppTextField
+                  error={priceError ?? getApiFieldValidationErrors(addService.error, 'price')[0]}
                   keyboardType="decimal-pad"
                   label="Fiyat (₺)"
-                  onChangeText={setPrice}
+                  onChangeText={(value) => { setPrice(value); clearAddServiceError(); }}
                   value={price}
                 />
               </View>
@@ -448,25 +485,28 @@ export function OwnerTeamScreen() {
           <View style={styles.formRow}>
             <View style={styles.smallField}>
               <AppTextField
+                error={reviewDurationError ?? getApiFieldValidationErrors(approveService.error, 'durationInMinutes')[0]}
                 keyboardType="number-pad"
                 label="Onaylanan süre"
-                onChangeText={setReviewDuration}
+                onChangeText={(value) => { setReviewDuration(value); clearApprovalError(); }}
                 value={reviewDuration}
               />
             </View>
             <View style={styles.smallField}>
               <AppTextField
+                error={reviewBufferError ?? getApiFieldValidationErrors(approveService.error, 'bufferInMinutes')[0]}
                 keyboardType="number-pad"
                 label="Hazırlık"
-                onChangeText={setReviewBuffer}
+                onChangeText={(value) => { setReviewBuffer(value); clearApprovalError(); }}
                 value={reviewBuffer}
               />
             </View>
             <View style={styles.smallField}>
               <AppTextField
+                error={reviewPriceError ?? getApiFieldValidationErrors(approveService.error, 'price')[0]}
                 keyboardType="decimal-pad"
                 label="Fiyat (₺)"
-                onChangeText={setReviewPrice}
+                onChangeText={(value) => { setReviewPrice(value); clearApprovalError(); }}
                 value={reviewPrice}
               />
             </View>
@@ -493,7 +533,11 @@ export function OwnerTeamScreen() {
             />
             <AppButton
               label="Kapat"
-              onPress={() => setReviewingService(null)}
+              onPress={() => {
+                setReviewingService(null);
+                clearApprovalError();
+                clearRejectionError();
+              }}
               variant="ghost"
             />
           </View>

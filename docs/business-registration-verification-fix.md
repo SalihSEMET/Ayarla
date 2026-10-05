@@ -6,6 +6,41 @@ ayrı bir düzeltme paketi olarak ele alındı. Branch:
 Bu paket yol haritasının numaralarını değiştirmez. Sıradaki ana adım hâlâ
 **4 — Bildirim güvenilirliği**; kullanıcı açıkça izin vermeden başlanmaz.
 
+## Son durum — Windows konum servisi, 2026-10-05
+
+İlk paket süresiz beklemeyi sonlandırdı; gerçek cihazdan koordinat alınabildiğini
+kanıtlamadı. Kullanıcının Brave ve Chrome denemeleri, site ve Windows konum
+izinleri açıkken yine zaman aşımına uğradı. Kullanıcı Wi-Fi kullandığını ve VPN
+olmadığını belirtti.
+
+- Salt okunur `Get-Service` ve `Win32_Service` kontrollerinde Windows konum
+  servisi `lfsvc`: **Stopped / Disabled** bulundu. Wi-Fi adaptörü çalışıyordu.
+- [Microsoft servis açıklaması](https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services)
+  bu servis kapalıyken uygulamaların konum ve geofence alamadığını belirtir.
+  Bu somut bir engeldir; tarayıcıdaki hatanın tek nedeni olduğu henüz kanıtlanmadı.
+- Kullanıcı yalnız bu servisin `Manual` yapılmasına ve başlatılmasına açıkça
+  izin verdi. İlk komut yönetici yetkisi olmadığı için erişim reddi aldı.
+  Windows yönetici onayıyla yalnız `Set-Service -Name lfsvc -StartupType Manual`
+  ve `Start-Service -Name lfsvc` çalıştırıldı; başka sistem ayarı değiştirilmedi.
+- İşlem sonrasında hem `Get-Service` hem CIM sonucu **Running / Manual**.
+  Web kayıt sayfası (`localhost:8081/register-business`) ve şehir API'si
+  (`localhost:5165/api/locations/provinces`) HTTP 200 verdi. Sunucular test için açık.
+- Bu takip paketinde uygulama kodu, veritabanı, güvenlik sınırları veya tarayıcı
+  izinleri değiştirilmedi; koordinat okunmadı ve hesap oluşturulmadı.
+
+Takip branch'i `codex/fix-web-location-acquisition`, başlangıç main'i `3755075`.
+Yalnız bu kurtarma notu commit/push edilir; Windows servis değişikliği Git ile
+başka bilgisayarlara uygulanmaz ve otomatik kurulumda kullanıcı onayı olmadan
+konum servisi etkinleştirilmemelidir. Önceki yerel durum Stopped / Disabled idi;
+geri almak da ancak kullanıcının açık isteğiyle yapılır.
+
+**Bekleyen doğrulama:** kullanıcı Chrome'da kayıt işlemini yeniden denemeli.
+Gerçek konum alımı ve kayıt sonucu görülmeden sorun tamamen çözülmüş sayılmaz.
+Hata sürerse izinlerin açık olduğunu yeniden sormak yerine servis durumunu,
+tarayıcı sağlayıcısını ve konum edinim sürelerini ayrı ayrı incele. Tam konum
+günlükleri koordinat/Wi-Fi kimlikleri içerebilir; bunları paylaşma veya Git'e yazma.
+Bir sonraki ana adıma geçiş izni yoktur. Bu takipte kullanım %20, kalan %80 idi.
+
 ## Kök neden ve kanıt
 
 - Yerel API loglarında şehir/ilçe/mahalle katalog istekleri başarılıydı; konum
@@ -83,8 +118,9 @@ Kapanış dokümanı ve main merge'i bu commitlerden sonra kaydedilir.
 
 1. `git status --short --branch`; ardından `git fetch origin` ile `main` ve
    `origin/main` eşitliğini ve düzeltme branch'inin main geçmişinde olduğunu doğrula.
-2. Kullanıcı siteyi kapatmamızı istedi: API ve web sunucuları durduruldu;
-   açık bırakılmamalı. Yeniden açılacaksa HTTP API `localhost:5165`, web
+2. İlk paket kapanışında sunucular durdurulmuştu; kullanıcının sonraki test isteğiyle
+   yeniden açıldılar ve yukarıdaki son kontrolde çalışıyorlardı. Yeniden açılacaksa
+   HTTP API `localhost:5165`, web
    `localhost:8081` ve süreç ortamında `EXPO_PUBLIC_API_URL=http://localhost:5165`
    kullanılır. Development CORS bu web origin'ini kabul eder.
 3. Yerel User Secrets'ta yalnız DB bağlantısı vardı. Önceki başlatmada JWT ve QR

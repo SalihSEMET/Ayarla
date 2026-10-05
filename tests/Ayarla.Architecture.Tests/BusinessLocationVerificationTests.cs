@@ -12,6 +12,31 @@ public sealed class BusinessLocationVerificationTests
     private static readonly DateTimeOffset Now =
         new(2030, 1, 2, 9, 0, 0, TimeSpan.Zero);
 
+    [Theory]
+    [InlineData("https://nominatim.openstreetmap.org/")]
+    [InlineData("https://maps.example.test/nominatim/")]
+    public void Geocoder_endpoint_is_configurable_without_changing_search_protocol(string baseUrl)
+    {
+        var options = new BusinessLocationVerificationOptions { GeocoderBaseUrl = baseUrl };
+
+        Assert.Equal(baseUrl, options.GetGeocoderBaseUri().AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative/path/")]
+    [InlineData("http://maps.example.test/")]
+    [InlineData("https://user:password@maps.example.test/")]
+    [InlineData("https://maps.example.test/?key=value")]
+    [InlineData("https://maps.example.test/#fragment")]
+    [InlineData("https://maps.example.test/nominatim")]
+    public void Geocoder_endpoint_rejects_unsafe_or_ambiguous_base_urls(string baseUrl)
+    {
+        var options = new BusinessLocationVerificationOptions { GeocoderBaseUrl = baseUrl };
+
+        Assert.Throws<InvalidOperationException>(() => options.GetGeocoderBaseUri());
+    }
+
     [Fact]
     public async Task Verification_binds_canonical_address_and_server_coordinates()
     {

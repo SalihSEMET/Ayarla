@@ -24,11 +24,17 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
-    public void Service_proposals_require_employee_and_approvals_require_owner()
+    public void Service_proposals_require_employee_and_management_writes_require_owner()
     {
         AssertPolicy(
             typeof(EmployeeServiceController).GetMethod(nameof(EmployeeServiceController.ProposeService))!,
             AuthorizationPolicies.Employee);
+        AssertPolicy(
+            typeof(EmployeeServiceController).GetMethod(nameof(EmployeeServiceController.AddService))!,
+            AuthorizationPolicies.BusinessOwner);
+        AssertPolicy(
+            typeof(EmployeeServiceController).GetMethod(nameof(EmployeeServiceController.UpdateService))!,
+            AuthorizationPolicies.BusinessOwner);
         AssertPolicy(
             typeof(EmployeeServiceController).GetMethod(nameof(EmployeeServiceController.ApproveService))!,
             AuthorizationPolicies.BusinessOwner);

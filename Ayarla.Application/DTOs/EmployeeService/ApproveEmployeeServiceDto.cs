@@ -10,6 +10,7 @@ public class ApproveEmployeeServiceDto
     [Range(0, 240)]
     public int BufferInMinutes { get; set; }
 
-    [Range(typeof(decimal), "0", "999999999.99")]
+    [Range(typeof(decimal), "0", "999999999.99",
+        ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)]
     public decimal Price { get; set; }
 }

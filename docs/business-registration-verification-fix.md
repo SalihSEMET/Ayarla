@@ -34,12 +34,13 @@ başka bilgisayarlara uygulanmaz ve otomatik kurulumda kullanıcı onayı olmada
 konum servisi etkinleştirilmemelidir. Önceki yerel durum Stopped / Disabled idi;
 geri almak da ancak kullanıcının açık isteğiyle yapılır.
 
-**Bekleyen doğrulama:** kullanıcı Chrome'da kayıt işlemini yeniden denemeli.
-Gerçek konum alımı ve kayıt sonucu görülmeden sorun tamamen çözülmüş sayılmaz.
-Hata sürerse izinlerin açık olduğunu yeniden sormak yerine servis durumunu,
-tarayıcı sağlayıcısını ve konum edinim sürelerini ayrı ayrı incele. Tam konum
+Sonraki kullanıcı testinde cihaz konumu alındı ve `verify-business` isteği sunucuya
+ulaştı; yeni hata adresin harita aramasında bulunamamasıydı (HTTP 400).
+Bu yeni aşama [adres geocoding düzeltme notunda](business-address-geocoding-fix.md)
+ele alınır; konum servisinin çalışmadığı önceki aşamayla karıştırılmamalı.
+Gerçek kayıt sonucu görülmeden tüm kayıt akışı çözülmüş sayılmaz. Tam konum
 günlükleri koordinat/Wi-Fi kimlikleri içerebilir; bunları paylaşma veya Git'e yazma.
-Bir sonraki ana adıma geçiş izni yoktur. Bu takipte kullanım %20, kalan %80 idi.
+Bir sonraki ana adıma geçiş izni yoktur. Servis takibinde kullanım %20, kalan %80 idi.
 
 ## Kök neden ve kanıt
 

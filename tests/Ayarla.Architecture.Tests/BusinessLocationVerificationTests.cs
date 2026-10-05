@@ -12,6 +12,31 @@ public sealed class BusinessLocationVerificationTests
     private static readonly DateTimeOffset Now =
         new(2030, 1, 2, 9, 0, 0, TimeSpan.Zero);
 
+    [Theory]
+    [InlineData("https://nominatim.openstreetmap.org/")]
+    [InlineData("https://maps.example.test/nominatim/")]
+    public void Geocoder_endpoint_is_configurable_without_changing_search_protocol(string baseUrl)
+    {
+        var options = new BusinessLocationVerificationOptions { GeocoderBaseUrl = baseUrl };
+
+        Assert.Equal(baseUrl, options.GetGeocoderBaseUri().AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative/path/")]
+    [InlineData("http://maps.example.test/")]
+    [InlineData("https://user:password@maps.example.test/")]
+    [InlineData("https://maps.example.test/?key=value")]
+    [InlineData("https://maps.example.test/#fragment")]
+    [InlineData("https://maps.example.test/nominatim")]
+    public void Geocoder_endpoint_rejects_unsafe_or_ambiguous_base_urls(string baseUrl)
+    {
+        var options = new BusinessLocationVerificationOptions { GeocoderBaseUrl = baseUrl };
+
+        Assert.Throws<InvalidOperationException>(() => options.GetGeocoderBaseUri());
+    }
+
     [Fact]
     public async Task Verification_binds_canonical_address_and_server_coordinates()
     {
@@ -75,6 +100,93 @@ public sealed class BusinessLocationVerificationTests
         Assert.Contains("çok uzakta", exception.Message);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(3001)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public async Task Verification_preserves_device_accuracy_limit(double accuracyMeters)
+    {
+        var service = CreateService(new MutableTimeProvider(Now), 40.879, 29.07);
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            service.VerifyAsync(CreateRequest(40.88, 29.071, accuracyMeters)));
+
+        Assert.Contains("yeterince hassas değil", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(43, 29)]
+    [InlineData(35, 29)]
+    [InlineData(41, 25)]
+    [InlineData(41, 46)]
+    public async Task Verification_preserves_Turkey_device_bounds(
+        double latitude,
+        double longitude)
+    {
+        var service = CreateService(new MutableTimeProvider(Now), 40.879, 29.07);
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            service.VerifyAsync(CreateRequest(latitude, longitude)));
+
+        Assert.Contains("Türkiye sınırları", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 29)]
+    [InlineData(41, double.PositiveInfinity)]
+    [InlineData(91, 29)]
+    [InlineData(41, 181)]
+    public async Task Verification_rejects_invalid_provider_coordinates(
+        double latitude,
+        double longitude)
+    {
+        var service = CreateService(new MutableTimeProvider(Now), latitude, longitude);
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            service.VerifyAsync(CreateRequest(40.88, 29.071)));
+
+        Assert.Contains("Harita adresi geçerli değil", exception.Message);
+    }
+
+    [Fact]
+    public async Task Verification_does_not_replace_a_missing_map_address_with_device_coordinates()
+    {
+        var service = new BusinessLocationVerificationService(
+            new StubAddressCatalog(),
+            new MissingAddressGeocoder(),
+            new EphemeralDataProtectionProvider(),
+            new MutableTimeProvider(Now),
+            new BusinessLocationVerificationOptions());
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            service.VerifyAsync(CreateRequest(40.88, 29.071)));
+
+        Assert.Equal("Map address missing", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("province")]
+    [InlineData("district")]
+    [InlineData("neighborhood")]
+    [InlineData("detail")]
+    public async Task Verification_token_preserves_all_address_bindings(string changedPart)
+    {
+        var service = CreateService(new MutableTimeProvider(Now), 40.879, 29.07);
+        var request = CreateRequest(40.88, 29.071);
+        var verification = await service.VerifyAsync(request);
+
+        var exception = Assert.Throws<RequestValidationException>(() => service.ReadVerifiedLocation(
+            verification.VerificationToken,
+            changedPart == "province" ? request.ProvinceId + 1 : request.ProvinceId,
+            changedPart == "district" ? request.DistrictId + 1 : request.DistrictId,
+            changedPart == "neighborhood" ? request.NeighborhoodId + 1 : request.NeighborhoodId,
+            request.Street,
+            changedPart == "detail" ? "No 99" : request.AddressDetail));
+
+        Assert.Contains("doğrulamadan sonra değiştirildi", exception.Message);
+    }
+
     private static BusinessLocationVerificationService CreateService(
         TimeProvider timeProvider,
         double geocodedLatitude,
@@ -93,7 +205,8 @@ public sealed class BusinessLocationVerificationTests
 
     private static VerifyBusinessLocationDto CreateRequest(
         double deviceLatitude,
-        double deviceLongitude) => new()
+        double deviceLongitude,
+        double accuracyMeters = 25) => new()
     {
         ProvinceId = 34,
         DistrictId = 1103,
@@ -102,7 +215,7 @@ public sealed class BusinessLocationVerificationTests
         AddressDetail = "No 1",
         DeviceLatitude = deviceLatitude,
         DeviceLongitude = deviceLongitude,
-        DeviceAccuracyMeters = 25
+        DeviceAccuracyMeters = accuracyMeters
     };
 
     private sealed class StubAddressCatalog : IBusinessAddressCatalog
@@ -153,6 +266,17 @@ public sealed class BusinessLocationVerificationTests
                 _longitude,
                 "Test address",
                 "© OpenStreetMap katkıda bulunanlar"));
+    }
+
+    private sealed class MissingAddressGeocoder : IAddressGeocoder
+    {
+        public Task<GeocodedAddressPoint> GeocodeAsync(
+            CanonicalBusinessAddress address,
+            string street,
+            string addressDetail,
+            CancellationToken cancellationToken = default) =>
+            Task.FromException<GeocodedAddressPoint>(
+                new RequestValidationException("Map address missing"));
     }
 
     private sealed class MutableTimeProvider : TimeProvider

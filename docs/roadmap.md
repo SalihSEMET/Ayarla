@@ -479,6 +479,9 @@ Dördüncü ana adım olan **3 — Canlı sıra yaşam döngüsü** tamamlandı.
 İşletme kaydında cihaz konumu beklenirken takılma hatası da ayrı bir ara düzeltme
 paketinde giderildi; [kök neden, testler ve devam notu](business-registration-verification-fix.md)
 bu paketin kaydını içerir. Ana adım numaraları değişmedi.
+Konum servisi düzeltmesinden sonra görülen harita eşleşme hatası da ayrı
+[adres arama düzeltmesi ve devam notunda](business-address-geocoding-fix.md)
+izlenir; gerçek kayıt sonucu kullanıcı tarafından doğrulanmalıdır.
 Sıradaki ana adım **4 — Bildirim güvenilirliği**dir; kullanıcı açıkça
 izin vermeden başlanmaz. Her ana adım ayrı `codex/` branch'inde ilerler, önemli
 alt işler İngilizce commit'lerle kaydedilir, `main` branch'ine gönderilir ve ana

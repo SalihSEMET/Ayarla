@@ -64,6 +64,7 @@ var queueLifecycleOptions = builder.Configuration
 var businessLocationOptions = builder.Configuration
     .GetSection(BusinessLocationVerificationOptions.SectionName)
     .Get<BusinessLocationVerificationOptions>() ?? new BusinessLocationVerificationOptions();
+var geocoderBaseUri = businessLocationOptions.GetGeocoderBaseUri();
 if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) || string.IsNullOrWhiteSpace(jwtOptions.Audience))
 {
     throw new InvalidOperationException("JwtSettings:Issuer and JwtSettings:Audience are required.");
@@ -165,7 +166,7 @@ builder.Services.AddHttpClient<IBusinessAddressCatalog, TurkiyeAddressCatalogCli
 });
 builder.Services.AddHttpClient<IAddressGeocoder, NominatimAddressGeocoder>(client =>
 {
-    client.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");
+    client.BaseAddress = geocoderBaseUri;
     client.Timeout = TimeSpan.FromSeconds(15);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("Ayarla/1.0");
     client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("tr-TR");

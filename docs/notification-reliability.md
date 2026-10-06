@@ -24,13 +24,13 @@ Kapsam yol haritasındaki **4 — Bildirim güvenilirliği** ana adımıdır.
 - [x] 4.2 Kullanıcı bazlı genel inbox, okundu bilgisi, cursor sayfalama ve unread count.
 - [x] 4.3 İşlemle birlikte kaydedilen kanal bazlı outbox, lease ve kontrollü retry.
 - [x] 4.4 Expo ticket/receipt saklama, cihaz pasifleştirme ve teslim sonucunu ayırma.
-- [~] 4.5 Randevu/sıra/sohbet üreticileri, ortak inbox UI/badge ve bildirim tercihleri.
+- [x] 4.5 Randevu/sıra/sohbet üreticileri, ortak inbox UI/badge ve bildirim tercihleri.
 
 ## Doğrulama durumu
 
-Geliştirme sürüyor. Bu ana adımda yerel test çalıştırılmadı; başarılı test veya
-gerçek cihaz teslimi iddiası yoktur. Migration ve derleme durumu kapanışta
-ayrı kaydedilecek. GitHub CI sonucu yerel test sonucu olarak yazılmayacak.
+Geliştirme tamamlandı. Bu ana adımda yerel test çalıştırılmadı; başarılı test veya
+gerçek cihaz teslimi iddiası yoktur. GitHub CI sonucu yerel test sonucu olarak
+yazılmayacak. API ve web sunucuları kapalı tutuldu.
 
 4.1 checkpoint: TypeScript `tsc --noEmit` geçti. ESLint, mevcut node_modules
 içindeki eksik `@babel/helper-validator-identifier` nedeniyle başlayamadı;
@@ -61,4 +61,28 @@ CI için kullanıcı izolasyonu, transaction rollback, cursor, ticket/receipt,
 geç token pasifleştirme, tercihler ve URL/dedup regresyon kodları eklendi.
 Yerelde yalnız tüm solution derlemesi (0 uyarı/hata), TypeScript ve lint çalıştı.
 Lint Windows junction erişimiyle çalıştırıldığında geçti; bağımlılık/lockfile
-değişikliği gerekmedi. Migration bu checkpoint'te henüz yerel DB'ye uygulanmadı.
+değişikliği gerekmedi.
+
+## Kapanış / devam
+
+- `20261006065320_AddDurableNotificationInbox` yerel SQL Server Ayarla DB'sine
+  uygulandı. İlk sandbox bağlantısı TLS erişim hatası verdi; izinli Windows
+  ortamında aynı komut başarılı oldu. Şifreleme ayarları değiştirilmedi.
+- Yalnız schema migration'ı uygulandı; yerel test hesabı/verisi oluşturulmadı.
+- Bildirim kutusu tüm oturum rollerinde `/notifications` adresinden açılır.
+  Ortak sayaç, cursor sayfalama, okundu/tümünü okundu, cihaz izinleri ve
+  randevu/sıra/sohbet tercihlerinin UI'ı eklendi. Tercihler realtime üzerinden
+  gösterilen yerel cihaz uyarılarına da uygulanır; inbox kayıtları korunur.
+- Sohbet açıldığında kullanıcının ilgili konuşma bildirimleri okundu yapılır;
+  query cache/session epoch korumaları bütün yeni sorgularda korunur.
+- Reschedule bildirimi zaman değişimini yakalar; yeni reschedule iş akışı
+  geliştirilmedi. Henüz olmayan owner/employee appointment URL'leri yerine
+  mevcut portal ana sayfaları hedeflenir. Bildirim erişim modunu sessizce değiştirmez.
+- Son limit kontrolü %33 kullanılmış / %67 kalmış, olağan kullanım açık.
+- İngilizce commit'ler: `4b599a5` cihaz kaydı/dedup, `14c6d27` inbox/outbox/receipt;
+  istemci ve kapanış commit'leri bu nottan sonraki Git geçmişinde yer alır.
+- Adım 5 izinsiz başlamaz. Toplu yerel testler yalnız ana adımlar sonrasında
+  kullanıcının talimatıyla yapılır. GitHub CI değiştirilmedi ve otomatik çalışır.
+
+Kaynaklar: [Expo SDK 57 notifications](https://docs.expo.dev/versions/v57.0.0/sdk/notifications/),
+[Expo ticket/receipt sözleşmesi](https://docs.expo.dev/push-notifications/sending-notifications/).

@@ -11,14 +11,16 @@ import {
   PushDevicePlatform,
   type RegisterPushDeviceRequest,
 } from '@/services/api/contracts';
+import type { InboxNotification } from '@/services/api/notification-inbox-api';
 import {
   APPOINTMENT_NOTIFICATION_CHANNEL_ID,
   createAppointmentNotificationChannel,
 } from '@/services/notifications/notification-channel';
-import { formatDateTime } from '@/utils/formatters';
 import { useSessionStore } from '@/services/session/session-store';
-import { getSafeNotificationUrl } from './notification-presentation';
+import { formatDateTime } from '@/utils/formatters';
+
 import { claimNativeNotification, releaseNativeNotification } from './notification-claims.native';
+import { getSafeNotificationUrl } from './notification-presentation';
 
 export type DeviceNotificationPermission = 'denied' | 'granted' | 'unsupported';
 
@@ -110,6 +112,7 @@ export function getInitialNotificationUrl() {
   const data = Notifications.getLastNotificationResponse()?.notification.request.content.data;
   const userId = useSessionStore.getState().session?.userId;
   if (!userId || data?.recipientUserId !== userId) return null;
+  if (typeof data.idempotencyKey === 'string') void claimNativeNotification(userId, data.idempotencyKey).catch(() => undefined);
   const url = getSafeNotificationUrl(data.url);
   Notifications.clearLastNotificationResponse();
   return url;
@@ -123,6 +126,7 @@ export function addPushTokenChangeListener(onChange: () => void) {
 export async function presentAppointmentReminder(
   reminder: AppointmentReminderNotification,
 ) {
+  if (reminder.allowDevicePresentation === false) return;
   if ((await getDeviceNotificationPermission()) !== 'granted') return;
   const userId = useSessionStore.getState().session?.userId;
   if (!userId || userId !== reminder.recipientUserId ||
@@ -151,6 +155,24 @@ export async function presentAppointmentReminder(
         : null,
   }); } catch (error) {
     await releaseNativeNotification(userId, reminder.idempotencyKey);
+    throw error;
+  }
+}
+
+export async function presentInboxNotification(notification: InboxNotification) {
+  if (notification.allowDevicePresentation === false) return;
+  if ((await getDeviceNotificationPermission()) !== 'granted') return;
+  const userId = useSessionStore.getState().session?.userId;
+  if (!userId || userId !== notification.recipientUserId || notification.readAtUtc ||
+      !await claimNativeNotification(userId, notification.idempotencyKey)) return;
+  if (useSessionStore.getState().session?.userId !== userId) return;
+  try {
+    await Notifications.scheduleNotificationAsync({ content: { title: notification.title, body: notification.body,
+      sound: 'default', data: { idempotencyKey: notification.idempotencyKey, recipientUserId: userId, source: 'local',
+        notificationId: notification.id, url: getSafeNotificationUrl(notification.targetUrl) ?? '/notifications' } },
+      trigger: Platform.OS === 'android' ? { channelId: APPOINTMENT_NOTIFICATION_CHANNEL_ID } : null });
+  } catch (error) {
+    await releaseNativeNotification(userId, notification.idempotencyKey);
     throw error;
   }
 }

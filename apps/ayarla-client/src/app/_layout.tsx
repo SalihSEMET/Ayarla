@@ -3,6 +3,8 @@ import '@/global.css';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
+import { NotificationInboxBadge } from '@/components/session/notification-inbox-badge';
+import { NotificationInboxBridge } from '@/components/session/notification-inbox-bridge';
 import { PushRegistrationBridge } from '@/components/session/push-registration-bridge';
 import { RealtimeNotificationBridge } from '@/components/session/realtime-notification-bridge';
 import { SessionBootstrap } from '@/components/session/session-bootstrap';
@@ -18,7 +20,9 @@ export default function RootLayout() {
       <SessionBootstrap>
         <RealtimeNotificationBridge />
         <PushRegistrationBridge />
+        <NotificationInboxBridge />
         <StatusBar style="auto" />
+        <NotificationInboxBadge />
         <Stack screenOptions={{ headerShown: false }} />
       </SessionBootstrap>
     </AppProviders>

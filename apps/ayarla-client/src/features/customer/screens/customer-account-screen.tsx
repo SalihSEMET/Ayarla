@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
@@ -36,7 +36,7 @@ const reminderTypeLabels = {
 const reminderStatuses = {
   [ReminderDeliveryStatus.Pending]: { label: 'Planlandı', tone: 'warning' },
   [ReminderDeliveryStatus.Processing]: { label: 'Gönderiliyor', tone: 'info' },
-  [ReminderDeliveryStatus.Delivered]: { label: 'Gönderildi', tone: 'success' },
+  [ReminderDeliveryStatus.Delivered]: { label: 'Gönderim kuyruğunda', tone: 'info' },
   [ReminderDeliveryStatus.Failed]: { label: 'Başarısız', tone: 'danger' },
   [ReminderDeliveryStatus.Suppressed]: { label: 'İptal edildi', tone: 'neutral' },
 } as const;
@@ -143,6 +143,7 @@ export function CustomerAccountScreen() {
       </AppCard>
 
       <View style={styles.section}>
+        <AppButton label="Tüm bildirimler ve tercihler" variant="secondary" onPress={() => router.push('/notifications' as Href)} />
         <SectionHeading
           description="Randevuların için hazırlanan son bildirim kayıtları."
           title="Bildirimler"

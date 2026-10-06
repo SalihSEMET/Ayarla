@@ -1,5 +1,6 @@
-import { pushDeviceApi } from '@/services/api/push-device-api';
 import { create } from 'zustand';
+
+import { pushDeviceApi } from '@/services/api/push-device-api';
 import { useSessionStore } from '@/services/session/session-store';
 
 import {
@@ -32,7 +33,9 @@ export function syncCurrentPushDevice(): Promise<boolean> {
   usePushRegistrationState.setState({ status: 'registering', error: null });
   const promise = (async () => {
     try {
-      const registration = await getDevicePushRegistration();
+      // The native SDK does not accept AbortSignal; bound the await and ignore its
+      // late result. Session checks still run before any backend registration.
+      const registration = await withRegistrationDeadline(getDevicePushRegistration(), controller.signal);
       if (!current()) return false;
       if (!registration) {
         usePushRegistrationState.setState({ status: 'unavailable', error: null });
@@ -52,6 +55,23 @@ export function syncCurrentPushDevice(): Promise<boolean> {
   })();
   pending = { identity, controller, promise };
   return promise;
+}
+
+async function withRegistrationDeadline<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let abort = () => {};
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      abort = () => reject(new Error('Bildirim kaydı iptal edildi.'));
+      timer = setTimeout(() => reject(new Error('Bildirim kaydı zaman aşımına uğradı.')), 20_000);
+      signal.addEventListener('abort', abort, { once: true });
+      if (signal.aborted) abort();
+      operation.then(resolve, reject);
+    });
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', abort);
+  }
 }
 
 export async function unregisterCurrentPushDevice() {

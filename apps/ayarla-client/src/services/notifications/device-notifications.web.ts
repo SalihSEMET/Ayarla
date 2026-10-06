@@ -2,6 +2,7 @@ import type {
   AppointmentReminderNotification,
   RegisterPushDeviceRequest,
 } from '@/services/api/contracts';
+import type { InboxNotification } from '@/services/api/notification-inbox-api';
 
 export type DeviceNotificationPermission = 'denied' | 'granted' | 'unsupported';
 
@@ -37,4 +38,8 @@ export function getInitialNotificationUrl(): string | null {
 
 export function addPushTokenChangeListener(_onChange: () => void) {
   return () => undefined;
+}
+
+export async function presentInboxNotification(_notification: InboxNotification) {
+  // The authenticated inbox and badge provide web presentation.
 }

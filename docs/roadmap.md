@@ -255,39 +255,44 @@ ve erişilebilirlik hatalarını küçük düzeltmelerle kapatmak.
 
 ### 5.1 — Keşif ve hizmet aksiyonları
 
-- [ ] Konumsuz `openNow` isteğinin 400 üretmesini engelle.
-- [ ] Şehir/ilçe seçimini filtre UI'ına ekle veya butonu açıklamalı devre dışı bırak.
-- [ ] Queue açıkken `Randevu al` ve `Canlı sıraya katıl` seçeneklerini birlikte göster.
-- [ ] Önceki sonuçlar gösterilirken yenileniyor durumunu belirt.
+- [x] Konumsuz `openNow` isteğinin 400 üretmesini engelle.
+- [x] Şehir/ilçe seçimini filtre UI'ına ekle veya butonu açıklamalı devre dışı bırak.
+- [x] Queue açıkken `Randevu al` ve `Canlı sıraya katıl` seçeneklerini birlikte göster.
+- [x] Önceki sonuçlar gösterilirken yenileniyor durumunu belirt.
 
 ### 5.2 — Sohbet doğruluğu
 
-- [ ] Owner/employee listesinde müşteri adını göster.
-- [ ] Son mesaj önizlemesi ve unread sayısı ekle.
-- [ ] `beforeUtc` ile eski mesajları yükle.
-- [ ] Listeyi sanallaştır ve ilk açılışta son mesaja konumlan.
+- [x] Owner/employee listesinde müşteri adını göster.
+- [x] Son mesaj önizlemesi ve unread sayısı ekle.
+- [x] `beforeUtc` ile eski mesajları yükle.
+- [x] Listeyi sanallaştır ve ilk açılışta son mesaja konumlan.
 
 ### 5.3 — Tarih, saat ve para
 
-- [ ] DTO/UI boyunca işletme saat dilimini açıkça taşı.
-- [ ] Regex tarih/saat alanlarını gerçek picker ve takvim doğrulamasıyla değiştir.
-- [ ] Türkçe ondalık ve para girişini yerelleştirilmiş parser ile işle.
-- [ ] Yarışan adres katalog isteklerini iptal edilebilir hale getir.
+- [x] DTO/UI boyunca işletme saat dilimini açıkça taşı.
+- [x] Regex tarih/saat alanlarını gerçek picker ve takvim doğrulamasıyla değiştir.
+- [x] Türkçe ondalık ve para girişini yerelleştirilmiş parser ile işle.
+- [x] Yarışan adres katalog isteklerini iptal edilebilir hale getir.
 
 ### 5.4 — Erişilebilirlik ve responsive shell
 
-- [ ] Warning, danger, muted ve dark brand kontrastlarını WCAG AA seviyesine çıkar.
-- [ ] Seçilebilir kontrollere `accessibilityState` ekle.
-- [ ] Review puanını boş başlat; kullanıcı bilinçli seçim yapmadan gönderme.
-- [ ] Klavye/inset davranışını düzelt.
-- [ ] Mobil tab'larda ikon, geniş web görünümünde sidebar/rail kullan.
-- [ ] Kritik ekranlara erişilebilirlik testleri ekle.
+- [x] Warning, danger, muted ve dark brand kontrastlarını WCAG AA seviyesine çıkar.
+- [x] Seçilebilir kontrollere `accessibilityState` ekle.
+- [x] Review puanını boş başlat; kullanıcı bilinçli seçim yapmadan gönderme.
+- [x] Klavye/inset davranışını düzelt.
+- [x] Mobil tab'larda ikon, geniş web görünümünde sidebar/rail kullan.
+- [x] Kritik ekranlara erişilebilirlik testleri ekle.
 
 ### 5.5 — Mesai QR güvenliği
 
-- [ ] Manuel token girişini yalnız development/internal build'e sınırla.
-- [ ] Kamera izni reddedilince sistem ayarlarını açma aksiyonu göster.
+- [x] Manuel token girişini yalnız development/internal build'e sınırla.
+- [x] Kamera izni reddedilince sistem ayarlarını açma aksiyonu göster.
 - [ ] Fiziksel bulunma ve QR replay senaryolarını yeniden test et.
+
+2026-10-06 geliştirme kapsamı tamamlandı. `[x]` geliştirme kodunu gösterir;
+yerel test çalıştırılmadı. QR fiziksel bulunma/replay ve cihaz/ekran okuyucu
+senaryoları kullanıcı kararıyla toplu test aşamasına ertelendi. Ayrıntılar ve
+kesinti sonrası devam noktası [Adım 5 geliştirme kaydında](step-05-frontend.md).
 
 ## 6. Kimlik, işletme güveni ve moderasyon
 
@@ -497,7 +502,8 @@ izlenir; gerçek kayıt sonucu kullanıcı tarafından doğrulanmalıdır.
 ayrı [hizmet doğrulama düzeltmesi ve devam notunda](employee-service-validation-fix.md)
 izlenir; gerçek kullanıcı işleminin sonucu kullanıcı tarafından kontrol edilir.
 **4 — Bildirim güvenilirliği** geliştirmesi 2026-10-06 tarihinde tamamlandı.
-Sıradaki **5 — Ön yüz doğruluk ve erişilebilirlik paketi** için kullanıcı izni
-bekleniyor. Yerel test duraklaması sürer; GitHub otomatik CI testleri açık kalır.
+**5 — Ön yüz doğruluk ve erişilebilirlik paketi** geliştirmesi 2026-10-06
+tarihinde tamamlandı. Sıradaki **6 — Kimlik, işletme güveni ve moderasyon**
+için kullanıcı izni beklenir. Yerel test duraklaması sürer; GitHub otomatik CI testleri açık kalır.
 Her ana adım ayrı `codex/` branch'inde ilerler, önemli alt işler İngilizce
 commit'lerle kaydedilir, `main` branch'ine gönderilir ve adım sonunda durulur.

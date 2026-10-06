@@ -60,7 +60,11 @@ public sealed class NotificationOutboxProcessor(AppDbContext context, HttpClient
                 }
                 if (item.Channel == NotificationChannel.Realtime)
                 {
-                    await realtime.SendAsync(NotificationInboxService.ToDto(notification) with { AllowDevicePresentation = enabled }, notification.DataJson, cancellationToken);
+                    var timeZoneId = notification.TenantId.HasValue
+                        ? await context.Businesses.IgnoreQueryFilters().Where(business => business.TenantId == notification.TenantId.Value)
+                            .Select(business => business.TimeZoneId).SingleOrDefaultAsync(cancellationToken)
+                        : null;
+                    await realtime.SendAsync(NotificationInboxService.ToDto(notification, timeZoneId ?? "Europe/Istanbul") with { AllowDevicePresentation = enabled }, notification.DataJson, cancellationToken);
                     await FinishAsync(item, lease, NotificationDeliveryStatus.Succeeded, null, cancellationToken);
                 }
                 else await SendPushAsync(item, lease, cancellationToken);

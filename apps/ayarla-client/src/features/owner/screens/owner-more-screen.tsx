@@ -5,15 +5,16 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppCard } from '@/components/ui/app-card';
+import { AppDateTimeField } from '@/components/ui/app-date-time-field';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
-import { AppTextField } from '@/components/ui/app-text-field';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { radii, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { useBusinessDate } from '@/hooks/use-business-date';
 import { ApiError } from '@/services/api/api-client';
 import type {
   BusinessOpeningHourInput,
@@ -23,11 +24,11 @@ import { ownerApi } from '@/services/api/owner-api';
 import { queryKeys, type SessionQueryScope } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { useSessionStore } from '@/services/session/session-store';
-import { formatDateTime, getLocalDateKey } from '@/utils/formatters';
+import { formatDateTime } from '@/utils/formatters';
+import { isValidDateKey, isValidTimeKey } from '@/utils/input-values';
 
 const dayOrder = [1, 2, 3, 4, 5, 6, 0];
 const dayNames = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
-const initialShiftDate = getLocalDateKey();
 
 function normalizeHours(profile: BusinessProfile) {
   return dayOrder.map((dayOfWeek) => {
@@ -115,6 +116,8 @@ function OpeningHoursEditor({
                 <Pressable
                   accessibilityRole="button"
                   key={value}
+                  accessibilityState={{ selected: mode === value }}
+                  accessibilityLabel={`${dayNames[day.dayOfWeek]}: ${label}`}
                   onPress={() => setMode(day, value)}
                   style={[
                     styles.mode,
@@ -134,14 +137,14 @@ function OpeningHoursEditor({
             {mode === 'open' ? (
               <View style={styles.timeRow}>
                 <View style={styles.timeField}>
-                  <AppTextField
+                  <AppDateTimeField mode="time"
                     label="Açılış"
                     onChangeText={(opensAt) => patchDay(day.dayOfWeek, { opensAt })}
                     value={day.opensAt?.slice(0, 5) ?? ''}
                   />
                 </View>
                 <View style={styles.timeField}>
-                  <AppTextField
+                  <AppDateTimeField mode="time"
                     label="Kapanış"
                     onChangeText={(closesAt) => patchDay(day.dayOfWeek, { closesAt })}
                     value={day.closesAt?.slice(0, 5) ?? ''}
@@ -164,6 +167,9 @@ function OpeningHoursEditor({
       ) : null}
       <AppButton
         fullWidth
+        disabled={days.some(day => !day.isClosed && !day.isOpen24Hours &&
+          (!isValidTimeKey(day.opensAt?.slice(0, 5) ?? '') || !isValidTimeKey(day.closesAt?.slice(0, 5) ?? '') ||
+            day.opensAt?.slice(0, 5) === day.closesAt?.slice(0, 5)))}
         label="Çalışma saatlerini kaydet"
         loading={update.isPending}
         onPress={() => update.mutate()}
@@ -180,13 +186,13 @@ export function OwnerMoreScreen() {
   const session = useSessionStore((state) => state.session);
   const signOut = useSessionStore((state) => state.signOut);
   const showAccessSelection = useSessionStore((state) => state.showAccessSelection);
-  const [shiftDate, setShiftDate] = useState(initialShiftDate);
+  const [shiftDate, setShiftDate, timeZoneId] = useBusinessDate();
   const profile = useQuery({
     queryFn: ({ signal }) => ownerApi.getProfile(signal),
     queryKey: queryKeys.owner.profile(queryScope),
   });
   const shifts = useQuery({
-    enabled: /^\d{4}-\d{2}-\d{2}$/.test(shiftDate),
+    enabled: isValidDateKey(shiftDate),
     queryFn: ({ signal }) => ownerApi.getAttendanceShifts(shiftDate, signal),
     queryKey: queryKeys.owner.attendanceShifts.byDate(queryScope, shiftDate),
   });
@@ -236,9 +242,9 @@ export function OwnerMoreScreen() {
           title="Mesai raporu"
         />
         <View style={styles.dateField}>
-          <AppTextField
-            helperText="YYYY-AA-GG"
+          <AppDateTimeField
             label="Rapor tarihi"
+            helperText={`${timeZoneId} · işletme yerel tarihi`}
             onChangeText={setShiftDate}
             value={shiftDate}
           />
@@ -258,8 +264,8 @@ export function OwnerMoreScreen() {
             <View style={styles.grow}>
               <AppText variant="bodyStrong">{shift.employeeName}</AppText>
               <AppText muted variant="caption">
-                Giriş {formatDateTime(shift.checkedInAtUtc)}
-                {shift.checkedOutAtUtc ? ` · Çıkış ${formatDateTime(shift.checkedOutAtUtc)}` : ''}
+                Giriş {formatDateTime(shift.checkedInAtUtc, shift.timeZoneId)}
+                {shift.checkedOutAtUtc ? ` · Çıkış ${formatDateTime(shift.checkedOutAtUtc, shift.timeZoneId)}` : ''}
               </AppText>
             </View>
             <StatusPill

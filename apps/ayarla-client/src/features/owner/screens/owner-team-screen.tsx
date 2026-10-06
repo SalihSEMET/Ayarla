@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppCard } from '@/components/ui/app-card';
+import { AppDateTimeField } from '@/components/ui/app-date-time-field';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { AppTextField } from '@/components/ui/app-text-field';
@@ -14,6 +15,7 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { radii, spacing } from '@/constants/theme';
 import { QueuePolicyEditor } from '@/features/queue/components/queue-policy-editor';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { useBusinessDate } from '@/hooks/use-business-date';
 import { ApiError, getApiFieldValidationErrors } from '@/services/api/api-client';
 import {
   ServiceApprovalStatus,
@@ -22,9 +24,9 @@ import {
 import { ownerApi } from '@/services/api/owner-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
-import { formatCurrency, getLocalDateKey } from '@/utils/formatters';
+import { formatCurrency } from '@/utils/formatters';
+import { formatMoneyInput, isValidDateKey, isValidTimeKey, parseMoneyInput } from '@/utils/input-values';
 
-const initialScheduleDate = getLocalDateKey();
 const serviceStatuses = {
   [ServiceApprovalStatus.Pending]: { label: 'Onay bekliyor', tone: 'warning' },
   [ServiceApprovalStatus.Approved]: { label: 'Onaylandı', tone: 'success' },
@@ -45,7 +47,7 @@ function getServiceTimingError(value: string, minimum: number, maximum: number) 
 }
 
 function getServicePriceError(value: string) {
-  const number = parseServiceNumber(value);
+  const number = parseMoneyInput(value);
   return Number.isFinite(number) && number >= 0 && number <= 999999999.99
     ? undefined
     : 'Fiyat 0–999.999.999,99 ₺ arasında olmalı.';
@@ -58,7 +60,7 @@ export function OwnerTeamScreen() {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [title, setTitle] = useState('');
-  const [workDate, setWorkDate] = useState(initialScheduleDate);
+  const [workDate, setWorkDate, timeZoneId] = useBusinessDate();
   const [startsAt, setStartsAt] = useState('09:00');
   const [endsAt, setEndsAt] = useState('18:00');
   const [scheduleNotes, setScheduleNotes] = useState('');
@@ -130,7 +132,7 @@ export function OwnerTeamScreen() {
         bufferInMinutes: Number(buffer),
         durationInMinutes: Number(duration),
         employeeId: activeEmployeeId ?? '',
-        price: Number(price),
+        price: parseMoneyInput(price),
         serviceName: serviceName.trim(),
       }),
     onSuccess: async () => {
@@ -151,7 +153,7 @@ export function OwnerTeamScreen() {
       ownerApi.approveService(reviewingService?.id ?? '', {
         bufferInMinutes: Number(reviewBuffer),
         durationInMinutes: Number(reviewDuration),
-        price: Number(reviewPrice),
+        price: parseMoneyInput(reviewPrice),
       }),
     onSuccess: async () => {
       setReviewingService(null);
@@ -216,15 +218,15 @@ export function OwnerTeamScreen() {
     setReviewingService(service);
     setReviewDuration(String(service.proposedDurationInMinutes));
     setReviewBuffer(String(service.proposedBufferInMinutes));
-    setReviewPrice(String(service.price ?? 0));
+    setReviewPrice(formatMoneyInput(service.price ?? 0));
     setRejectionReason('');
   };
   const employeeFormValid = email.includes('@') && title.trim().length >= 2;
   const scheduleFormValid =
     Boolean(activeEmployeeId) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(workDate) &&
-    /^\d{2}:\d{2}$/.test(startsAt) &&
-    /^\d{2}:\d{2}$/.test(endsAt) &&
+    isValidDateKey(workDate) &&
+    isValidTimeKey(startsAt) &&
+    isValidTimeKey(endsAt) &&
     startsAt < endsAt;
   const durationError = getServiceTimingError(duration, 5, 1440);
   const bufferError = getServiceTimingError(buffer, 0, 240);
@@ -301,6 +303,7 @@ export function OwnerTeamScreen() {
             <Pressable
               accessibilityRole="button"
               key={employee.id}
+              accessibilityState={{ selected: active }}
               onPress={() => {
                 setSelectedEmployeeId(employee.id);
                 setReviewingService(null);
@@ -350,13 +353,13 @@ export function OwnerTeamScreen() {
             <SectionHeading title="Çalışma aralığı ekle" />
             <View style={styles.formRow}>
               <View style={styles.smallField}>
-                <AppTextField label="Tarih" onChangeText={setWorkDate} value={workDate} />
+                <AppDateTimeField label="Tarih" helperText={`${timeZoneId} · işletme yerel tarihi`} onChangeText={setWorkDate} value={workDate} />
               </View>
               <View style={styles.smallField}>
-                <AppTextField label="Başlangıç" onChangeText={setStartsAt} value={startsAt} />
+                <AppDateTimeField mode="time" label="Başlangıç" onChangeText={setStartsAt} value={startsAt} />
               </View>
               <View style={styles.smallField}>
-                <AppTextField label="Bitiş" onChangeText={setEndsAt} value={endsAt} />
+                <AppDateTimeField mode="time" label="Bitiş" onChangeText={setEndsAt} value={endsAt} />
               </View>
             </View>
             <AppTextField

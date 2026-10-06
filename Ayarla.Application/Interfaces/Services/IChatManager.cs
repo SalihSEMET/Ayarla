@@ -13,6 +13,12 @@ public interface IChatManager
         Guid conversationId,
         DateTimeOffset? beforeUtc,
         int pageSize);
+    Task<IReadOnlyList<ChatMessageDto>> GetMessagesAsync(
+        ChatActor actor,
+        Guid conversationId,
+        DateTimeOffset? beforeUtc,
+        int pageSize,
+        Guid? beforeMessageId) => GetMessagesAsync(actor, conversationId, beforeUtc, pageSize);
     Task<ChatMessageDto> SendMessageAsync(
         ChatActor actor,
         Guid conversationId,

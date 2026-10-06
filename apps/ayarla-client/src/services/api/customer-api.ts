@@ -78,10 +78,11 @@ export const customerApi = {
     conversationId: string,
     beforeUtc?: string,
     signal?: AbortSignal,
+    beforeMessageId?: string,
   ) =>
     authenticatedRequest<ChatMessage[]>(
       `/api/chat/conversations/${conversationId}/messages`,
-      { query: { beforeUtc, pageSize: 50 }, signal },
+      { query: { beforeUtc, beforeMessageId, pageSize: 50 }, signal },
     ),
 
   sendMessage: (conversationId: string, clientMessageId: string, body: string) =>

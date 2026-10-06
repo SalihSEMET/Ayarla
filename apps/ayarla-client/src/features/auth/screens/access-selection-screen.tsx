@@ -6,6 +6,7 @@ import { AppButton } from '@/components/ui/app-button';
 import { AppCard } from '@/components/ui/app-card';
 import { AppText } from '@/components/ui/app-text';
 import { spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { getSessionHome } from '@/services/session/session-routing';
 import { useSessionStore } from '@/services/session/session-store';
 
@@ -21,6 +22,7 @@ const roleLabels = {
 
 export function AccessSelectionScreen() {
   const router = useRouter();
+  const theme = useAppTheme();
   const [selectedTenantId, setSelectedTenantId] = useState<string | null>(null);
   const session = useSessionStore((state) => state.session);
   const error = useSessionStore((state) => state.error);
@@ -57,11 +59,11 @@ export function AccessSelectionScreen() {
         variant="secondary"
       />
       <View style={styles.dividerRow}>
-        <View style={styles.divider} />
+        <View style={[styles.divider, { backgroundColor: theme.border }]} />
         <AppText muted variant="caption">
           İŞLETME ERİŞİMLERİN
         </AppText>
-        <View style={styles.divider} />
+        <View style={[styles.divider, { backgroundColor: theme.border }]} />
       </View>
       {session.tenants.map((tenant) => (
         <AppCard key={tenant.tenantId} style={styles.tenantCard}>
@@ -86,7 +88,6 @@ export function AccessSelectionScreen() {
 
 const styles = StyleSheet.create({
   divider: {
-    backgroundColor: '#DEE5E1',
     flex: 1,
     height: 1,
   },

@@ -71,19 +71,19 @@ function QueueCard({
           ) : null}
           {entry.status === QueueEntryStatus.Called && entry.calledExpiresAtUtc ? (
             <AppText variant="caption">
-              Lütfen hizmet noktasına git. Çağrıya geliş için son zaman: {formatDateTime(entry.calledExpiresAtUtc)}
+              Lütfen hizmet noktasına git. Çağrıya geliş için son zaman: {formatDateTime(entry.calledExpiresAtUtc, entry.timeZoneId)}
             </AppText>
           ) : null}
           {isActiveQueueStatus(entry.status) && entry.windowEndsAtUtc ? (
             <AppText muted variant="caption">
-              Sıra döneminin bitişi: {formatDateTime(entry.windowEndsAtUtc)}
+              Sıra döneminin bitişi: {formatDateTime(entry.windowEndsAtUtc, entry.timeZoneId)}
             </AppText>
           ) : null}
           {entry.status === QueueEntryStatus.Expired && entry.expiredAtUtc ? (
-            <AppText muted variant="caption">Dönem kapandı: {formatDateTime(entry.expiredAtUtc)}</AppText>
+            <AppText muted variant="caption">Dönem kapandı: {formatDateTime(entry.expiredAtUtc, entry.timeZoneId)}</AppText>
           ) : null}
           {entry.status === QueueEntryStatus.NoShow && entry.noShowAtUtc ? (
-            <AppText muted variant="caption">Çağrı kapandı: {formatDateTime(entry.noShowAtUtc)}</AppText>
+            <AppText muted variant="caption">Çağrı kapandı: {formatDateTime(entry.noShowAtUtc, entry.timeZoneId)}</AppText>
           ) : null}
         </View>
       </View>
@@ -132,7 +132,7 @@ function AppointmentCard({
         <StatusPill label={status.label} tone={status.tone} />
       </View>
       <View style={styles.details}>
-        <AppText variant="bodyStrong">{formatDateTime(appointment.startAtUtc)}</AppText>
+        <AppText variant="bodyStrong">{formatDateTime(appointment.startAtUtc, appointment.timeZoneId)}</AppText>
         <AppText muted>{formatCurrency(appointment.totalPrice)}</AppText>
         {appointment.customerNote ? (
           <AppText muted variant="caption">
@@ -141,19 +141,19 @@ function AppointmentCard({
         ) : null}
         <AppText muted variant="caption">
           {getAppointmentReasonLabel(appointment.statusReason)} ·{' '}
-          {formatDateTime(appointment.statusChangedAtUtc)}
+          {formatDateTime(appointment.statusChangedAtUtc, appointment.timeZoneId)}
         </AppText>
         {appointment.statusReasonNote ? (
           <AppText variant="caption">Neden: {appointment.statusReasonNote}</AppText>
         ) : null}
         {appointment.status === AppointmentStatus.Pending ? (
           <AppText muted variant="caption">
-            İşletme onayı için son zaman: {formatDateTime(appointment.approvalDeadlineAtUtc)}
+            İşletme onayı için son zaman: {formatDateTime(appointment.approvalDeadlineAtUtc, appointment.timeZoneId)}
           </AppText>
         ) : null}
         {appointment.canCancel ? (
           <AppText muted variant="caption">
-            Online iptal için son zaman: {formatDateTime(appointment.cancelUntilUtc)}
+            Online iptal için son zaman: {formatDateTime(appointment.cancelUntilUtc, appointment.timeZoneId)}
           </AppText>
         ) : null}
       </View>

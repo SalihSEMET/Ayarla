@@ -68,6 +68,8 @@ export function RegisterBusinessScreen() {
     'locating' | 'verifying' | 'registering' | null
   >(null);
   const activeSubmission = useRef<AbortController | null>(null);
+  const districtRequest = useRef<AbortController | null>(null);
+  const neighborhoodRequest = useRef<AbortController | null>(null);
   const registrationStarted = useRef(false);
   const mounted = useRef(true);
   const submitting = submissionPhase !== null || busy;
@@ -101,14 +103,17 @@ export function RegisterBusinessScreen() {
       mounted.current = false;
       activeSubmission.current?.abort();
       activeSubmission.current = null;
+      districtRequest.current?.abort();
+      neighborhoodRequest.current?.abort();
     };
   }, []);
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
 
     locationApi
-      .getProvinces()
+      .getProvinces(controller.signal)
       .then((result) => {
         if (active) {
           setProvinces(toSelectOptions(result));
@@ -128,10 +133,17 @@ export function RegisterBusinessScreen() {
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [catalogReloadKey]);
 
   const selectProvince = async (provinceId: number) => {
+    districtRequest.current?.abort();
+    neighborhoodRequest.current?.abort();
+    neighborhoodRequest.current = null;
+    const controller = new AbortController();
+    districtRequest.current = controller;
+    setLoadingNeighborhoods(false);
     setValue('provinceId', provinceId, { shouldValidate: true });
     setValue('districtId', 0);
     setValue('neighborhoodId', 0);
@@ -141,15 +153,19 @@ export function RegisterBusinessScreen() {
     setLoadingDistricts(true);
 
     try {
-      setDistricts(toSelectOptions(await locationApi.getDistricts(provinceId)));
+      const result = await locationApi.getDistricts(provinceId, controller.signal);
+      if (mounted.current && districtRequest.current === controller && !controller.signal.aborted) setDistricts(toSelectOptions(result));
     } catch (error) {
-      setCatalogError(getErrorMessage(error));
+      if (mounted.current && districtRequest.current === controller && !controller.signal.aborted) setCatalogError(getErrorMessage(error));
     } finally {
-      setLoadingDistricts(false);
+      if (mounted.current && districtRequest.current === controller && !controller.signal.aborted) setLoadingDistricts(false);
     }
   };
 
   const selectDistrict = async (districtId: number) => {
+    neighborhoodRequest.current?.abort();
+    const controller = new AbortController();
+    neighborhoodRequest.current = controller;
     setValue('districtId', districtId, { shouldValidate: true });
     setValue('neighborhoodId', 0);
     setNeighborhoods([]);
@@ -157,13 +173,12 @@ export function RegisterBusinessScreen() {
     setLoadingNeighborhoods(true);
 
     try {
-      setNeighborhoods(
-        toSelectOptions(await locationApi.getNeighborhoods(districtId)),
-      );
+      const result = await locationApi.getNeighborhoods(districtId, controller.signal);
+      if (mounted.current && neighborhoodRequest.current === controller && !controller.signal.aborted) setNeighborhoods(toSelectOptions(result));
     } catch (error) {
-      setCatalogError(getErrorMessage(error));
+      if (mounted.current && neighborhoodRequest.current === controller && !controller.signal.aborted) setCatalogError(getErrorMessage(error));
     } finally {
-      setLoadingNeighborhoods(false);
+      if (mounted.current && neighborhoodRequest.current === controller && !controller.signal.aborted) setLoadingNeighborhoods(false);
     }
   };
 

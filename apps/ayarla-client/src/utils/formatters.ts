@@ -6,7 +6,9 @@ export function formatCurrency(value: number) {
   }).format(value);
 }
 
-export function formatDateTime(value: string, timeZone?: string) {
+export const defaultBusinessTimeZone = 'Europe/Istanbul';
+
+export function formatDateTime(value: string, timeZone = defaultBusinessTimeZone) {
   return new Intl.DateTimeFormat('tr-TR', {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -14,7 +16,7 @@ export function formatDateTime(value: string, timeZone?: string) {
   }).format(new Date(value));
 }
 
-export function formatTime(value: string, timeZone?: string) {
+export function formatTime(value: string, timeZone = defaultBusinessTimeZone) {
   return new Intl.DateTimeFormat('tr-TR', {
     hour: '2-digit',
     minute: '2-digit',
@@ -22,11 +24,11 @@ export function formatTime(value: string, timeZone?: string) {
   }).format(new Date(value));
 }
 
-export function formatDateLabel(dateKey: string, timeZone?: string) {
+export function formatDateLabel(dateKey: string, _timeZone?: string) {
   return new Intl.DateTimeFormat('tr-TR', {
     day: 'numeric',
     month: 'short',
-    timeZone,
+    timeZone: 'UTC',
     weekday: 'short',
   }).format(new Date(`${dateKey}T12:00:00Z`));
 }

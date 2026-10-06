@@ -4,9 +4,9 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppCard } from '@/components/ui/app-card';
+import { AppDateTimeField } from '@/components/ui/app-date-time-field';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
-import { AppTextField } from '@/components/ui/app-text-field';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
@@ -20,6 +20,7 @@ import {
 } from '@/features/appointments/appointment-presentation';
 import { AppointmentTransitionConfirmation } from '@/features/appointments/components/appointment-transition-confirmation';
 import { QueueOperationsPanel } from '@/features/queue/components/queue-operations-panel';
+import { useBusinessDate } from '@/hooks/use-business-date';
 import { ApiError } from '@/services/api/api-client';
 import type {
   AppointmentLifecycleAction,
@@ -36,14 +37,13 @@ import {
   formatCurrency,
   formatDateTime,
   formatTime,
-  getLocalDateKey,
 } from '@/utils/formatters';
+import { isValidDateKey } from '@/utils/input-values';
 
-const initialDate = getLocalDateKey();
 export function EmployeeTodayScreen() {
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
-  const [date, setDate] = useState(initialDate);
+  const [date, setDate, timeZoneId] = useBusinessDate();
   const [pendingTransition, setPendingTransition] = useState<{
     action: AppointmentLifecycleAction;
     appointment: TenantAppointment;
@@ -55,7 +55,7 @@ export function EmployeeTodayScreen() {
   });
   const appointments = useQuery({
     ...appointmentForegroundFreshness,
-    enabled: /^\d{4}-\d{2}-\d{2}$/.test(date),
+    enabled: isValidDateKey(date),
     queryFn: ({ signal }) => employeeApi.getAppointments(date, signal),
     queryKey: queryKeys.employee.appointments.byDate(queryScope, date),
   });
@@ -103,11 +103,10 @@ export function EmployeeTodayScreen() {
           title="Bugünün akışı"
         />
         <View style={styles.dateField}>
-          <AppTextField
-            helperText="YYYY-AA-GG"
+          <AppDateTimeField
             label="Program tarihi"
+            helperText={`${timeZoneId} · işletme yerel tarihi`}
             onChangeText={setDate}
-            placeholder="2030-01-02"
             value={date}
           />
         </View>
@@ -140,9 +139,9 @@ export function EmployeeTodayScreen() {
             <AppCard key={appointment.id} style={styles.appointment}>
               <View style={styles.appointmentHeading}>
                 <View style={styles.timeColumn}>
-                  <AppText variant="heading">{formatTime(appointment.startAtUtc)}</AppText>
+                  <AppText variant="heading">{formatTime(appointment.startAtUtc, appointment.timeZoneId)}</AppText>
                   <AppText muted variant="caption">
-                    Bitiş {formatTime(appointment.endAtUtc)}
+                    Bitiş {formatTime(appointment.endAtUtc, appointment.timeZoneId)}
                   </AppText>
                 </View>
                 <View style={styles.grow}>
@@ -159,7 +158,7 @@ export function EmployeeTodayScreen() {
               </View>
               <AppText muted variant="caption">
                 {getAppointmentReasonLabel(appointment.statusReason)} ·{' '}
-                {formatDateTime(appointment.statusChangedAtUtc)}
+                {formatDateTime(appointment.statusChangedAtUtc, appointment.timeZoneId)}
               </AppText>
               {appointment.statusReasonNote ? (
                 <AppText variant="caption">Neden: {appointment.statusReasonNote}</AppText>

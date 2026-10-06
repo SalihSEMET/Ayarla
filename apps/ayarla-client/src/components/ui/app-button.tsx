@@ -9,6 +9,7 @@ type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
 type AppButtonProps = {
   accessibilityLabel?: string;
+  selected?: boolean;
   disabled?: boolean;
   fullWidth?: boolean;
   label: string;
@@ -20,6 +21,7 @@ type AppButtonProps = {
 
 export function AppButton({
   accessibilityLabel,
+  selected,
   disabled = false,
   fullWidth = false,
   label,
@@ -47,14 +49,14 @@ export function AppButton({
     <Pressable
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityRole="button"
-      accessibilityState={{ disabled: isDisabled, busy: loading }}
+      accessibilityState={{ disabled: isDisabled, busy: loading, selected }}
       disabled={isDisabled}
       onPress={onPress}
       testID={testID}
       style={({ pressed }) => [
         styles.button,
         fullWidth && styles.fullWidth,
-        { backgroundColor, borderColor: variant === 'ghost' ? theme.border : backgroundColor },
+        { backgroundColor, borderColor: variant === 'ghost' ? theme.textMuted : backgroundColor },
         pressed && !isDisabled && { opacity: 0.82 },
         isDisabled && styles.disabled,
       ]}>

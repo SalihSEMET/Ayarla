@@ -13,6 +13,7 @@ import {
   queuePeriodLabels,
   queueStatusDetails,
 } from '@/features/queue/queue-presentation';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import {
   type StaffQueueEntry,
@@ -26,6 +27,7 @@ import {
 } from '@/services/query/queue-query-freshness';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatDateTime } from '@/utils/formatters';
+import { isValidDateKey } from '@/utils/input-values';
 
 type QueueOperation = {
   action: 'call' | 'complete' | 'start' | 'recall' | 'no-show' | 'return';
@@ -33,12 +35,13 @@ type QueueOperation = {
 };
 
 export function QueueOperationsPanel({ date }: { date?: string }) {
+  const theme = useAppTheme();
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
   const entriesQueryKey = queryKeys.queue.staffEntries.byDate(queryScope, date ?? 'today');
   const entries = useQuery({
     ...queueForegroundFreshness,
-    enabled: !date || /^\d{4}-\d{2}-\d{2}$/.test(date),
+    enabled: !date || isValidDateKey(date),
     queryFn: ({ signal }) => queueApi.getStaffEntries(date, signal),
     queryKey: entriesQueryKey,
   });
@@ -131,7 +134,7 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
             {group.map((entry) => {
               const status = queueStatusDetails[entry.status];
               return (
-                <View key={entry.id} style={styles.entryRow}>
+                <View key={entry.id} style={[styles.entryRow, { borderTopColor: theme.border }]}>
                   <AppText variant="display">#{entry.queueNumber}</AppText>
                   <View style={styles.grow}>
                     <AppText variant="bodyStrong">{entry.customerName}</AppText>
@@ -140,12 +143,12 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
                     </AppText>
                     {entry.calledExpiresAtUtc && entry.status === QueueEntryStatus.Called ? (
                       <AppText muted variant="caption">
-                        Çağrıya geliş için son zaman: {formatDateTime(entry.calledExpiresAtUtc)}
+                        Çağrıya geliş için son zaman: {formatDateTime(entry.calledExpiresAtUtc, entry.timeZoneId)}
                       </AppText>
                     ) : null}
                     {entry.windowEndsAtUtc ? (
                       <AppText muted variant="caption">
-                        Sıra döneminin bitişi: {formatDateTime(entry.windowEndsAtUtc)}
+                        Sıra döneminin bitişi: {formatDateTime(entry.windowEndsAtUtc, entry.timeZoneId)}
                       </AppText>
                     ) : null}
                   </View>
@@ -208,7 +211,7 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
         <AppCard style={styles.serviceCard}>
           <AppText variant="bodyStrong">Kapanan sıralar</AppText>
           {historyEntries.map((entry) => (
-            <View key={entry.id} style={styles.entryRow}>
+            <View key={entry.id} style={[styles.entryRow, { borderTopColor: theme.border }]}>
               <AppText variant="bodyStrong">#{entry.queueNumber}</AppText>
               <View style={styles.grow}>
                 <AppText>{entry.customerName}</AppText>
@@ -228,7 +231,6 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
 const styles = StyleSheet.create({
   entryRow: {
     alignItems: 'center',
-    borderTopColor: '#DEE5E1',
     borderTopWidth: 1,
     flexDirection: 'row',
     flexWrap: 'wrap',

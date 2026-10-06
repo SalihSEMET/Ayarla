@@ -1,0 +1,78 @@
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
+
+import { AppointmentStatus, AppointmentStatusReason, type CustomerAppointment } from '@/services/api/contracts';
+import { customerApi } from '@/services/api/customer-api';
+
+import { BusinessDetailScreen } from '../business-detail-screen';
+import { CreateReviewScreen } from '../create-review-screen';
+import { DiscoveryScreen } from '../discovery-screen';
+
+const mockScope = { mode: 'customer', sessionEpoch: 1, tenantId: null, userId: 'customer-a' } as const;
+jest.mock('@/services/query/use-session-query-scope', () => ({ useSessionQueryScope: () => mockScope }));
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({ appointmentId: 'appointment-a', businessId: 'business-a' }),
+  useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+}));
+jest.mock('@/components/ui/app-screen', () => ({ AppScreen: ({ children }: { children: React.ReactNode }) => children }));
+jest.mock('@/services/api/customer-api', () => ({ customerApi: {
+  getAppointments: jest.fn(), createReview: jest.fn(), searchBusinesses: jest.fn(), getBusiness: jest.fn(), getReviews: jest.fn(),
+} }));
+const api = jest.mocked(customerApi);
+const clients: QueryClient[] = [];
+const appointment: CustomerAppointment = {
+  appointmentId: 'appointment-a', businessId: 'business-a', businessName: 'Test Business',
+  employeeId: 'employee-a', employeeName: 'Employee', employeeServiceId: 'service-a', serviceName: 'Service',
+  startAtUtc: '2030-01-01T08:00:00Z', endAtUtc: '2030-01-01T09:00:00Z', status: AppointmentStatus.Completed,
+  statusReason: AppointmentStatusReason.ServiceCompleted, statusReasonNote: null, statusChangedAtUtc: '2030-01-01T09:00:00Z',
+  approvalDeadlineAtUtc: '2030-01-01T07:00:00Z', cancelUntilUtc: '2030-01-01T07:00:00Z', allowedActions: [],
+  totalPrice: 1000, customerNote: null, canCancel: false, canReview: true, timeZoneId: 'Europe/Istanbul',
+};
+function mount(screen: React.ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  return render(<QueryClientProvider client={client}>{screen}</QueryClientProvider>);
+}
+describe('critical customer accessibility contracts', () => {
+  beforeAll(() => notifyManager.setScheduler(callback => queueMicrotask(callback)));
+  afterAll(() => notifyManager.setScheduler(callback => setTimeout(callback, 0)));
+  afterEach(() => clients.splice(0).forEach(client => client.clear()));
+  beforeEach(() => jest.resetAllMocks());
+
+  it('requires an explicit star choice and exposes the selected rating', async () => {
+    api.getAppointments.mockResolvedValue([appointment]);
+    api.createReview.mockResolvedValue({ message: 'Saved' });
+    const view = await mount(<CreateReviewScreen />);
+    const submit = await view.findByRole('button', { name: 'Değerlendirmeyi gönder' });
+    expect(submit).toBeDisabled();
+    for (let rating = 1; rating <= 5; rating++) {
+      expect(view.getByRole('button', { name: `${rating} yıldız` }).props.accessibilityState.selected).toBe(false);
+    }
+    await fireEvent.press(submit);
+    expect(api.createReview).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByRole('button', { name: '3 yıldız' }));
+    expect(view.getByRole('button', { name: '3 yıldız' }).props.accessibilityState.selected).toBe(true);
+    expect(view.getByRole('button', { name: 'Değerlendirmeyi gönder' })).toBeEnabled();
+    await fireEvent.press(view.getByRole('button', { name: 'Değerlendirmeyi gönder' }));
+    await waitFor(() => expect(api.createReview).toHaveBeenCalledWith({ appointmentId: 'appointment-a', businessId: 'business-a', rating: 3, comment: undefined }));
+  });
+
+  it('disables and explains open-now without location and never sends that filter', async () => {
+    api.searchBusinesses.mockResolvedValue({ items: [], page: 1, pageSize: 12, totalCount: 0, totalPages: 0 });
+    const view = await mount(<DiscoveryScreen />);
+    expect(view.getByRole('button', { name: 'Şu an açık' })).toBeDisabled();
+    expect(view.getByText(/Şu an açık filtresi için konumunu paylaşmalısın/)).toBeTruthy();
+    await waitFor(() => expect(api.searchBusinesses).toHaveBeenCalledWith(expect.objectContaining({ openNow: false }), expect.any(AbortSignal)));
+  });
+
+  it('offers both accessible booking and queue actions for a queue-enabled service', async () => {
+    api.getBusiness.mockResolvedValue({ businessId: 'business-a', businessName: 'Test Business', category: 'Care', city: 'Istanbul', district: 'District',
+      neighborhood: 'Neighborhood', street: 'Street', addressDetail: '1', timeZoneId: 'Europe/Istanbul', logoUrl: null, latitude: 0, longitude: 0,
+      averageRating: 0, reviewCount: 0, isOpenNow: true, openingHours: [], employees: [{ id: 'employee-a', firstName: 'Test', lastName: 'Employee', title: 'Expert',
+        services: [{ id: 'service-a', employeeId: 'employee-a', serviceName: 'Service', durationInMinutes: 30, bufferInMinutes: 0, price: 100, queueEnabled: true }] }] });
+    api.getReviews.mockResolvedValue([]);
+    const view = await mount(<BusinessDetailScreen />);
+    expect(await view.findByRole('button', { name: 'Randevu al' })).toBeEnabled();
+    expect(view.getByRole('button', { name: 'Canlı sıraya katıl' })).toBeEnabled();
+  });
+});

@@ -140,6 +140,7 @@ public sealed class QueueManager : IQueueManager
         return new QueueAvailabilityDto
         {
             BusinessId = businessId, EmployeeServiceId = employeeServiceId, IsEnabled = enabled,
+            TimeZoneId = reference.Business.TimeZoneId,
             CanJoin = window.IsOpen && remaining > 0,
             UnavailableReason = window.UnavailableReason ?? (remaining == 0 ? "queue-full" : null),
             WindowStartsAtUtc = UtcOffset(window.StartsAtUtc), WindowEndsAtUtc = UtcOffset(window.EndsAtUtc),
@@ -255,7 +256,7 @@ public sealed class QueueManager : IQueueManager
             (!employeeId.HasValue || entry.EmployeeId == employeeId.Value))
             .OrderBy(entry => entry.Employee.User.FirstName).ThenBy(entry => entry.EmployeeService.ServiceName)
             .ThenBy(entry => entry.WaitingSinceUtc).ThenBy(entry => entry.QueueNumber).ToListAsync();
-        return entries.Select(ToStaffDto).ToList();
+        return entries.Select(entry => ToStaffDto(entry, business.TimeZoneId)).ToList();
     }
 
     public async Task<StaffQueueEntryDto> CallNextAsync(Guid userId, Guid employeeServiceId, bool isOwner)
@@ -474,7 +475,8 @@ public sealed class QueueManager : IQueueManager
     private async Task<StaffQueueEntryDto> GetStaffEntryAsync(Guid entryId)
     {
         var tenantId = RequiredTenantId();
-        return ToStaffDto(await EntryQuery().SingleAsync(entry => entry.Id == entryId && entry.TenantId == tenantId));
+        var business = await GetTenantBusinessAsync(tenantId);
+        return ToStaffDto(await EntryQuery().SingleAsync(entry => entry.Id == entryId && entry.TenantId == tenantId), business.TimeZoneId);
     }
     private async Task<QueueEntryDto> GetEntryDtoAsync(Guid entryId, Guid customerId)
     {
@@ -521,6 +523,7 @@ public sealed class QueueManager : IQueueManager
     private QueueEntryDto ToCustomerDto(QueueEntry entry, Business business) => new()
     {
         Id = entry.Id, BusinessId = business.Id, BusinessName = business.Name, EmployeeId = entry.EmployeeId,
+        TimeZoneId = business.TimeZoneId,
         EmployeeName = FullName(entry.Employee.User), EmployeeServiceId = entry.EmployeeServiceId, ServiceName = entry.EmployeeService.ServiceName,
         QueueDate = entry.QueueDate, Period = entry.Period, QueueNumber = entry.QueueNumber, Status = entry.Status,
         JoinedAtUtc = UtcOffset(entry.JoinedAtUtc), WaitingSinceUtc = UtcOffset(entry.WaitingSinceUtc), WindowEndsAtUtc = UtcOffset(entry.WindowEndsAtUtc),
@@ -529,12 +532,13 @@ public sealed class QueueManager : IQueueManager
         ExpiredAtUtc = UtcOffset(entry.ExpiredAtUtc), NoShowAtUtc = UtcOffset(entry.NoShowAtUtc),
         CanCancel = entry.Status == QueueEntryStatus.Waiting && entry.WindowEndsAtUtc > UtcNow()
     };
-    private StaffQueueEntryDto ToStaffDto(QueueEntry entry)
+    private StaffQueueEntryDto ToStaffDto(QueueEntry entry, string timeZoneId)
     {
         var called = entry.Status == QueueEntryStatus.Called && entry.WindowEndsAtUtc > UtcNow() && entry.CalledExpiresAtUtc > UtcNow();
         return new StaffQueueEntryDto
         {
             Id = entry.Id, EmployeeId = entry.EmployeeId, EmployeeName = FullName(entry.Employee.User),
+            TimeZoneId = timeZoneId,
             EmployeeServiceId = entry.EmployeeServiceId, ServiceName = entry.EmployeeService.ServiceName,
             CustomerId = entry.CustomerId, CustomerName = FullName(entry.Customer), QueueDate = entry.QueueDate,
             Period = entry.Period, QueueNumber = entry.QueueNumber, Status = entry.Status,

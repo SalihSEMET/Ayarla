@@ -7,6 +7,7 @@ public sealed class CustomerAppointmentDto
     public Guid AppointmentId { get; set; }
     public Guid BusinessId { get; set; }
     public string BusinessName { get; set; } = string.Empty;
+    public string TimeZoneId { get; set; } = "Europe/Istanbul";
     public Guid EmployeeId { get; set; }
     public string EmployeeName { get; set; } = string.Empty;
     public Guid EmployeeServiceId { get; set; }

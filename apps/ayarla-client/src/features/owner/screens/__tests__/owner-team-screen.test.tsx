@@ -19,6 +19,10 @@ jest.mock('@/components/ui/app-screen', () => ({
 jest.mock('@/features/queue/components/queue-policy-editor', () => ({
   QueuePolicyEditor: () => null,
 }));
+jest.mock('@/hooks/use-business-date', () => ({
+  useBusinessDate: () => ['2026-10-06', jest.fn(), 'Europe/Istanbul'],
+}));
+jest.mock('@/components/ui/app-date-time-field', () => ({ AppDateTimeField: () => null }));
 jest.mock('@/services/api/owner-api', () => ({
   ownerApi: {
     getEmployees: jest.fn(), getSchedules: jest.fn(), getServices: jest.fn(),

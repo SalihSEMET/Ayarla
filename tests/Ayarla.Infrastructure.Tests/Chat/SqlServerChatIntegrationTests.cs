@@ -165,6 +165,46 @@ public sealed class SqlServerChatIntegrationTests
         }
     }
 
+    [SqlServerFact]
+    public async Task Composite_cursor_preserves_equal_timestamps_and_scopes_unread_previews()
+    {
+        var server = Environment.GetEnvironmentVariable(ConnectionStringVariable)
+            ?? throw new InvalidOperationException("SQL Server test configuration is required.");
+        var connectionString = CreateIsolatedDatabaseConnectionString(server);
+        try
+        {
+            var scenario = await InitializeScenarioAsync(connectionString);
+            var customer = new ChatActor(scenario.CustomerId, null, [UserRole.Customer]);
+            var owner = new ChatActor(scenario.OwnerId, scenario.FirstTenantId, [UserRole.BusinessOwner]);
+            await using var customerContext = CreateContext(connectionString, null);
+            var manager = new ChatManager(customerContext, new FixedTimeProvider(Now));
+            var conversation = await manager.StartConversationAsync(scenario.CustomerId, scenario.FirstBusinessId);
+            for (var i = 0; i < 3; i++)
+                await manager.SendMessageAsync(customer, conversation.ConversationId, Guid.CreateVersion7(), new string('x', 200));
+            var newest = await manager.GetMessagesAsync(customer, conversation.ConversationId, null, 2, null);
+            Assert.Equal(2, newest.Count);
+            var boundary = newest[0];
+            var older = await manager.GetMessagesAsync(customer, conversation.ConversationId, boundary.SentAtUtc, 2, boundary.MessageId);
+            Assert.Single(older);
+            Assert.Equal(3, newest.Concat(older).Select(message => message.MessageId).Distinct().Count());
+            Assert.Empty(await manager.GetMessagesAsync(customer, conversation.ConversationId, older[0].SentAtUtc, 2, older[0].MessageId));
+            await Assert.ThrowsAsync<RequestValidationException>(() => manager.GetMessagesAsync(customer, conversation.ConversationId, null, 2, boundary.MessageId));
+            await using var ownerContext = CreateContext(connectionString, scenario.FirstTenantId);
+            var ownerManager = new ChatManager(ownerContext, new FixedTimeProvider(Now));
+            var preview = Assert.Single(await ownerManager.GetConversationsAsync(owner));
+            Assert.Equal("Chat User", preview.CustomerName);
+            Assert.Equal(new string('x', 160), preview.LastMessagePreview);
+            Assert.Equal(3, preview.UnreadCount);
+            Assert.Equal("Europe/Istanbul", preview.TimeZoneId);
+            Assert.Equal(0, Assert.Single(await manager.GetConversationsAsync(customer)).UnreadCount);
+        }
+        finally
+        {
+            await using var cleanup = CreateContext(connectionString, null);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
     private static async Task<ChatScenario> InitializeScenarioAsync(string connectionString)
     {
         await using var context = CreateContext(connectionString, null);

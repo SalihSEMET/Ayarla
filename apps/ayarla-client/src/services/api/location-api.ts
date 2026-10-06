@@ -6,13 +6,13 @@ import type {
 } from './contracts';
 
 export const locationApi = {
-  getProvinces: () => apiRequest<AddressOption[]>('/api/locations/provinces'),
+  getProvinces: (signal?: AbortSignal) => apiRequest<AddressOption[]>('/api/locations/provinces', { signal }),
 
-  getDistricts: (provinceId: number) =>
-    apiRequest<AddressOption[]>(`/api/locations/provinces/${provinceId}/districts`),
+  getDistricts: (provinceId: number, signal?: AbortSignal) =>
+    apiRequest<AddressOption[]>(`/api/locations/provinces/${provinceId}/districts`, { signal }),
 
-  getNeighborhoods: (districtId: number) =>
-    apiRequest<AddressOption[]>(`/api/locations/districts/${districtId}/neighborhoods`),
+  getNeighborhoods: (districtId: number, signal?: AbortSignal) =>
+    apiRequest<AddressOption[]>(`/api/locations/districts/${districtId}/neighborhoods`, { signal }),
 
   verifyBusiness: (request: VerifyBusinessLocationRequest, signal?: AbortSignal) =>
     apiRequest<BusinessLocationVerification>('/api/locations/verify-business', {

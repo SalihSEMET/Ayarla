@@ -5,6 +5,7 @@ namespace Ayarla.Application.DTOs.Queue;
 public sealed class StaffQueueEntryDto
 {
     public Guid Id { get; set; }
+    public string TimeZoneId { get; set; } = "Europe/Istanbul";
     public Guid EmployeeId { get; set; }
     public string EmployeeName { get; set; } = string.Empty;
     public Guid EmployeeServiceId { get; set; }

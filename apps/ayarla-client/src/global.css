@@ -15,6 +15,21 @@ body {
   font-family: var(--font-sans);
 }
 
+@media (prefers-color-scheme: dark) {
+  body { background: #08130f; }
+}
+
+[role="button"]:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 3px solid #0e7c66;
+  outline-offset: 3px;
+}
+
+@media (prefers-color-scheme: dark) {
+  [role="button"]:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+    outline-color: #4cc5a4;
+  }
+}
+
 * {
   box-sizing: border-box;
 }

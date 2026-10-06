@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useIsFocused } from 'expo-router/react-navigation';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppCard } from '@/components/ui/app-card';
@@ -20,6 +21,8 @@ import { customerApi } from '@/services/api/customer-api';
 import { notificationInboxApi } from '@/services/api/notification-inbox-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { isCurrentSessionQueryScope, useSessionQueryScope } from '@/services/query/use-session-query-scope';
+import { appendChatMessage, type MessageCursor } from '@/services/realtime/chat-cache';
+import { realtimeEnvironment } from '@/services/realtime/realtime-environment';
 import { useChatRealtime } from '@/services/realtime/use-chat-realtime';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
@@ -30,28 +33,50 @@ export function ConversationScreen() {
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
+  const focused = useIsFocused();
+  const environment = useSyncExternalStore(realtimeEnvironment.subscribe, realtimeEnvironment.getSnapshot, realtimeEnvironment.getSnapshot);
   const userId = useSessionStore((state) => state.session?.userId);
   const [body, setBody] = useState('');
+  const list = useRef<FlatList<ChatMessage>>(null);
+  const nearNewest = useRef(true);
   const realtime = useChatRealtime(conversationId);
   const conversations = useQuery({
     queryFn: ({ signal }) => customerApi.getConversations(signal),
     queryKey: queryKeys.chat.conversations(queryScope),
   });
-  const messages = useQuery({
+  const messages = useInfiniteQuery({
     enabled: Boolean(conversationId),
-    queryFn: ({ signal }) =>
-      customerApi.getMessages(conversationId, undefined, signal),
-    queryKey: queryKeys.chat.messages(queryScope, conversationId),
+    initialPageParam: null as MessageCursor,
+    getNextPageParam: (page: ChatMessage[]): MessageCursor | undefined => page.length >= 50 && page[0]
+      ? { beforeUtc: page[0].sentAtUtc, beforeMessageId: page[0].messageId } : undefined,
+    queryFn: ({ signal, pageParam }) =>
+      customerApi.getMessages(conversationId, pageParam?.beforeUtc, signal, pageParam?.beforeMessageId),
+    queryKey: queryKeys.chat.timeline(queryScope, conversationId),
     refetchInterval: realtime.connected ? false : 10_000,
   });
+  const timeline = useMemo(() => {
+    const seen = new Set<string>();
+    return (messages.data?.pages ?? []).flatMap(page => [...page].reverse()).filter(message => {
+      if (seen.has(message.messageId)) return false;
+      seen.add(message.messageId);
+      return true;
+    });
+  }, [messages.data]);
+  const newestId = timeline[0]?.messageId;
   useEffect(() => {
-    if (!conversationId || !messages.data || !isCurrentSessionQueryScope(queryScope)) return;
+    if (nearNewest.current) list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [newestId]);
+  useEffect(() => {
+    if (!focused || !environment.foreground || !conversationId || !messages.data || !isCurrentSessionQueryScope(queryScope)) return;
     const controller = new AbortController();
     void notificationInboxApi.readConversation(conversationId, controller.signal).then(() => {
-      if (isCurrentSessionQueryScope(queryScope)) void queryClient.invalidateQueries({ queryKey: queryKeys.inbox.all(queryScope) });
+      if (isCurrentSessionQueryScope(queryScope)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.inbox.all(queryScope) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.chat.conversations(queryScope) });
+      }
     }).catch(() => undefined);
     return () => controller.abort();
-  }, [conversationId, messages.data, queryClient, queryScope]);
+  }, [conversationId, messages.data, queryClient, queryScope, focused, environment.foreground]);
   const send = useMutation({
     mutationFn: async (messageBody: string) => {
       const clientMessageId = randomUUID();
@@ -61,15 +86,12 @@ export function ConversationScreen() {
         : customerApi.sendMessage(conversationId, clientMessageId, messageBody);
     },
     onSuccess: (message) => {
+      if (!isCurrentSessionQueryScope(queryScope)) return;
       if (message) {
-        queryClient.setQueryData<ChatMessage[]>(
-          queryKeys.chat.messages(queryScope, conversationId),
-          (current = []) =>
-            current.some((item) => item.messageId === message.messageId)
-              ? current
-              : [...current, message],
-        );
+        appendChatMessage(queryClient, queryScope, conversationId, message);
       }
+      nearNewest.current = true;
+      list.current?.scrollToOffset({ offset: 0, animated: true });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.chat.conversations(queryScope),
       });
@@ -86,7 +108,7 @@ export function ConversationScreen() {
   };
 
   return (
-    <AppScreen>
+    <AppScreen scroll={false}>
       <AppTopBar
         actions={
           <View style={styles.topActions}>
@@ -98,7 +120,7 @@ export function ConversationScreen() {
           </View>
         }
         eyebrow="Mesajlar"
-        title={conversation?.businessName ?? 'Konuşma'}
+        title={(queryScope.mode === 'customer' ? conversation?.businessName : conversation?.customerName) ?? 'Konuşma'}
       />
       {realtime.phase === 'failed' ? (
         <AppCard style={styles.realtimeRecovery}>
@@ -116,21 +138,36 @@ export function ConversationScreen() {
           />
         </AppCard>
       ) : null}
-      <View style={styles.messages}>
-        {messages.isPending ? <LoadingState label="Mesajlar yükleniyor…" /> : null}
-        {messages.isError ? (
+      {messages.isPending ? <LoadingState label="Mesajlar yükleniyor…" /> : null}
+      {messages.isError ? (
           <ErrorState
             message={messages.error instanceof ApiError ? messages.error.message : undefined}
             onRetry={() => void messages.refetch()}
           />
         ) : null}
-        {messages.data?.length === 0 ? (
+      {messages.isSuccess && timeline.length === 0 ? (
           <EmptyState
             description="Sorunu yazdığında işletme bu konuşmadan yanıtlayabilir."
             title="İlk mesajı sen gönder"
           />
         ) : null}
-        {messages.data?.map((message) => {
+      <FlatList
+        ref={list}
+        inverted
+        data={timeline}
+        keyExtractor={message => message.messageId}
+        style={styles.messages}
+        contentContainerStyle={styles.messageContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        onScroll={event => { nearNewest.current = event.nativeEvent.contentOffset.y < 80; }}
+        scrollEventThrottle={100}
+        ListFooterComponent={messages.hasNextPage ? (
+          <AppButton label="Eski mesajları yükle" loading={messages.isFetchingNextPage}
+            onPress={() => { if (!messages.isFetching) void messages.fetchNextPage(); }} variant="secondary" />
+        ) : null}
+        renderItem={({ item: message }) => {
           const mine = message.senderId === userId;
           return (
             <View
@@ -147,16 +184,17 @@ export function ConversationScreen() {
                 <AppText variant="caption">{mine ? 'Sen' : message.senderName}</AppText>
                 <AppText>{message.body}</AppText>
                 <AppText muted variant="caption">
-                  {formatDateTime(message.sentAtUtc)}
+                  {formatDateTime(message.sentAtUtc, conversation?.timeZoneId)}
                 </AppText>
               </AppCard>
             </View>
           );
-        })}
-      </View>
+        }}
+      />
       <AppCard style={styles.composer}>
         <AppTextField
           label="Mesajın"
+          maxLength={2000}
           multiline
           onChangeText={setBody}
           onSubmitEditing={submit}
@@ -183,16 +221,15 @@ export function ConversationScreen() {
 const styles = StyleSheet.create({
   composer: {
     alignItems: 'flex-end',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: spacing.sm,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.xs,
     marginTop: spacing.lg,
   },
   message: { borderRadius: radii.md, gap: spacing.xs, maxWidth: 680 },
-  messageRow: { alignItems: 'flex-start' },
+  messageRow: { alignItems: 'flex-start', marginVertical: spacing.xs },
   messageRowMine: { alignItems: 'flex-end' },
-  messages: { gap: spacing.sm, paddingTop: spacing.xxl },
+  messages: { flex: 1, marginTop: spacing.md },
+  messageContent: { paddingVertical: spacing.sm },
   realtimeRecovery: {
     alignItems: 'center',
     flexDirection: 'row',

@@ -34,6 +34,8 @@ public sealed class EmployeePortalService : IEmployeePortalService
             {
                 Id = item.Id,
                 UserId = item.UserId,
+                TimeZoneId = _context.Businesses.Where(business => business.TenantId == item.TenantId)
+                    .Select(business => business.TimeZoneId).First(),
                 FirstName = item.User.FirstName,
                 LastName = item.User.LastName,
                 Title = item.Title,
@@ -51,6 +53,8 @@ public sealed class EmployeePortalService : IEmployeePortalService
         DateOnly? localDate)
     {
         var tenantId = EnsureTenantContext();
+        var timeZoneId = await _context.Businesses.Where(business => business.TenantId == tenantId)
+            .Select(business => business.TimeZoneId).SingleAsync();
         var employeeId = await GetRequiredEmployeeIdAsync(userId);
         var query = _context.Appointments
             .IgnoreQueryFilters()
@@ -81,7 +85,8 @@ public sealed class EmployeePortalService : IEmployeePortalService
                 appointment,
                 nowUtc,
                 _lifecycleOptions,
-                _noShowOptions))
+                _noShowOptions,
+                timeZoneId))
             .ToList();
     }
 

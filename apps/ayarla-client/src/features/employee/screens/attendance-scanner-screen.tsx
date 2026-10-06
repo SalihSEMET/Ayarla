@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import Constants from 'expo-constants';
+import { useRef, useState } from 'react';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppCard } from '@/components/ui/app-card';
@@ -13,23 +14,27 @@ import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { radii, spacing } from '@/constants/theme';
+import { canUseManualAttendanceToken } from '@/features/employee/attendance-build-policy';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { useBusinessDate } from '@/hooks/use-business-date';
 import { ApiError } from '@/services/api/api-client';
 import { AttendanceAction } from '@/services/api/contracts';
 import { employeeApi } from '@/services/api/employee-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
-import { formatDateTime, getLocalDateKey } from '@/utils/formatters';
-
-const today = getLocalDateKey();
+import { formatDateTime } from '@/utils/formatters';
 
 export function AttendanceScannerScreen() {
   const theme = useAppTheme();
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
+  const [today] = useBusinessDate();
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraActive, setCameraActive] = useState(false);
   const [manualToken, setManualToken] = useState('');
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const submissionLock = useRef(false);
+  const manualEnabled = canUseManualAttendanceToken(__DEV__, Constants.expoConfig?.extra?.allowManualAttendance);
   const shifts = useQuery({
     queryFn: ({ signal }) => employeeApi.getShifts(today, signal),
     queryKey: queryKeys.employee.shifts.byDate(queryScope, today),
@@ -43,6 +48,7 @@ export function AttendanceScannerScreen() {
         queryKey: queryKeys.employee.shifts.all(queryScope),
       });
     },
+    onSettled: () => { submissionLock.current = false; },
   });
 
   const openCamera = async () => {
@@ -54,7 +60,8 @@ export function AttendanceScannerScreen() {
   };
 
   const handleBarcode = (result: BarcodeScanningResult) => {
-    if (!scan.isPending && cameraActive) {
+    if (!submissionLock.current && !scan.isPending && cameraActive) {
+      submissionLock.current = true;
       setCameraActive(false);
       scan.mutate(result.data);
     }
@@ -62,7 +69,14 @@ export function AttendanceScannerScreen() {
 
   const submitManualToken = () => {
     const token = manualToken.trim();
-    if (token) scan.mutate(token);
+    if (manualEnabled && token && !scan.isPending && !submissionLock.current) {
+      submissionLock.current = true;
+      scan.mutate(token);
+    }
+  };
+  const openSettings = () => {
+    setSettingsError(null);
+    void Linking.openSettings().catch(() => setSettingsError('Ayarlar açılamadı. Cihaz ayarlarından Ayarla kamera iznini aç.'));
   };
 
   const scanError = scan.error instanceof ApiError ? scan.error.message : null;
@@ -94,20 +108,25 @@ export function AttendanceScannerScreen() {
         <AppButton
           fullWidth
           label="QR kamerayı aç"
+          disabled={scan.isPending}
           onPress={() => void openCamera()}
           variant="secondary"
         />
       )}
-      {permission && !permission.granted && !permission.canAskAgain ? (
+      {permission && !permission.granted ? (
+        <View style={styles.manualCard}>
         <AppText style={{ color: theme.danger }} variant="caption">
-          Kamera izni kapalı. Cihaz ayarlarından Ayarla için kamera izni verebilirsin.
+          Kamera izni kapalı. {Platform.OS === 'web' ? 'Tarayıcının site ayarlarından kamera iznini açıp yeniden dene.' : 'Cihaz ayarlarından Ayarla için kamera izni verebilirsin.'}
         </AppText>
+        {Platform.OS !== 'web' ? <AppButton label="Kamera ayarlarını aç" onPress={openSettings} variant="secondary" /> : null}
+        {settingsError ? <AppText accessibilityRole="alert" style={{ color: theme.danger }}>{settingsError}</AppText> : null}
+        </View>
       ) : null}
 
-      <AppCard style={styles.manualCard}>
+      {manualEnabled ? <AppCard style={styles.manualCard}>
         <AppText variant="bodyStrong">Simülatör veya kamerasız cihaz</AppText>
         <AppText muted variant="caption">
-          Ana ekrandaki QR içeriğini buraya yapıştırarak aynı güvenli akışı test et.
+          Yalnız geliştirme/internal dağıtımda görünür. QR içeriğini buraya yapıştırabilirsin.
         </AppText>
         <AppTextField
           autoCapitalize="none"
@@ -122,7 +141,7 @@ export function AttendanceScannerScreen() {
           loading={scan.isPending}
           onPress={submitManualToken}
         />
-      </AppCard>
+      </AppCard> : null}
 
       {scan.data ? (
         <AppCard style={styles.resultCard}>
@@ -135,8 +154,8 @@ export function AttendanceScannerScreen() {
           />
           <AppText variant="bodyStrong">
             {scan.data.action === AttendanceAction.CheckIn
-              ? formatDateTime(scan.data.checkedInAtUtc)
-              : formatDateTime(scan.data.checkedOutAtUtc ?? scan.data.checkedInAtUtc)}
+              ? formatDateTime(scan.data.checkedInAtUtc, scan.data.timeZoneId)
+              : formatDateTime(scan.data.checkedOutAtUtc ?? scan.data.checkedInAtUtc, scan.data.timeZoneId)}
           </AppText>
         </AppCard>
       ) : null}
@@ -158,11 +177,11 @@ export function AttendanceScannerScreen() {
           <AppCard key={shift.shiftId} style={styles.shiftRow}>
             <View style={styles.grow}>
               <AppText variant="bodyStrong">
-                Giriş: {formatDateTime(shift.checkedInAtUtc)}
+                Giriş: {formatDateTime(shift.checkedInAtUtc, shift.timeZoneId)}
               </AppText>
               <AppText muted variant="caption">
                 {shift.checkedOutAtUtc
-                  ? `Çıkış: ${formatDateTime(shift.checkedOutAtUtc)}`
+                  ? `Çıkış: ${formatDateTime(shift.checkedOutAtUtc, shift.timeZoneId)}`
                   : 'Mesai devam ediyor'}
               </AppText>
             </View>

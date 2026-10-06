@@ -36,6 +36,8 @@ export function AppTextField({
       <TextInput
         {...props}
         accessibilityLabel={props.accessibilityLabel ?? label}
+        accessibilityHint={error ?? props.accessibilityHint ?? helperText}
+        aria-invalid={Boolean(error)}
         onBlur={(event) => {
           setFocused(false);
           onBlur?.(event);
@@ -51,7 +53,7 @@ export function AppTextField({
           typography.body,
           {
             backgroundColor: theme.surface,
-            borderColor: error ? theme.danger : focused ? theme.primary : theme.border,
+            borderColor: error ? theme.danger : focused ? theme.primary : theme.textMuted,
             color: theme.text,
           },
           style,
@@ -59,6 +61,7 @@ export function AppTextField({
       />
       {supportingText ? (
         <AppText
+          accessibilityRole={error ? 'alert' : undefined}
           accessibilityLiveRegion="polite"
           style={{ color: error ? theme.danger : theme.textMuted }}
           variant="caption">

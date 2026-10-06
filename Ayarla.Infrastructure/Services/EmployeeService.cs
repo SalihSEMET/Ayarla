@@ -55,6 +55,8 @@ public sealed class EmployeeService : IEmployeeService
             {
                 Id = employee.Id,
                 UserId = employee.UserId,
+                TimeZoneId = _context.Businesses.Where(business => business.TenantId == employee.TenantId)
+                    .Select(business => business.TimeZoneId).First(),
                 FirstName = employee.User.FirstName,
                 LastName = employee.User.LastName,
                 Title = employee.Title,
@@ -73,6 +75,8 @@ public sealed class EmployeeService : IEmployeeService
             {
                 Id = item.Id,
                 UserId = item.UserId,
+                TimeZoneId = _context.Businesses.Where(business => business.TenantId == item.TenantId)
+                    .Select(business => business.TimeZoneId).First(),
                 FirstName = item.User.FirstName,
                 LastName = item.User.LastName,
                 Title = item.Title,

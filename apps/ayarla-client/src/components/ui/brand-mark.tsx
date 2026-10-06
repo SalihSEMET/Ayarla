@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { palette, radii, spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/use-app-theme';
 
 import { AppText } from './app-text';
 
@@ -9,6 +10,7 @@ type BrandMarkProps = {
 };
 
 export function BrandMark({ compact = false }: BrandMarkProps) {
+  const theme = useAppTheme();
   return (
     <View accessibilityLabel="Ayarla" style={styles.wrapper}>
       <View style={styles.symbol}>
@@ -16,7 +18,7 @@ export function BrandMark({ compact = false }: BrandMarkProps) {
         <View style={styles.symbolBar} />
       </View>
       {!compact ? (
-        <AppText style={styles.wordmark} variant="heading">
+        <AppText style={[styles.wordmark, { color: theme.primary }]} variant="heading">
           ayarla
         </AppText>
       ) : null}
@@ -51,7 +53,6 @@ const styles = StyleSheet.create({
     width: 6,
   },
   wordmark: {
-    color: palette.forest900,
     letterSpacing: -0.8,
   },
   wrapper: {

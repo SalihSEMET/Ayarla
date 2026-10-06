@@ -10,6 +10,7 @@ import { AppTopBar } from '@/components/ui/app-top-bar';
 import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
 import { queryKeys } from '@/services/query/query-keys';
@@ -28,6 +29,7 @@ const dayNames = [
 export function BusinessDetailScreen() {
   const { businessId } = useLocalSearchParams<{ businessId: string }>();
   const router = useRouter();
+  const theme = useAppTheme();
   const business = useQuery({
     enabled: Boolean(businessId),
     queryFn: ({ signal }) => customerApi.getBusiness(businessId, signal),
@@ -90,7 +92,7 @@ export function BusinessDetailScreen() {
             {detail.reviewCount} değerlendirme
           </AppText>
           <AppText
-            style={{ color: detail.isOpenNow ? undefined : '#C63D4A' }}
+            style={{ color: detail.isOpenNow ? theme.primary : theme.danger }}
             variant="caption">
             {detail.isOpenNow ? 'Şu an açık' : 'Şu an kapalı'}
           </AppText>
@@ -105,7 +107,7 @@ export function BusinessDetailScreen() {
           variant="secondary"
         />
         {conversationError ? (
-          <AppText style={styles.error} variant="caption">
+          <AppText style={{ color: theme.danger }} accessibilityRole="alert" variant="caption">
             {conversationError}
           </AppText>
         ) : null}
@@ -132,7 +134,7 @@ export function BusinessDetailScreen() {
               <AppText muted>Bu çalışan için aktif hizmet bulunmuyor.</AppText>
             ) : null}
             {employee.services.map((service) => (
-              <View key={service.id} style={styles.serviceRow}>
+              <View key={service.id} style={[styles.serviceRow, { borderTopColor: theme.border }]}>
                 <View style={styles.grow}>
                   <AppText variant="bodyStrong">{service.serviceName}</AppText>
                   <AppText muted variant="caption">
@@ -140,12 +142,10 @@ export function BusinessDetailScreen() {
                   </AppText>
                 </View>
                 <AppButton
-                  label={service.queueEnabled ? 'Sıraya gir' : 'Saat seç'}
+                  label="Randevu al"
                   onPress={() =>
                     router.push({
-                      pathname: service.queueEnabled
-                        ? '/customer/business/[businessId]/queue'
-                        : '/customer/business/[businessId]/book',
+                      pathname: '/customer/business/[businessId]/book',
                       params: {
                         businessId: detail.businessId,
                         employeeId: employee.id,
@@ -155,6 +155,9 @@ export function BusinessDetailScreen() {
                   }
                   variant="ghost"
                 />
+                {service.queueEnabled ? <AppButton label="Canlı sıraya katıl" variant="secondary" onPress={() => router.push({
+                  pathname: '/customer/business/[businessId]/queue', params: { businessId: detail.businessId,
+                    employeeId: employee.id, serviceId: service.id } } as Href)} /> : null}
               </View>
             ))}
           </AppCard>
@@ -199,7 +202,7 @@ export function BusinessDetailScreen() {
             </View>
             {review.comment ? <AppText>{review.comment}</AppText> : null}
             <AppText muted variant="caption">
-              {formatDateTime(review.createdAt)}
+              {formatDateTime(review.createdAt, detail.timeZoneId)}
             </AppText>
           </AppCard>
         ))}
@@ -211,7 +214,6 @@ export function BusinessDetailScreen() {
 const styles = StyleSheet.create({
   employeeCard: { gap: spacing.lg },
   employeeHeading: { flexDirection: 'row', gap: spacing.sm },
-  error: { color: '#C63D4A' },
   grow: { flex: 1, gap: spacing.xxs },
   hero: { gap: spacing.md, paddingBottom: spacing.xl, paddingTop: spacing.xxl },
   hoursCard: { gap: spacing.sm },
@@ -230,9 +232,9 @@ const styles = StyleSheet.create({
   section: { gap: spacing.md, paddingBottom: spacing.xl },
   serviceRow: {
     alignItems: 'center',
-    borderTopColor: '#DEE5E1',
     borderTopWidth: 1,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.md,
     paddingTop: spacing.md,
   },

@@ -14,6 +14,7 @@ export type InboxNotification = Readonly<{
   readAtUtc: string | null;
   recipientUserId: string;
   allowDevicePresentation?: boolean;
+  timeZoneId?: string;
 }>;
 export type InboxPage = { items: InboxNotification[]; nextCursor: string | null; unreadCount: number };
 export type NotificationPreference = { category: NotificationCategory; pushEnabled: boolean };

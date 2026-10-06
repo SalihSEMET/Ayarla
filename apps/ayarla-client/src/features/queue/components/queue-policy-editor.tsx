@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
+import { AppDateTimeField } from '@/components/ui/app-date-time-field';
 import { AppText } from '@/components/ui/app-text';
 import { AppTextField } from '@/components/ui/app-text-field';
 import { radii, spacing } from '@/constants/theme';
@@ -12,6 +13,7 @@ import { QueueCapacityMode } from '@/services/api/contracts';
 import { queueApi } from '@/services/api/queue-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
+import { isValidTimeKey } from '@/utils/input-values';
 
 export function QueuePolicyEditor({
   employeeServiceId,
@@ -85,7 +87,7 @@ export function QueuePolicyEditor({
       ? quotaValid(dailyQuotaValue)
       : quotaValid(morningQuotaValue) &&
         quotaValid(afternoonQuotaValue) &&
-        /^(1[0-7]):[0-5]\d$|^18:00$/.test(afternoonStartsAtValue);
+        isValidTimeKey(afternoonStartsAtValue) && afternoonStartsAtValue >= '10:00' && afternoonStartsAtValue <= '18:00';
   const error = [policy.error, configure.error, disable.error].find(
     (item) => item instanceof ApiError,
   ) as ApiError | undefined;
@@ -130,6 +132,7 @@ export function QueuePolicyEditor({
             <Pressable
               accessibilityRole="button"
               key={option.value}
+              accessibilityState={{ selected }}
               onPress={() => setMode(option.value)}
               style={[
                 styles.modeButton,
@@ -174,7 +177,7 @@ export function QueuePolicyEditor({
             />
           </View>
           <View style={styles.field}>
-            <AppTextField
+            <AppDateTimeField mode="time"
               helperText="10:00–18:00 arasında"
               label="Öğleden sonra başlangıcı"
               onChangeText={setAfternoonStartsAt}

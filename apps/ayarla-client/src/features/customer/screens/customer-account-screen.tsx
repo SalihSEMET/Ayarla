@@ -166,7 +166,7 @@ export function CustomerAccountScreen() {
                 <View style={styles.grow}>
                   <AppText variant="bodyStrong">{reminder.businessName}</AppText>
                   <AppText muted variant="caption">
-                    Randevu: {formatDateTime(reminder.appointmentStartAtUtc)}
+                    Randevu: {formatDateTime(reminder.appointmentStartAtUtc, reminder.timeZoneId)}
                   </AppText>
                 </View>
                 <StatusPill label={status.label} tone={status.tone} />

@@ -1,19 +1,12 @@
 import { Tabs } from 'expo-router';
 
-import { useAppTheme } from '@/hooks/use-app-theme';
+import { usePortalTabOptions } from '@/hooks/use-portal-tab-options';
 
 export default function EmployeeTabsLayout() {
-  const theme = useAppTheme();
+  const screenOptions = usePortalTabOptions('calendar');
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor: theme.background },
-        tabBarActiveTintColor: theme.primary,
-        tabBarInactiveTintColor: theme.textMuted,
-        tabBarStyle: { backgroundColor: theme.surface, borderTopColor: theme.border },
-      }}>
+    <Tabs screenOptions={screenOptions}>
       <Tabs.Screen name="index" options={{ title: 'Program' }} />
       <Tabs.Screen name="attendance" options={{ title: 'Mesai QR' }} />
       <Tabs.Screen name="services" options={{ title: 'Hizmetler' }} />

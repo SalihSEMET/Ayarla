@@ -6,6 +6,7 @@ public class TenantAppointmentDto
 {
     public Guid Id { get; set; }
     public string CustomerName { get; set; } = string.Empty;
+    public string TimeZoneId { get; set; } = "Europe/Istanbul";
     public string EmployeeName { get; set; } = string.Empty;
     public string ServiceName { get; set; } = string.Empty;
     public DateTime StartAtUtc { get; set; }

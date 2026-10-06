@@ -12,6 +12,7 @@ import { AppTopBar } from '@/components/ui/app-top-bar';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { BusinessSortOption } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
@@ -28,6 +29,7 @@ type Coordinates = {
 export function DiscoveryScreen() {
   const router = useRouter();
   const queryScope = useSessionQueryScope();
+  const theme = useAppTheme();
   const [draftSearch, setDraftSearch] = useState('');
   const [search, setSearch] = useState('');
   const [openNow, setOpenNow] = useState(false);
@@ -43,7 +45,7 @@ export function DiscoveryScreen() {
         {
           latitude: coordinates?.latitude,
           longitude: coordinates?.longitude,
-          openNow,
+          openNow: openNow && Boolean(coordinates),
           page,
           pageSize: 12,
           radiusKilometers: coordinates ? 25 : undefined,
@@ -105,7 +107,7 @@ export function DiscoveryScreen() {
         <View style={styles.searchRow}>
           <View style={styles.searchField}>
             <AppTextField
-              label="İşletme veya hizmet ara"
+              label="İşletme, kategori veya mahalle ara"
               onChangeText={setDraftSearch}
               onSubmitEditing={submitSearch}
               placeholder="Kuaför, bakım, masaj…"
@@ -124,8 +126,10 @@ export function DiscoveryScreen() {
           />
           <AppButton
             label={openNow ? 'Yalnız açık olanlar' : 'Şu an açık'}
+            selected={openNow}
+            disabled={!coordinates}
             onPress={() => {
-              setOpenNow((value) => !value);
+              if (coordinates) setOpenNow((value) => !value);
               setPage(1);
             }}
             variant={openNow ? 'primary' : 'ghost'}
@@ -135,20 +139,23 @@ export function DiscoveryScreen() {
               label="Konumu temizle"
               onPress={() => {
                 setCoordinates(null);
+                setOpenNow(false);
                 setPage(1);
               }}
               variant="ghost"
             />
           ) : null}
         </View>
+        {!coordinates ? <AppText muted variant="caption">Şu an açık filtresi için konumunu paylaşmalısın. Konum olmadan işletme, kategori veya mahalle adıyla arayabilirsin.</AppText> : null}
         {locationError ? (
-          <AppText style={styles.locationError} variant="caption">
+          <AppText style={{ color: theme.danger }} accessibilityRole="alert" variant="caption">
             {locationError}
           </AppText>
         ) : null}
       </View>
 
       {businesses.isPending ? <LoadingState label="İşletmeler aranıyor…" /> : null}
+      {businesses.isFetching && !businesses.isPending ? <AppText accessibilityLiveRegion="polite" muted>Sonuçlar yenileniyor; önceki sonuçlar geçici olarak gösteriliyor.</AppText> : null}
       {businesses.isError ? (
         <ErrorState message={errorMessage} onRetry={() => void businesses.refetch()} />
       ) : null}
@@ -182,7 +189,7 @@ export function DiscoveryScreen() {
           ))}
           <View style={styles.pagination}>
             <AppButton
-              disabled={page <= 1}
+              disabled={page <= 1 || businesses.isPlaceholderData}
               label="Önceki"
               onPress={() => setPage((value) => Math.max(1, value - 1))}
               variant="ghost"
@@ -191,7 +198,7 @@ export function DiscoveryScreen() {
               {businesses.data.page} / {Math.max(1, businesses.data.totalPages)}
             </AppText>
             <AppButton
-              disabled={page >= businesses.data.totalPages}
+              disabled={page >= businesses.data.totalPages || businesses.isPlaceholderData}
               label="Sonraki"
               onPress={() => setPage((value) => value + 1)}
               variant="ghost"
@@ -213,9 +220,6 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     paddingBottom: spacing.xl,
     paddingTop: spacing.xxl,
-  },
-  locationError: {
-    color: '#C63D4A',
   },
   pagination: {
     alignItems: 'center',

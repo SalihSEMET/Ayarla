@@ -8,6 +8,7 @@ import { AppText } from '@/components/ui/app-text';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
+import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
 import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
@@ -66,7 +67,7 @@ export function ConversationsScreen({ audience = 'customer' }: ConversationsScre
       <View style={styles.list}>
         {conversations.data?.map((conversation) => (
           <Pressable
-            accessibilityLabel={`${conversation.businessName} konuşmasını aç`}
+            accessibilityLabel={`${audience === 'customer' ? conversation.businessName : conversation.customerName} konuşmasını aç. ${conversation.unreadCount ?? 0} okunmamış mesaj`}
             accessibilityRole="button"
             key={conversation.conversationId}
             onPress={() =>
@@ -83,13 +84,15 @@ export function ConversationsScreen({ audience = 'customer' }: ConversationsScre
             style={({ pressed }) => pressed && styles.pressed}>
             <AppCard style={styles.conversation}>
               <View style={styles.grow}>
-                <AppText variant="heading">{conversation.businessName}</AppText>
+                <AppText variant="heading">{audience === 'customer' ? conversation.businessName : conversation.customerName}</AppText>
+                <AppText muted numberOfLines={2}>{conversation.lastMessagePreview ?? 'Henüz mesaj yok'}</AppText>
                 <AppText muted variant="caption">
                   {conversation.lastMessageAtUtc
-                    ? `Son mesaj: ${formatDateTime(conversation.lastMessageAtUtc)}`
+                    ? `Son mesaj: ${formatDateTime(conversation.lastMessageAtUtc, conversation.timeZoneId)}`
                     : 'Yeni konuşma'}
                 </AppText>
               </View>
+              {(conversation.unreadCount ?? 0) > 0 ? <StatusPill label={`${conversation.unreadCount} yeni`} tone="info" /> : null}
               <AppText variant="heading">›</AppText>
             </AppCard>
           </Pressable>

@@ -10,6 +10,7 @@
       "distribution": "internal",
       "environment": "development",
       "env": {
+        "AYARLA_ALLOW_MANUAL_ATTENDANCE": "true",
         "EXPO_PUBLIC_ALLOW_HTTP": "true"
       }
     },
@@ -25,12 +26,14 @@
       },
       "channel": "preview",
       "distribution": "internal",
-      "environment": "preview"
+      "environment": "preview",
+      "env": { "AYARLA_ALLOW_MANUAL_ATTENDANCE": "true" }
     },
     "preview-simulator": {
       "channel": "preview",
       "distribution": "internal",
       "environment": "preview",
+      "env": { "AYARLA_ALLOW_MANUAL_ATTENDANCE": "true" },
       "ios": {
         "simulator": true
       }

@@ -4,9 +4,9 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppCard } from '@/components/ui/app-card';
+import { AppDateTimeField } from '@/components/ui/app-date-time-field';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
-import { AppTextField } from '@/components/ui/app-text-field';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
@@ -21,6 +21,7 @@ import {
 import { AppointmentTransitionConfirmation } from '@/features/appointments/components/appointment-transition-confirmation';
 import { QueueOperationsPanel } from '@/features/queue/components/queue-operations-panel';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { useBusinessDate } from '@/hooks/use-business-date';
 import { ApiError } from '@/services/api/api-client';
 import {
   AppointmentStatus,
@@ -34,29 +35,25 @@ import {
 } from '@/services/query/appointment-query-freshness';
 import { queryKeys } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
-import { formatCurrency, formatDateTime, getLocalDateKey } from '@/utils/formatters';
+import { formatCurrency, formatDateTime } from '@/utils/formatters';
+import { isValidDateKey } from '@/utils/input-values';
 
 import { MetricCard } from '../components/metric-card';
-
-const endDateInitial = getLocalDateKey();
-const startDateValue = new Date();
-startDateValue.setDate(startDateValue.getDate() - 29);
-const startDateInitial = getLocalDateKey(startDateValue);
 
 export function OwnerDashboardScreen() {
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
-  const [startDate, setStartDate] = useState(startDateInitial);
-  const [endDate, setEndDate] = useState(endDateInitial);
+  const [startDate, setStartDate, timeZoneId] = useBusinessDate(-29);
+  const [endDate, setEndDate] = useBusinessDate();
   const [pendingTransition, setPendingTransition] = useState<{
     appointment: TenantAppointment;
     action: AppointmentLifecycleAction;
   } | null>(null);
   const [transitionReason, setTransitionReason] = useState('');
   const validRange =
-    /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(endDate) &&
+    isValidDateKey(startDate) &&
+    isValidDateKey(endDate) &&
     startDate <= endDate;
   const stats = useQuery({
     enabled: validRange,
@@ -128,16 +125,15 @@ export function OwnerDashboardScreen() {
         />
         <View style={styles.rangeRow}>
           <View style={styles.rangeField}>
-            <AppTextField
-              helperText="YYYY-AA-GG"
+            <AppDateTimeField
               label="Başlangıç"
+              helperText={`${timeZoneId} · işletme yerel tarihi`}
               onChangeText={setStartDate}
               value={startDate}
             />
           </View>
           <View style={styles.rangeField}>
-            <AppTextField
-              helperText="YYYY-AA-GG"
+            <AppDateTimeField
               label="Bitiş"
               onChangeText={setEndDate}
               value={endDate}
@@ -226,21 +222,21 @@ export function OwnerDashboardScreen() {
                 </View>
                 <StatusPill label={status.label} tone={status.tone} />
               </View>
-              <AppText variant="bodyStrong">{formatDateTime(appointment.startAtUtc)}</AppText>
+              <AppText variant="bodyStrong">{formatDateTime(appointment.startAtUtc, appointment.timeZoneId)}</AppText>
               <AppText muted variant="caption">
                 {formatCurrency(appointment.totalPrice)}
                 {appointment.customerNote ? ` · Not: ${appointment.customerNote}` : ''}
               </AppText>
               <AppText muted variant="caption">
                 {getAppointmentReasonLabel(appointment.statusReason)} ·{' '}
-                {formatDateTime(appointment.statusChangedAtUtc)}
+                {formatDateTime(appointment.statusChangedAtUtc, appointment.timeZoneId)}
               </AppText>
               {appointment.statusReasonNote ? (
                 <AppText variant="caption">Neden: {appointment.statusReasonNote}</AppText>
               ) : null}
               {appointment.status === AppointmentStatus.Pending ? (
                 <AppText muted variant="caption">
-                  Onay son zamanı: {formatDateTime(appointment.approvalDeadlineAtUtc)}
+                  Onay son zamanı: {formatDateTime(appointment.approvalDeadlineAtUtc, appointment.timeZoneId)}
                 </AppText>
               ) : null}
               {isConfirming && pendingTransition ? (

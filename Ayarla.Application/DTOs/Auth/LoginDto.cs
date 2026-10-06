@@ -12,4 +12,6 @@ public class LoginDto
     public string Password { get; set; } = string.Empty;
 
     public Guid? TenantId { get; set; }
+    [StringLength(100)]
+    public string? MfaCode { get; set; }
 }

@@ -20,6 +20,8 @@ public class AuthSession : BaseEntity
     public Guid? RefreshAttemptId { get; private set; }
     public string? RevocationReason { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
+    public long SecurityRevision { get; private set; }
+    public bool MfaVerified { get; private set; }
 
     public bool IsUsable(DateTime utcNow) => RevokedAtUtc is null && ExpiresAtUtc > utcNow;
 
@@ -28,7 +30,9 @@ public class AuthSession : BaseEntity
         Guid? tenantId,
         string refreshTokenHash,
         DateTime expiresAtUtc,
-        Guid? familyId = null)
+        Guid? familyId = null,
+        long securityRevision = 0,
+        bool mfaVerified = false)
     {
         if (userId == Guid.Empty)
         {
@@ -45,6 +49,8 @@ public class AuthSession : BaseEntity
             UserId = userId,
             TenantId = tenantId,
             FamilyId = familyId ?? Guid.CreateVersion7(),
+            SecurityRevision = securityRevision,
+            MfaVerified = mfaVerified,
             RefreshTokenHash = refreshTokenHash,
             ExpiresAtUtc = expiresAtUtc
         };

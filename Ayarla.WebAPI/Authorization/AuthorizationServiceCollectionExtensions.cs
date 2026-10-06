@@ -15,9 +15,10 @@ public static class AuthorizationServiceCollectionExtensions
                 .Build();
 
             options.AddPolicy(AuthorizationPolicies.PlatformAdmin, policy =>
-                policy.RequireRole(nameof(UserRole.SuperAdmin)));
+                policy.RequireRole(nameof(UserRole.SuperAdmin)).RequireClaim("email_verified", "true").RequireClaim("amr", "mfa"));
             options.AddPolicy(AuthorizationPolicies.BusinessOwner, policy =>
                 policy.RequireRole(nameof(UserRole.BusinessOwner))
+                    .RequireClaim("email_verified", "true").RequireClaim("amr", "mfa")
                     .RequireAssertion(HasValidTenantScope));
             options.AddPolicy(AuthorizationPolicies.Employee, policy =>
                 policy.RequireRole(nameof(UserRole.Employee))
@@ -26,9 +27,11 @@ public static class AuthorizationServiceCollectionExtensions
                 policy.RequireRole(nameof(UserRole.Customer)));
             options.AddPolicy(AuthorizationPolicies.QueueStaff, policy =>
                 policy.RequireRole(nameof(UserRole.BusinessOwner), nameof(UserRole.Employee))
+                    .RequireAssertion(HasPrivilegedAssurance)
                     .RequireAssertion(HasValidTenantScope));
             options.AddPolicy(AuthorizationPolicies.AppointmentStaff, policy =>
                 policy.RequireRole(nameof(UserRole.BusinessOwner), nameof(UserRole.Employee))
+                    .RequireAssertion(HasPrivilegedAssurance)
                     .RequireAssertion(HasValidTenantScope));
         });
 
@@ -39,4 +42,8 @@ public static class AuthorizationServiceCollectionExtensions
         Guid.TryParse(
             context.User.FindFirstValue("tenant_id"),
             out var tenantId) && tenantId != Guid.Empty;
+
+    private static bool HasPrivilegedAssurance(AuthorizationHandlerContext context) =>
+        !context.User.IsInRole(nameof(UserRole.BusinessOwner)) ||
+        (context.User.HasClaim("email_verified", "true") && context.User.HasClaim("amr", "mfa"));
 }

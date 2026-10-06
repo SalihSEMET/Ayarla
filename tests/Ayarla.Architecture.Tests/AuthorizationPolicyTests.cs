@@ -70,11 +70,32 @@ public sealed class AuthorizationPolicyTests
             new(ClaimTypes.NameIdentifier, Guid.CreateVersion7().ToString()),
             new(ClaimTypes.Role, role.ToString())
         };
+        claims.Add(new Claim("email_verified", "true"));
+        claims.Add(new Claim("amr", "mfa"));
         if (tenantId is not null)
         {
             claims.Add(new Claim("tenant_id", tenantId));
         }
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "test"));
+    }
+
+    [Theory]
+    [InlineData(AuthorizationPolicies.PlatformAdmin, UserRole.SuperAdmin, false, false)]
+    [InlineData(AuthorizationPolicies.PlatformAdmin, UserRole.SuperAdmin, true, false)]
+    [InlineData(AuthorizationPolicies.BusinessOwner, UserRole.BusinessOwner, false, true)]
+    [InlineData(AuthorizationPolicies.BusinessOwner, UserRole.BusinessOwner, true, false)]
+    [InlineData(AuthorizationPolicies.QueueStaff, UserRole.BusinessOwner, false, false)]
+    [InlineData(AuthorizationPolicies.AppointmentStaff, UserRole.BusinessOwner, false, false)]
+    public async Task Privileged_operations_require_verified_email_and_mfa(string policy, UserRole role,
+        bool verifiedEmail, bool verifiedMfa)
+    {
+        await using var services = new ServiceCollection().AddLogging().AddAyarlaAuthorization().BuildServiceProvider();
+        var principal = CreatePrincipal(role, TenantId.ToString());
+        var identity = (ClaimsIdentity)principal.Identity!;
+        if (!verifiedEmail) identity.RemoveClaim(identity.FindFirst("email_verified"));
+        if (!verifiedMfa) identity.RemoveClaim(identity.FindFirst("amr"));
+        var result = await services.GetRequiredService<IAuthorizationService>().AuthorizeAsync(principal, null, policy);
+        Assert.False(result.Succeeded);
     }
 }

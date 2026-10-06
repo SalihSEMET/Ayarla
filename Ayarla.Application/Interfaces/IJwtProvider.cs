@@ -10,4 +10,8 @@ public interface IJwtProvider
         string email,
         IReadOnlyCollection<UserRole> roles,
         Guid? tenantId);
+
+    AccessTokenResult GenerateAccessToken(Guid userId, string email,
+        IReadOnlyCollection<UserRole> roles, Guid? tenantId, Guid familyId,
+        long securityRevision, bool mfaVerified) => GenerateAccessToken(userId, email, roles, tenantId);
 }

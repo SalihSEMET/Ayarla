@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Ayarla.WebAPI.Authorization;
+using System.Security.Claims;
 
 namespace Ayarla.WebAPI.Controllers;
 
@@ -69,9 +70,10 @@ public class AuthController : ControllerBase
         [FromBody] SelectTenantDto request,
         CancellationToken cancellationToken)
     {
-        return Ok(await _authService.SelectTenantAsync(
+        return Ok(await _authService.SelectTenantWithSessionAsync(
             User.GetRequiredUserId(),
             request.TenantId,
+            Guid.Parse(User.FindFirstValue("session_family")!),
             cancellationToken));
     }
 }

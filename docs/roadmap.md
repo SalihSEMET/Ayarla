@@ -515,3 +515,10 @@ davet/işletme onayı/moderasyon işlerini içerir.
 Yerel test duraklaması sürer; GitHub otomatik CI testleri açık kalır. 7. adım için izin yoktur.
 Her ana adım ayrı `codex/` branch'inde ilerler, önemli alt işler İngilizce
 commit'lerle kaydedilir, `main` branch'ine gönderilir ve adım sonunda durulur.
+
+2026-10-06 son kesinti kaydı: 6.3–6.5 geliştirme kodları eklendi; işletme güveni
+migration'ı ayrı yedek sonrasında yerel Ayarla DB'sine uygulandı. Kullanıcı gitmesi
+gerektiğini söyleyerek geliştirmenin durmasını istedi. 6. adımın son şema metaveri
+kontrolü, kaynak incelemesi, tamamlanma kaydı ve main teslimi henüz bitmedi.
+Yukarıdaki eski checkpoint maddeleri tarihsel kayıttır; güncel devam sırası
+[Adım 6 devam dosyasında](step-06-resume.md) yer alır. Yeni kullanıcı talimatını bekle.

@@ -113,3 +113,26 @@ After the user explicitly requested local configuration, the existing setup help
 A read-only local configuration check returned only booleans: Gmail provider, selected sender, 16-character application-password presence and local client URL are configured; **delivery is disabled**. This verifies saved configuration only, not Google authentication or email delivery. No SMTP connection, real email, local test, server start, execution-policy change or certificate change was performed. Remember that Development User Secrets are not encrypted at rest.
 
 The user was advised to revoke/replace an exposed application password; do not claim that rotation has happened. Local configuration is no longer a pending setup task. Continue the remaining consent/invitation, business trust and moderation slices under the existing step-6 authorization. Keep main unchanged until the full step is complete, and continue to defer local behavioral tests.
+
+## 2026-10-06 continuation — trust features implemented, user-requested stop
+
+The later continuation implemented consent-based employee invitations, application/email-bound
+single-use location proofs, independent business approval/publication gates, reports/blocks/appeals,
+audited admin sanctions and corresponding client screens. The final security slice also aligned
+moderation transaction lock ordering and added database-backed live-session checks for SignalR
+calls and sensitive outgoing notifications/QR broadcasts. See local commits `dbb96c3` and `15502ee`.
+
+Migration `20261006092948_AddBusinessTrustAndModeration` was reviewed and successfully applied
+to the real local Ayarla development DB after a separate COPY_ONLY checksum backup:
+`Ayarla_before_business_trust_20261006_7bf849c3.bak`. Legacy businesses retain their records but
+now require independent manual review; migration writes an explicit system audit event.
+
+Compilation, TypeScript, lint and EF pending-model checks passed. New regression specifications
+were compiled but not executed. No SMTP connection, real email, HTTP/UI/device scenario, test DB
+or server start occurred. Automatic CI results have not been observed.
+
+**The user then requested that development stop and a recovery document be saved. Step 6 is
+not yet closed or merged/pushed to main.** The final read-only schema metadata check, source
+review, completion documentation and main delivery remain. Current authoritative recovery
+instructions are in [step-06-resume.md](step-06-resume.md); resume only when the user returns
+and authorizes continuation. Do not start step 7 or enable Gmail delivery.

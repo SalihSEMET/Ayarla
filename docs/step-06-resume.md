@@ -1,0 +1,186 @@
+# Adım 6 — Kesinti sonrası devam kaydı
+
+## Son talimat ve durma noktası
+
+2026-10-06: Kullanıcı gitmesi gerektiğini söyledi, bir devam dosyası oluşturulmasını
+ve geliştirmenin bırakılmasını istedi. Bu talimat önceki "6. adımı tamamlayıp main'e
+al" isteğinin yürütülmesini durdurur. Yeni bir "devam et" talimatı gelmeden
+geliştirmeye, testlere, sunucu başlatmaya veya main teslimine devam etme.
+
+**Adım 6 kapanışı tamamlanmadı; main'e birleştirilmedi.** Kodun büyük bölümü
+geliştirildi, iki migration yerel geliştirme DB'sine uygulandı. Son inceleme,
+şema metaveri kontrolü, tamamlanma belgeleri ve GitHub teslimi hâlâ gerekiyor.
+7. adım için izin yok.
+
+## Çalışma kuralları
+
+- Aynı `codex/step-06-identity-business-trust` branch'inde devam et. Adım ortasında
+  yeni branch açma; yeni ana adım için ayrı `codex/` branch kullan.
+- Önemli alt işleri İngilizce Conventional Commit mesajlarıyla kaydet.
+- Adım bütünüyle bittiğinde branch'i gönder, main'e birleştir, main'i gönder ve
+  uzak commit SHA'sını doğrula. Sonra dur ve sonraki adım için izin bekle.
+- Kullanıcının kararıyla ana adımlar bitene kadar yerel davranış testleri yok:
+  `dotnet test`, Jest, `pnpm verify`, HTTP/UI/cihaz senaryoları, test DB ve SMTP
+  denemesi çalıştırma. Test spesifikasyonları yazılabilir ama yerelde çalıştırılmaz.
+- Derleme, TypeScript, lint, kaynak/migration SQL incelemesi, EF model metaveri
+  kontrolü ve gerçek geliştirme şemasının uygulanması bu yasağın dışında.
+  GitHub otomatik CI açık; sonucu görmeden başarılı ilan etme.
+- Ön yüz/arka yüz kullanıcı istemedikçe açılmaz. Bu oturumda hiç başlatılmadı.
+- Gmail gönderimi kapalı kalır. Parola/sender bilgisi User Secrets'tadır;
+  dosyaya, komut argümanına, loga veya Git'e kopyalama. User Secrets'i topluca
+  listeleme, kullanıcıdan tekrar şifre isteme. Açığa çıkan uygulama parolasının
+  değiştirildiğini varsayma. Canlı gönderim/üretim secret rotasyonu ayrı karar.
+- Gerçek hesap, adres, koordinat ve sırları dış servislere gönderme.
+- İşe yeniden başlamadan kullanım limitini kontrol et; yetersizse kullanıcıyı uyar.
+- İstemci talimatı: `apps/ayarla-client/AGENTS.md` ve tam sürüm Expo dokümanı
+  `https://docs.expo.dev/versions/v57.0.0/` okunmadan istemci kodu yazma.
+- Kullanıcının mevcut değişikliklerini koru; force push/reset/temizleme yapma.
+
+## Git durumu
+
+- Son tamamlanan ana adımın main commit'i: `f1d36ac34077678e44ec121b70d858f17d93dd31`.
+  Durma anında yerel `main` ve daha önce alınmış `origin/main` bu SHA'da.
+  Bu durma işleminde ağdan yeniden fetch yapılmadı.
+- Önceki uzak step-6 checkpoint'i: `301ac7b`.
+- Bu devam oturumunda yerel olarak kaydedilen özellik commit'i: `dbb96c3`
+  (`feat(trust): add consent-based invitations and audited moderation workflows`).
+- Son güvenlik kodu commit'i: `15502ee`
+  (`fix(trust): enforce live session revocation and consistent moderation locks`).
+- Yeni regresyon spesifikasyonları ve bu kesinti kaydı ayrıca yerel commit'lere
+  alınır. `git log` ile gerçek güncel HEAD'i oku; belgeye kendi commit SHA'sını
+  eklemek için sonsuz yeni commit üretme.
+- Bu devam oturumunun yeni commit'leri **henüz push edilmedi**. Main değiştirilmedi.
+  Teslim aşamasında kullanıcı/uzak repo değişikliklerini önce kontrol et.
+
+## Geliştirilen kod
+
+### Hesap güvenliği / e-posta (önceki checkpoint)
+
+Doğrulama ve parola kurtarma/değiştirme, tek kullanımlık hash'li tokenlar,
+kalıcı lockout, TOTP MFA/kurtarma kodları, cihaz/oturum aileleri, security revision
+ve aile iptal kayıtları, ayrıcalıklı owner/admin için doğrulanmış e-posta + MFA,
+korumalı e-posta outbox'ı ve kapalı Gmail SMTP altyapısı mevcut.
+
+### Çalışan davetleri
+
+- Hash'li 256-bit davet token'ı, 24 saat süre, alıcı hesabına bağlama,
+  iptal/yenileme ve gerekçeli audit kayıtları.
+- Doğrulanmış e-postalı alıcının açık kabul/red ekranı güven merkezinde.
+- Çalışan profili ve rol yalnız kabul transaction'ında birlikte oluşturulur.
+  Oturumlu alıcı gelen davetler ekranından kabul edebilir; e-posta linki
+  kullanılırsa ayrıca token doğrulanır. Tek kullanımlılık davet kaydında korunur.
+- Owner ekip ekranı artık doğrudan rıza dışı çalışan oluşturmaz, davet gönderir.
+  Eski doğrudan oluşturma yolu fail-closed. Mevcut çalışanlar silinmez.
+- Yenilemede eski link geçersizleşir. Pasif çalışan profili sessizce yeniden
+  etkinleştirilmez. E-posta gönderimi kapalı olduğu için outbox gönderilmez.
+
+### İşletme başvurusu ve yayın
+
+- Konum kanıtı başvuru GUID'i, normalize sahip e-postası, nonce, tam adres ve süreye
+  bağlandı; kayıt transaction'ında tüketilen kanıt kaydı oluşturuluyor.
+- PendingVerification / Verified / Rejected / Suspended durumları ve owner itirazı.
+- Admin onayı için GPS dışında bağımsız doğrulama kanıtı açıklaması zorunlu;
+  owner e-postası + MFA tamamlanmalı. GPS işletme kimliği kanıtı değildir.
+- Keşif, yeni randevu/uygunluk, sıraya yeni katılım ve yeni mesajlaşma için
+  Verified ve aktif/askıya alınmamış işletme sahibi kontrolü.
+- Eski randevu/sıra/sohbet geçmişi silinmez, mevcut randevular kendiliğinden iptal
+  edilmez. Yerel eski işletmeler artık yönetici incelemesi bekler; otomatik onay yok.
+
+### Moderasyon ve canlı bağlantı güvenliği
+
+- Kullanıcı/yorum/mesaj şikâyeti; admin kararları, içerik gizleme, hesap askıya
+  alma, yetkili itiraz, yaptırımı koruma/kaldırma ve aktör/neden audit kayıtları.
+- Aynı hedefte etkin yaptırım varken ikinci karar ilkini yanlışlıkla kaldıramaz.
+  Gizlenen içerik kanıt için tutulur; yorum puan özeti gizli içerikleri dışlar.
+- Kullanıcı engeli iki yönde yeni mesajlaşmayı durdurur; geçmiş ve gerçek
+  randevuya dayalı yorum hakkı silinmez.
+- Askıya alınan kullanıcı kurtarma/güvenlik ve kendi kararına itiraz erişimini
+  kaybetmez; normal operasyonlar kapatılır. İstemci buna uygun güven merkezi gösterir.
+- İtiraz/karar kilit sırası kullanıcı -> işletme -> şikâyet olacak şekilde düzeltildi.
+  Arşivlenmiş içerik mevcut şikâyet/itiraz listesini bozmaz; itiraz içeriği yeniden
+  etkinleştirmez.
+- SignalR global hub filtresi her çağrıda mevcut hesap/revision/aile/oturum/rol/MFA
+  durumunu ve JWT süresini kontrol eder. Bildirim/reminder/mesai QR gönderimleri
+  yalnız o anda yetkili bağlantıları hedefler. Registry tek-process'tir; dağıtık
+  altyapı sonraki ana adımın konusudur.
+- Sohbet gruplarına mesaj gövdesi yerine `ConversationChanged` gönderilir;
+  istemci veriyi güncel erişim kontrolüyle yeniden alır. Eski alınmış içerik geri
+  çağrılmaz. Askıya alma oturumları iptal eder ve security revision artırır.
+
+## Veritabanı — uygulandı, son metaveri incelemesi bekliyor
+
+Gerçek geliştirme DB'si: **Ayarla / localhost\SQLEXPRESS**; Windows Trusted
+Connection. `master` uygulama DB'si değildir. Bağlantı yerel gizli yapılandırmada.
+
+Uygulanan migration'lar:
+
+1. `20261006083925_AddAccountSecurityLifecycle` — önceki checkpoint'te uygulandı.
+2. `20261006092948_AddBusinessTrustAndModeration` — bu oturumda yedek sonrasında
+   uygulandı; EF çıktısı `Applying migration ... Done.` ile başarılı.
+
+Yeni migration dört tabloyu (EmployeeInvitations, ConsumedLocationProofs,
+ModerationReports, UserBlocks), gerekli kolon/index/rowversion/check'leri ekler.
+Mevcut işletmeler PendingVerification'a alınır; neden/tarih ve
+`business.legacy-review-required` audit olayı yazılır. Audit aktörü Guid.Empty
+burada açıkça sistem migration'ını temsil eder, kullanıcı taklidi değildir.
+Forward SQL incelendi; veri silen/drop eden adım yok.
+
+Yeni başarılı `COPY_ONLY`, `CHECKSUM`, `NOFORMAT`, `NOINIT` yedeği:
+
+`C:\Program Files\Microsoft SQL Server\MSSQL17.SQLEXPRESS\MSSQL\Backup\Ayarla_before_business_trust_20261006_7bf849c3.bak`
+
+Önceki ayrı hesap güvenliği yedeği de korunuyor:
+`Ayarla_before_account_security_20261006_98958a49.bak`.
+Restore tatbikatı yapılmadı; test kısıtı nedeniyle başarılı restore iddiası yok.
+
+**Durma talimatı yeni şemanın salt-okunur son tablo/default/check/migration/audit
+metaveri kontrolünden önce geldi. İlk kalan iş budur.** Kullanıcı kayıtlarını veya
+e-postalarını çıktıya dökme; şema ve toplu sayım yeterli. Migration'ı geri alma,
+DB silme ya da kullanıcı senaryosu çalıştırma.
+
+SQLcmd yolu:
+`C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\180\Tools\Binn\SQLCMD.EXE`.
+SQL/EF ve Git yazma komutları sandbox nedeniyle kapsamlı ama hedefi açık
+escalation gerektirebilir. Sandbox SQL SSL/network hatasını DB arızası sanma.
+
+## İzin verilen kontrollerin son sonucu
+
+- `dotnet build Ayarla.slnx --no-restore -warnaserror`: başarılı, 0 warning/error.
+  Yeni test projeleri yalnız derlendi; hiçbir test yürütülmedi.
+- `pnpm --dir apps/ayarla-client typecheck`: başarılı.
+- `pnpm --dir apps/ayarla-client lint`: başarılı (pnpm junction erişimi için escalation).
+- `dotnet ef migrations has-pending-model-changes --project Ayarla.Infrastructure
+  --startup-project Ayarla.WebAPI --no-build`: bekleyen model değişikliği yok.
+- Migration ileri SQL ve kaynak incelemesi yapıldı; `git diff --check` başarılıydı.
+- Yeni SQL regresyon kaynakları: token tüketim/refresh-revoke yarışları,
+  lockout/TOTP/recovery replay, alıcıya bağlı tek kullanımlık davet,
+  red/iptal/yenileme, proof tüketimi/yayın kapısı, işletme karar/itirazı,
+  block/suspension/restore ve arşivli mesaj itirazı.
+- Yeni canlı bağlantı ve mevcut kayıt ekranı spesifikasyonları eklendi/güncellendi.
+  Bunlar **yerelde çalıştırılmadı**; CI veya kullanıcı talimatlı son test aşaması
+  için kaynak dosyalarıdır. Derlenmesi davranışlarının doğru olduğu kanıtı değildir.
+- Bu oturumda test DB, HTTP/UI/cihaz testi, SMTP bağlantısı, gerçek e-posta,
+  harita çağrısı veya sunucu başlangıcı yapılmadı. CI sonucu görülmedi.
+
+## Kullanıcı döndüğünde kalan sıra
+
+1. Bu belgeyi ve `docs/step-06-identity-trust.md` belgesini oku; Git durumunu,
+   güncel talimatları ve kullanım limitini denetle. Önceki özellikleri baştan yazma.
+2. Uygulanan son migration'ın salt-okunur şema/metaveri denetimini tamamla.
+3. Son kaynak incelemesini tamamla: rol/tenant/recipient sınırları, transaction
+   kilit sırası, canlı oturum filtresi ve broadcast alıcı seçimi, moderasyon
+   audit/itirazı ve geriye uyumlu regression fixture'ları. Testleri yürütme.
+4. Gerekli bir düzeltme varsa yalnız 6. adım kapsamını düzelt, anlamlı İngilizce
+   commit at. Derleme/typecheck/lint/whitespace/model kontrollerini gerekirse tekrarla.
+5. `docs/roadmap.md` 6.x kutuları ve son durumunu gerçekten tamamlanan geliştirmeyi
+   yansıtacak şekilde güncelle; test doğrulamasının ertelendiğini ayrı belirt.
+   `docs/step-06-identity-trust.md` belgesine doğru tamamlanma kaydı ekle.
+6. Çalışma ağacı temiz olduğunda branch'i push et, uzak main'in kullanıcı tarafından
+   değişmediğini kontrol et, güvenli `--no-ff` merge + main push yap ve uzak SHA'yı
+   doğrula. Force/reset kullanma. GitHub CI sonucunu görmeden başarılı deme.
+7. Kullanıcıya 6. adımın teslimini, eski işletmelerin onay beklemesini, kapalı Gmail'i
+   ve ertelenen testleri açıkla. **7. adıma geçme, izin bekle.**
+
+Üretim e-posta sağlayıcısı/secret rotasyonu/canlı teslim ve manuel bounce
+operasyonları için `docs/account-email-setup.md` kaydı geçerlidir. Bu geliştirme
+checkpoint'i üretime hazır veya uçtan uca test edilmiş sürüm diye sunulmaz.

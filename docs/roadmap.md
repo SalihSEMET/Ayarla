@@ -529,6 +529,10 @@ Yerel test duraklaması sürer; GitHub otomatik CI testleri açık kalır. 7. ad
 uyumsuzluğu ayrı bir ara düzeltme olarak ele alındı; kaynak değişikliği ve
 çalışma sınırları [yerel API bağlantısı kaydında](local-api-connection-fix.md)
 bulunur. Ana adım sırası değişmedi.
+Kullanıcının sonraki isteğiyle owner hesabının e-posta ve yeni MFA kurulumu
+zorunluluğu yalnız Development ortamında geçici kaldırıldı; SuperAdmin ve yayın
+onayı korundu. [Geçici owner giriş kaydı](development-owner-access.md) ayarı ve
+geri açma talimatını içerir. Bu değişiklik yeni ana adım değildir.
 Her ana adım ayrı `codex/` branch'inde ilerler, önemli alt işler İngilizce
 commit'lerle kaydedilir, `main` branch'ine gönderilir ve adım sonunda durulur.
 

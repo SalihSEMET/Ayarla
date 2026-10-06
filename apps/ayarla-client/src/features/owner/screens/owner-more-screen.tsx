@@ -116,6 +116,8 @@ function OpeningHoursEditor({
                 <Pressable
                   accessibilityRole="button"
                   key={value}
+                  accessibilityState={{ selected: mode === value }}
+                  accessibilityLabel={`${dayNames[day.dayOfWeek]}: ${label}`}
                   onPress={() => setMode(day, value)}
                   style={[
                     styles.mode,

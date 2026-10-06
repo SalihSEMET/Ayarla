@@ -428,6 +428,7 @@ export enum ReminderDeliveryStatus {
 }
 
 export type AppointmentReminder = {
+  timeZoneId?: string;
   reminderId: Guid;
   appointmentId: Guid;
   businessId: Guid;

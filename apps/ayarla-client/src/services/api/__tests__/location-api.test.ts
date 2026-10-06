@@ -7,6 +7,15 @@ const apiRequestMock = jest.mocked(apiRequest);
 
 describe('business location verification API', () => {
   beforeEach(() => apiRequestMock.mockReset());
+  it('propagates cancellation through all address catalog levels', async () => {
+    const signal = new AbortController().signal;
+    await locationApi.getProvinces(signal);
+    await locationApi.getDistricts(34, signal);
+    await locationApi.getNeighborhoods(100, signal);
+    expect(apiRequestMock).toHaveBeenNthCalledWith(1, '/api/locations/provinces', { signal });
+    expect(apiRequestMock).toHaveBeenNthCalledWith(2, '/api/locations/provinces/34/districts', { signal });
+    expect(apiRequestMock).toHaveBeenNthCalledWith(3, '/api/locations/districts/100/neighborhoods', { signal });
+  });
 
   it('passes cancellation and the original address to the verification endpoint', async () => {
     const signal = new AbortController().signal;

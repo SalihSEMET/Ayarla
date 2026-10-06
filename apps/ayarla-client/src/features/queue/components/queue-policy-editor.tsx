@@ -132,6 +132,7 @@ export function QueuePolicyEditor({
             <Pressable
               accessibilityRole="button"
               key={option.value}
+              accessibilityState={{ selected }}
               onPress={() => setMode(option.value)}
               style={[
                 styles.modeButton,

@@ -1,6 +1,9 @@
-import { type ReactNode } from 'react';
+import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
+import { type ReactNode, useContext } from 'react';
 import {
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
   StyleSheet,
   View,
   type ViewStyle,
@@ -18,20 +21,25 @@ type AppScreenProps = {
 
 export function AppScreen({ children, contentStyle, scroll = true }: AppScreenProps) {
   const theme = useAppTheme();
+  const tabBarHeight = useContext(BottomTabBarHeightContext);
   const content = <View style={[styles.content, contentStyle]}>{children}</View>;
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+    <SafeAreaView edges={tabBarHeight ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}
+      style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <KeyboardAvoidingView style={styles.safeArea} enabled={Platform.OS === 'ios'} behavior="padding">
       {scroll ? (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}>
           {content}
         </ScrollView>
       ) : (
         content
       )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

@@ -10,8 +10,11 @@ export function appendChatMessage(client: QueryClient, scope: SessionQueryScope,
   const append = (current: ChatMessage[]) => current.some(item =>
     item.messageId === message.messageId || item.clientMessageId === message.clientMessageId)
     ? current : [...current, message];
-  client.setQueryData<ChatMessage[]>(queryKeys.chat.messages(scope, conversationId), (current = []) => append(current));
+  client.setQueryData<ChatMessage[]>(queryKeys.chat.messages(scope, conversationId), (current = []) => append(current).slice(-100));
   // Do not initialize an infinite query without its server cursor/page parameters.
-  client.setQueryData<MessageTimeline>(queryKeys.chat.timeline(scope, conversationId), current =>
-    current?.pages[0] ? { ...current, pages: [append(current.pages[0]), ...current.pages.slice(1)] } : current);
+  client.setQueryData<MessageTimeline>(queryKeys.chat.timeline(scope, conversationId), current => {
+    if (!current?.pages[0] || current.pages.some(page => page.some(item =>
+      item.messageId === message.messageId || item.clientMessageId === message.clientMessageId))) return current;
+    return { ...current, pages: [append(current.pages[0]), ...current.pages.slice(1)] };
+  });
 }

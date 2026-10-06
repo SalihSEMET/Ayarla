@@ -126,6 +126,7 @@ export function DiscoveryScreen() {
           />
           <AppButton
             label={openNow ? 'Yalnız açık olanlar' : 'Şu an açık'}
+            selected={openNow}
             disabled={!coordinates}
             onPress={() => {
               if (coordinates) setOpenNow((value) => !value);

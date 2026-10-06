@@ -303,6 +303,7 @@ export function OwnerTeamScreen() {
             <Pressable
               accessibilityRole="button"
               key={employee.id}
+              accessibilityState={{ selected: active }}
               onPress={() => {
                 setSelectedEmployeeId(employee.id);
                 setReviewingService(null);

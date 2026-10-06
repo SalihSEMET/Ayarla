@@ -184,6 +184,8 @@ export function BookAppointmentScreen() {
               <Pressable
                 accessibilityRole="button"
                 key={date}
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`${formatDateLabel(date)} günü`}
                 onPress={() => {
                   setSelectedDate(date);
                   setSelectedSlot(null);
@@ -226,6 +228,8 @@ export function BookAppointmentScreen() {
               <Pressable
                 accessibilityRole="button"
                 key={slot.startAtUtc}
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`${formatTime(slot.startAtUtc, business.data.timeZoneId)} saati`}
                 onPress={() => setSelectedSlot(slot.startAtUtc)}
                 style={[
                   styles.choice,

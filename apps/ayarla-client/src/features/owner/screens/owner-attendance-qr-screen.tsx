@@ -11,6 +11,7 @@ import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
+import { useBusinessTimeZone } from '@/hooks/use-business-date';
 import { ApiError } from '@/services/api/api-client';
 import { ownerApi } from '@/services/api/owner-api';
 import { queryKeys } from '@/services/query/query-keys';
@@ -20,6 +21,7 @@ import { formatDateTime } from '@/utils/formatters';
 
 export function OwnerAttendanceQrScreen() {
   const queryScope = useSessionQueryScope();
+  const timeZoneId = useBusinessTimeZone();
   const realtime = useAttendanceQrRealtime();
   const qr = useQuery({
     queryFn: ({ signal }) => ownerApi.getAttendanceQr(signal),
@@ -77,7 +79,7 @@ export function OwnerAttendanceQrScreen() {
           </View>
           <AppText variant="heading">Çalışan uygulamasından okut</AppText>
           <AppText muted style={styles.centered} variant="caption">
-            Geçerlilik sonu: {formatDateTime(qr.data.expiresAtUtc)} · Yaklaşık{' '}
+            Geçerlilik sonu: {formatDateTime(qr.data.expiresAtUtc, timeZoneId)} · Yaklaşık{' '}
             {qr.data.refreshAfterSeconds} saniyede yenilenir.
           </AppText>
           <AppButton

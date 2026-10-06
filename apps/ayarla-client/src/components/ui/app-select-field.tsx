@@ -76,7 +76,7 @@ export function AppSelectField({
     <View style={styles.wrapper}>
       <AppText variant="caption">{label}</AppText>
       <Pressable
-        accessibilityLabel={label}
+        accessibilityLabel={`${label}: ${selected?.label ?? placeholder}`}
         accessibilityRole="button"
         accessibilityState={{ disabled: isDisabled, expanded: open }}
         disabled={isDisabled}
@@ -85,7 +85,7 @@ export function AppSelectField({
           styles.field,
           {
             backgroundColor: theme.surface,
-            borderColor: error ? theme.danger : open ? theme.primary : theme.border,
+            borderColor: error ? theme.danger : open ? theme.primary : theme.textMuted,
           },
           pressed && !isDisabled && styles.pressed,
           isDisabled && styles.disabled,
@@ -124,7 +124,7 @@ export function AppSelectField({
             onPress={close}
             style={styles.backdrop}
           />
-          <View style={[styles.dialog, { backgroundColor: theme.surface }]}>
+          <View accessibilityViewIsModal style={[styles.dialog, { backgroundColor: theme.surface }]}>
             <View style={styles.dialogHeader}>
               <AppText variant="heading">{label} seç</AppText>
               <Pressable

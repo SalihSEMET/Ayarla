@@ -76,7 +76,7 @@ export function NotificationInboxScreen() {
     <View style={styles.list}>{items.map(item => <AppCard key={item.id} style={styles.card}>
       <View style={styles.preference}><AppText variant="bodyStrong">{item.title}</AppText>
         <StatusPill label={item.readAtUtc ? 'Okundu' : 'Yeni'} tone={item.readAtUtc ? 'neutral' : 'info'} /></View>
-      <AppText>{item.body}</AppText><AppText muted variant="caption">{formatDateTime(item.occurredAtUtc)}</AppText>
+      <AppText>{item.body}</AppText><AppText muted variant="caption">{formatDateTime(item.occurredAtUtc, item.timeZoneId)}</AppText>
       <View style={styles.actions}>
         <AppButton label="Aç" variant="secondary" disabled={read.isPending} onPress={() => void open(item).catch(() => undefined)} />
         {!item.readAtUtc ? <AppButton label="Okundu işaretle" variant="ghost" loading={read.isPending} onPress={() => read.mutate(item.id)} /> : null}

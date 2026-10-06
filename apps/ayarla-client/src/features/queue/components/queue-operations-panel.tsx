@@ -13,6 +13,7 @@ import {
   queuePeriodLabels,
   queueStatusDetails,
 } from '@/features/queue/queue-presentation';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import {
   type StaffQueueEntry,
@@ -34,6 +35,7 @@ type QueueOperation = {
 };
 
 export function QueueOperationsPanel({ date }: { date?: string }) {
+  const theme = useAppTheme();
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
   const entriesQueryKey = queryKeys.queue.staffEntries.byDate(queryScope, date ?? 'today');
@@ -132,7 +134,7 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
             {group.map((entry) => {
               const status = queueStatusDetails[entry.status];
               return (
-                <View key={entry.id} style={styles.entryRow}>
+                <View key={entry.id} style={[styles.entryRow, { borderTopColor: theme.border }]}>
                   <AppText variant="display">#{entry.queueNumber}</AppText>
                   <View style={styles.grow}>
                     <AppText variant="bodyStrong">{entry.customerName}</AppText>
@@ -209,7 +211,7 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
         <AppCard style={styles.serviceCard}>
           <AppText variant="bodyStrong">Kapanan sıralar</AppText>
           {historyEntries.map((entry) => (
-            <View key={entry.id} style={styles.entryRow}>
+            <View key={entry.id} style={[styles.entryRow, { borderTopColor: theme.border }]}>
               <AppText variant="bodyStrong">#{entry.queueNumber}</AppText>
               <View style={styles.grow}>
                 <AppText>{entry.customerName}</AppText>
@@ -229,7 +231,6 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
 const styles = StyleSheet.create({
   entryRow: {
     alignItems: 'center',
-    borderTopColor: '#DEE5E1',
     borderTopWidth: 1,
     flexDirection: 'row',
     flexWrap: 'wrap',

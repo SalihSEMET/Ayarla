@@ -12,9 +12,10 @@ public sealed class NotificationInboxService(AppDbContext context, TimeProvider 
 {
     public static readonly string[] Categories = ["appointments", "queue", "chat"];
 
-    public static NotificationInboxDto ToDto(UserNotification item) => new(
+    public static NotificationInboxDto ToDto(UserNotification item, string timeZoneId = "Europe/Istanbul") => new(
         item.Id, item.IdempotencyKey, item.Category, item.Type, item.Title, item.Body,
-        item.TargetUrl, item.ActorUserId, item.OccurredAtUtc, item.ReadAtUtc, item.RecipientUserId);
+        item.TargetUrl, item.ActorUserId, item.OccurredAtUtc, item.ReadAtUtc, item.RecipientUserId,
+        TimeZoneId: timeZoneId);
 
     public async Task<NotificationInboxPage> GetAsync(Guid userId, string? cursor, int limit, CancellationToken cancellationToken)
     {
@@ -29,7 +30,12 @@ public sealed class NotificationInboxService(AppDbContext context, TimeProvider 
             .Take(limit + 1).ToListAsync(cancellationToken);
         var more = items.Count > limit;
         var page = items.Take(limit).ToArray();
-        return new NotificationInboxPage(page.Select(ToDto).ToArray(),
+        var tenantIds = page.Where(item => item.TenantId.HasValue).Select(item => item.TenantId!.Value).Distinct().ToArray();
+        var timeZones = await context.Businesses.IgnoreQueryFilters().AsNoTracking()
+            .Where(business => tenantIds.Contains(business.TenantId))
+            .ToDictionaryAsync(business => business.TenantId, business => business.TimeZoneId, cancellationToken);
+        return new NotificationInboxPage(page.Select(item => ToDto(item,
+            item.TenantId.HasValue ? timeZones.GetValueOrDefault(item.TenantId.Value, "Europe/Istanbul") : "Europe/Istanbul")).ToArray(),
             more ? EncodeCursor(page[^1]) : null, await UnreadCountAsync(userId, cancellationToken));
     }
 

@@ -83,7 +83,7 @@ describe('query API cancellation', () => {
     expect(authenticatedRequestMock).toHaveBeenNthCalledWith(
       1,
       '/api/chat/conversations/conversation-id/messages',
-      { query: { beforeUtc: undefined, pageSize: 50 }, signal },
+      { query: { beforeUtc: undefined, beforeMessageId: undefined, pageSize: 50 }, signal },
     );
     expect(authenticatedRequestMock).toHaveBeenNthCalledWith(
       2,

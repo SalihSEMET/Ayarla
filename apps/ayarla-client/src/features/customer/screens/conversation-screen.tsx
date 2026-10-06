@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router/react-navigation';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
@@ -21,6 +22,7 @@ import { notificationInboxApi } from '@/services/api/notification-inbox-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { isCurrentSessionQueryScope, useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { appendChatMessage, type MessageCursor } from '@/services/realtime/chat-cache';
+import { realtimeEnvironment } from '@/services/realtime/realtime-environment';
 import { useChatRealtime } from '@/services/realtime/use-chat-realtime';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
@@ -31,6 +33,8 @@ export function ConversationScreen() {
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
+  const focused = useIsFocused();
+  const environment = useSyncExternalStore(realtimeEnvironment.subscribe, realtimeEnvironment.getSnapshot, realtimeEnvironment.getSnapshot);
   const userId = useSessionStore((state) => state.session?.userId);
   const [body, setBody] = useState('');
   const list = useRef<FlatList<ChatMessage>>(null);
@@ -63,7 +67,7 @@ export function ConversationScreen() {
     if (nearNewest.current) list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [newestId]);
   useEffect(() => {
-    if (!conversationId || !messages.data || !isCurrentSessionQueryScope(queryScope)) return;
+    if (!focused || !environment.foreground || !conversationId || !messages.data || !isCurrentSessionQueryScope(queryScope)) return;
     const controller = new AbortController();
     void notificationInboxApi.readConversation(conversationId, controller.signal).then(() => {
       if (isCurrentSessionQueryScope(queryScope)) {
@@ -72,7 +76,7 @@ export function ConversationScreen() {
       }
     }).catch(() => undefined);
     return () => controller.abort();
-  }, [conversationId, messages.data, queryClient, queryScope]);
+  }, [conversationId, messages.data, queryClient, queryScope, focused, environment.foreground]);
   const send = useMutation({
     mutationFn: async (messageBody: string) => {
       const clientMessageId = randomUUID();
@@ -135,13 +139,13 @@ export function ConversationScreen() {
         </AppCard>
       ) : null}
       {messages.isPending ? <LoadingState label="Mesajlar yükleniyor…" /> : null}
-        {messages.isError ? (
+      {messages.isError ? (
           <ErrorState
             message={messages.error instanceof ApiError ? messages.error.message : undefined}
             onRetry={() => void messages.refetch()}
           />
         ) : null}
-        {messages.isSuccess && timeline.length === 0 ? (
+      {messages.isSuccess && timeline.length === 0 ? (
           <EmptyState
             description="Sorunu yazdığında işletme bu konuşmadan yanıtlayabilir."
             title="İlk mesajı sen gönder"
@@ -217,10 +221,8 @@ export function ConversationScreen() {
 const styles = StyleSheet.create({
   composer: {
     alignItems: 'flex-end',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: spacing.sm,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.xs,
     marginTop: spacing.lg,
   },
   message: { borderRadius: radii.md, gap: spacing.xs, maxWidth: 680 },

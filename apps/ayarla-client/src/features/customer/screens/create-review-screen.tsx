@@ -24,7 +24,7 @@ export function CreateReviewScreen() {
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
-  const [rating, setRating] = useState(5);
+  const [rating, setRating] = useState<number | null>(null);
   const [comment, setComment] = useState('');
   const appointments = useQuery({
     queryFn: ({ signal }) => customerApi.getAppointments(signal),
@@ -36,6 +36,7 @@ export function CreateReviewScreen() {
   const review = useMutation({
     mutationFn: () => {
       if (!appointment) throw new Error('Randevu bulunamadı.');
+      if (rating === null) throw new Error('Göndermeden önce bir yıldız puanı seç.');
       return customerApi.createReview({
         appointmentId,
         businessId: appointment.businessId,
@@ -101,6 +102,7 @@ export function CreateReviewScreen() {
             <Pressable
               accessibilityLabel={`${value} yıldız`}
               accessibilityRole="button"
+              accessibilityState={{ selected: rating === value }}
               key={value}
               onPress={() => setRating(value)}
               style={[
@@ -114,6 +116,9 @@ export function CreateReviewScreen() {
             </Pressable>
           ))}
         </View>
+        <AppText muted accessibilityLiveRegion="polite" variant="caption">
+          {rating === null ? 'Göndermeden önce 1–5 arasında bir yıldız puanı seç.' : `${rating} yıldız seçildi.`}
+        </AppText>
         <AppTextField
           label="Yorumun (isteğe bağlı)"
           multiline
@@ -130,6 +135,7 @@ export function CreateReviewScreen() {
         ) : null}
         <AppButton
           fullWidth
+          disabled={rating === null}
           label="Değerlendirmeyi gönder"
           loading={review.isPending}
           onPress={() => review.mutate()}

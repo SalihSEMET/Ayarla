@@ -8,19 +8,25 @@ namespace Ayarla.WebAPI.Realtime;
 public sealed class SignalRReminderNotificationGateway : IReminderNotificationGateway
 {
     private readonly IHubContext<NotificationHub> _hubContext;
+    private readonly LiveRealtimeSessions _sessions;
 
-    public SignalRReminderNotificationGateway(IHubContext<NotificationHub> hubContext)
+    public SignalRReminderNotificationGateway(IHubContext<NotificationHub> hubContext, LiveRealtimeSessions sessions)
     {
         _hubContext = hubContext;
+        _sessions = sessions;
     }
 
-    public Task SendAsync(
+    public async Task SendAsync(
         AppointmentReminderNotification notification,
-        CancellationToken cancellationToken = default) =>
-        _hubContext.Clients
-            .User(notification.RecipientUserId.ToString())
+        CancellationToken cancellationToken = default)
+    {
+        var recipients = await _sessions.RecipientsAsync<NotificationHub>(notification.RecipientUserId, null, cancellationToken);
+        if (recipients.Count == 0) return;
+        await _hubContext.Clients
+            .Clients(recipients)
             .SendAsync(
                 NotificationHub.AppointmentReminderReceivedEvent,
                 notification,
                 cancellationToken);
+    }
 }

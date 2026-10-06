@@ -43,8 +43,9 @@ function TrustCenterContent({ scope }: { scope: SessionQueryScope }) {
     return () => { active = false; };
   }, [token]);
   const session = useSessionStore(state => state.session);
-  const admin = scope.mode === 'admin' && Boolean(session?.emailVerified && session?.mfaVerified);
-  const owner = scope.mode === 'owner' && Boolean(session?.emailVerified && session?.mfaVerified);
+  const suspended = Boolean(session?.isTrustSuspended);
+  const admin = !suspended && scope.mode === 'admin' && Boolean(session?.emailVerified && session?.mfaVerified);
+  const owner = !suspended && scope.mode === 'owner' && Boolean(session?.emailVerified && session?.mfaVerified);
   const client = useQueryClient();
   const [reason, setReason] = useState('');
   const [targetId, setTargetId] = useState(typeof params.targetId === 'string' ? params.targetId : '');
@@ -54,10 +55,10 @@ function TrustCenterContent({ scope }: { scope: SessionQueryScope }) {
     await client.invalidateQueries({ queryKey: queryKeys.trust.all(scope) });
   };
   const invitations = useQuery({ queryKey: queryKeys.trust.invitations(scope, false, tokenHash),
-    enabled: !token || Boolean(tokenHash), queryFn: ({ signal }) => trustApi.invitations(false, signal, token) });
+    enabled: !suspended && (!token || Boolean(tokenHash)), queryFn: ({ signal }) => trustApi.invitations(false, signal, token) });
   const sent = useQuery({ queryKey: queryKeys.trust.invitations(scope, true), enabled: owner, queryFn: ({ signal }) => trustApi.invitations(true, signal) });
   const reports = useQuery({ queryKey: queryKeys.trust.reports(scope, admin), queryFn: ({ signal }) => trustApi.reports(admin, signal) });
-  const blocks = useQuery({ queryKey: queryKeys.trust.blocks(scope), queryFn: ({ signal }) => trustApi.blocks(signal) });
+  const blocks = useQuery({ queryKey: queryKeys.trust.blocks(scope), enabled: !suspended, queryFn: ({ signal }) => trustApi.blocks(signal) });
   const business = useQuery({ queryKey: queryKeys.trust.business(scope), enabled: owner, queryFn: ({ signal }) => trustApi.business(signal) });
   const report = useMutation({ mutationFn: () => trustApi.report(kind, targetId.trim(), reason.trim()), onSuccess: refresh });
   const block = useMutation({ mutationFn: (id: string) => trustApi.block(id, reason.trim()), onSuccess: refresh });
@@ -66,14 +67,18 @@ function TrustCenterContent({ scope }: { scope: SessionQueryScope }) {
   return <AppScreen contentStyle={{ maxWidth: 960 }}>
     <AppTopBar title="Güven merkezi" eyebrow={admin ? 'Platform moderasyonu' : 'Davetler ve itirazlar'} />
     <View style={{ gap: spacing.lg, paddingVertical: spacing.lg }}>
-      <AppCard style={gap}>
+      {suspended ? <AppCard style={gap}>
+        <AppText variant="heading">Hesabın askıya alındı</AppText>
+        <AppText>Kararları aşağıda inceleyip itiraz edebilirsin. Hesap güvenliği ve kurtarma işlemlerin açık kalır.</AppText>
+      </AppCard> : null}
+      {!suspended ? <AppCard style={gap}>
         <AppText variant="heading">Çalışan davetlerin</AppText>
         <AppText muted>Kabul ettiğinde belirtilen işletmeye çalışan olarak katılırsın. Reddetmek üyelik oluşturmaz. E-posta doğrulaması gereklidir.</AppText>
         {invitations.isPending ? <LoadingState /> : null}
         {invitations.isError ? <MutationError error={invitations.error} /> : null}
         {invitations.data?.length === 0 ? <AppText muted>Görüntülenecek davet yok.</AppText> : null}
         {invitations.data?.map(invite => <InvitationCard key={invite.id} invite={invite} owner={false} token={token} scope={scope} onChanged={refresh} />)}
-      </AppCard>
+      </AppCard> : null}
       {owner ? <AppCard style={gap}>
         <AppText variant="heading">Gönderdiğin davetler</AppText>
         {sent.isError ? <MutationError error={sent.error} /> : null}
@@ -93,7 +98,7 @@ function TrustCenterContent({ scope }: { scope: SessionQueryScope }) {
           <MutationError error={businessAppeal.error} />
         </> : null}
       </AppCard> : null}
-      <AppCard style={gap}>
+      {!suspended ? <AppCard style={gap}>
         <AppText variant="heading">Şikâyet veya kullanıcı engeli</AppText>
         <AppText muted>Engel yeni mesajlaşmayı durdurur; eski konuşmalar ve gerçek randevulara ait yorum hakkı korunur. Şikâyetler yönetici tarafından değerlendirilir.</AppText>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>{(['User', 'Review', 'ChatMessage'] as const).map(value => <AppButton key={value} variant={value === kind ? 'primary' : 'secondary'} label={{ User: 'Kullanıcı', Review: 'Yorum', ChatMessage: 'Mesaj' }[value]} onPress={() => setKind(value)} />)}</View>
@@ -102,7 +107,7 @@ function TrustCenterContent({ scope }: { scope: SessionQueryScope }) {
         <AppButton label="Şikâyet gönder" disabled={!validReason(reason) || !validId(targetId.trim())} loading={report.isPending} onPress={() => report.mutate()} />
         {kind === 'User' ? <AppButton label="Bu kullanıcıyı engelle" variant="secondary" disabled={!validReason(reason) || !validId(targetId.trim())} loading={block.isPending} onPress={() => block.mutate(targetId.trim())} /> : null}
         <MutationError error={report.error ?? block.error} />
-      </AppCard>
+      </AppCard> : null}
       <AppCard style={gap}>
         <AppText variant="heading">{admin ? 'Moderasyon kuyruğu' : 'Şikâyetlerin ve kararların'}</AppText>
         <AppButton label="Listeyi yenile" variant="ghost" onPress={() => void refresh()} />
@@ -110,7 +115,7 @@ function TrustCenterContent({ scope }: { scope: SessionQueryScope }) {
         {reports.isError ? <MutationError error={reports.error} /> : null}
         {reports.data?.map(item => <ReportCard key={`${item.id}:${item.status}`} report={item} admin={admin} onChanged={refresh} />)}
       </AppCard>
-      <AppCard style={gap}>
+      {!suspended ? <AppCard style={gap}>
         <AppText variant="heading">Engellediğin kullanıcılar</AppText>
         <AppText muted>Engeli kaldırmak için yukarıdaki açıklama alanını doldur.</AppText>
         {blocks.isError ? <MutationError error={blocks.error} /> : null}
@@ -119,7 +124,7 @@ function TrustCenterContent({ scope }: { scope: SessionQueryScope }) {
           <AppButton label="Engeli kaldır" variant="secondary" disabled={!validReason(reason)} loading={unblock.isPending} onPress={() => unblock.mutate(item.userId)} />
         </View>)}
         <MutationError error={unblock.error} />
-      </AppCard>
+      </AppCard> : null}
     </View>
   </AppScreen>;
 }

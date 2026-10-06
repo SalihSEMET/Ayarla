@@ -351,9 +351,12 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddAyarlaProblemDetails();
 builder.Services.AddControllers();
+builder.Services.AddSingleton<LiveRealtimeSessions>();
+builder.Services.AddSingleton<LiveSessionHubFilter>();
 builder.Services.AddSignalR(options =>
 {
     options.MaximumReceiveMessageSize = 32 * 1024;
+    options.AddFilter<LiveSessionHubFilter>();
 });
 builder.Services.AddOpenApi(options =>
 {

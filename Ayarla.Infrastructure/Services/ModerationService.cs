@@ -44,7 +44,7 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
         var result = new List<ModerationReportDto>();
         foreach (var report in rows)
         {
-            var target = await ResolveTargetAsync(report.TargetKind, report.TargetId);
+            var target = await ResolveTargetAsync(report.TargetKind, report.TargetId, includeArchived: true);
             var canAppeal = report.Status == "Resolved" && report.AppealReason is null &&
                 (report.Decision == "Dismiss" ? actor == report.ReporterId : actor == target.UserId);
             result.Add(new(report.Id, report.TargetKind, report.TargetId,
@@ -59,11 +59,16 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
     public async Task AppealAsync(Guid actor, Guid id, string reason)
     {
         reason = TrustOperationGuard.Reason(reason);
+        var snapshot = await context.ModerationReports.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id)
+            ?? throw new ResourceNotFoundException("Şikâyet bulunamadı.");
+        var target = await ResolveTargetAsync(snapshot.TargetKind, snapshot.TargetId, includeArchived: true);
         await using var tx = await context.Database.BeginTransactionAsync();
+        // Match decision ordering: user -> business -> report, never report -> user.
+        await TrustOperationGuard.LockUsersAsync(context, target.UserId);
+        if (target.TenantId is { } tenant) await BusinessBookingLock.AcquireByTenantAsync(context, tenant);
         await context.ModerationReports.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, x => x.UpdatedAt));
         var report = await context.ModerationReports.SingleOrDefaultAsync(x => x.Id == id)
             ?? throw new ResourceNotFoundException("Şikâyet bulunamadı.");
-        var target = await ResolveTargetAsync(report.TargetKind, report.TargetId);
         if (report.Status != "Resolved" || report.AppealReason is not null) throw new ConflictException("Bu karara yeni itiraz gönderilemez.");
         if ((report.Decision == "Dismiss" ? report.ReporterId : target.UserId) != actor)
             throw new ForbiddenException("Bu karara itiraz etme yetkin yok.");
@@ -77,11 +82,11 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
         var reason = TrustOperationGuard.Reason(request.Reason);
         var snapshot = await context.ModerationReports.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id)
             ?? throw new ResourceNotFoundException("Şikâyet bulunamadı.");
-        var target = await ResolveTargetAsync(snapshot.TargetKind, snapshot.TargetId);
+        var target = await ResolveTargetAsync(snapshot.TargetKind, snapshot.TargetId, includeArchived: true);
         if (actor == target.UserId || actor == snapshot.ReporterId || actor == snapshot.AppellantId)
             throw new ForbiddenException("Kendi taraf olduğun şikâyeti değerlendiremezsin.");
         await using var tx = await context.Database.BeginTransactionAsync();
-        await TrustOperationGuard.LockUsersAsync(context, target.UserId);
+        await TrustOperationGuard.LockUsersAsync(context, actor, target.UserId);
         if (target.TenantId is { } tenant) await BusinessBookingLock.AcquireByTenantAsync(context, tenant);
         await EnsureAdminAsync(actor);
         await context.ModerationReports.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, x => x.UpdatedAt));
@@ -165,7 +170,7 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
         await context.SaveChangesAsync(); await tx.CommitAsync();
     }
 
-    private async Task<Target> ResolveTargetAsync(string kind, Guid id)
+    private async Task<Target> ResolveTargetAsync(string kind, Guid id, bool includeArchived = false)
     {
         if (id == Guid.Empty) throw new RequestValidationException("Hedef kimliği gerekli.");
         if (kind == "User")
@@ -176,13 +181,13 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
         }
         if (kind == "Review")
         {
-            var review = await context.Reviews.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.IsActive)
+            var review = await context.Reviews.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && (includeArchived || x.IsActive))
                 ?? throw new ResourceNotFoundException("Hedef bulunamadı.");
             return new(review.CustomerId, review.TenantId, review.CustomerId, review.Rating + " / 5: " + review.Comment);
         }
         if (kind == "ChatMessage")
         {
-            var message = await context.ChatMessages.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == id && x.IsActive)
+            var message = await context.ChatMessages.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == id && (includeArchived || x.IsActive))
                 .Select(x => new { x.SenderId, x.TenantId, x.Body, x.Conversation.CustomerId }).SingleOrDefaultAsync()
                 ?? throw new ResourceNotFoundException("Hedef bulunamadı.");
             return new(message.SenderId, message.TenantId, message.CustomerId, message.Body);

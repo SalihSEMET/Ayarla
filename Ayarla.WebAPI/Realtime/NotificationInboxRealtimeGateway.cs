@@ -9,11 +9,13 @@ using Microsoft.AspNetCore.SignalR;
 namespace Ayarla.WebAPI.Realtime;
 
 public sealed class NotificationInboxRealtimeGateway(IHubContext<NotificationInboxHub> hub,
-    SignalRReminderNotificationGateway reminders) : INotificationRealtimeGateway
+    SignalRReminderNotificationGateway reminders, LiveRealtimeSessions sessions) : INotificationRealtimeGateway
 {
     public async Task SendAsync(NotificationInboxDto notification, string dataJson, CancellationToken cancellationToken)
     {
-        await hub.Clients.User(notification.RecipientUserId.ToString()).SendAsync(NotificationInboxHub.ReceivedEvent, notification, cancellationToken);
+        var recipients = await sessions.RecipientsAsync<NotificationInboxHub>(notification.RecipientUserId, null, cancellationToken);
+        if (recipients.Count > 0)
+            await hub.Clients.Clients(recipients).SendAsync(NotificationInboxHub.ReceivedEvent, notification, cancellationToken);
         using var document = JsonDocument.Parse(dataJson);
         if (document.RootElement.TryGetProperty("reminder", out var reminder))
         {

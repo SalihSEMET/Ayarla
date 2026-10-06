@@ -1,5 +1,30 @@
 # Adım 6 — Kesinti sonrası devam kaydı
 
+## Güncel durum — 2026-10-06 tamamlanma kaydı
+
+Kullanıcı geri dönerek altıncı adımın tamamen bitirilmesini istedi. Önceki bekleme
+talimatı kaldırıldı. **6. adımın geliştirmesi ve kapanış incelemesi tamamlandı.**
+Aşağıdaki kesinti/Git/bekleyen işler bölümleri tarihsel kayıttır; bu bölüm ve
+`docs/step-06-identity-trust.md` belgesinin son tamamlanma bölümü onları geçersiz kılar.
+
+- Son salt-okunur şema metaveri kontrolü tamamlandı: iki migration, dört yeni tablo,
+  durum default/check'leri, rowversion, FK ve benzersiz index'ler doğrulandı.
+  Bir yerel eski işletme ve onun legacy-review audit kaydı korunuyor; işletme Pending.
+- Son kaynak incelemesinde kilit sonrası tracked kayıtlar reload edildi; kayıt + ilk
+  oturum transaction'ı atomik tamamlanıyor; mevcut actor/suspension denetimleri eklendi.
+  Son kaynak düzeltmesi: `fc4cd10`.
+- Build 0 warning/error; typecheck/lint/whitespace ve EF model uyumu başarılı.
+  Yerel test, SMTP, test DB, HTTP/UI veya sunucu başlangıcı yapılmadı.
+- Yol haritasındaki 6.x geliştirme kutuları güncellendi. Test başarısı veya üretime
+  hazır sürüm iddiası yok; GitHub CI sonucu görülmeden başarılı sayılmaz.
+- Bu kapanışın son işlemi branch push + non-force main merge/push + uzak SHA
+  doğrulamasıdır. Gerçek teslim SHA'sını son asistan mesajı ve `git log` / uzak
+  `main` referansından oku; bu belgeye kendi commit SHA'sını yazmak için döngü oluşturma.
+- **7. adım başlamadı.** Sonraki kullanıcı talimatını bekle. Kullanıcı izin verirse
+  sıradaki paket "Halka açık beta altyapısı ve KVKK kapısı"dır.
+- Gmail gönderimi kapalı, sırlar yerel User Secrets'ta. Ayrı izin olmadan maili veya
+  sunucuları açma; eski işletmeyi incelemeden onaylama. Önceki test yasağı sürüyor.
+
 ## Son talimat ve durma noktası
 
 2026-10-06: Kullanıcı gitmesi gerektiğini söyledi, bir devam dosyası oluşturulmasını

@@ -301,38 +301,50 @@ sahte işletmelerin doğrudan yayınlanmaması.
 
 ### 6.1 — E-posta altyapısı karar noktası
 
-- [ ] Provider bağımsız e-posta arayüzü ve development sink oluştur.
-- [ ] Üretim sağlayıcısını seç; anahtarları secret store'da tut.
-- [ ] Template, retry, bounce ve rate-limit yaklaşımını belirle.
+- [x] Provider bağımsız e-posta arayüzü ve development sink oluştur.
+- [x] İlk sağlayıcı olarak Gmail'i seç; development sırlarını User Secrets'ta tut,
+  üretim secret store gereksinimini belgele.
+- [x] Template, retry, manuel bounce takibi ve kalıcı rate-limit yaklaşımını belirle.
 
 ### 6.2 — Hesap yaşam döngüsü
 
-- [ ] E-posta doğrulama ekle.
-- [ ] Parola unuttum/sıfırla/değiştir akışlarını ekle.
-- [ ] Aktif cihaz/oturum listesini ve tekil/tümünü kapatmayı ekle.
-- [ ] Login throttling/lockout ekle.
-- [ ] Owner ve SuperAdmin için MFA/passkey ekle.
+- [x] E-posta doğrulama ekle.
+- [x] Parola unuttum/sıfırla/değiştir akışlarını ekle.
+- [x] Aktif cihaz/oturum listesini ve tekil/tümünü kapatmayı ekle.
+- [x] Login throttling/lockout ekle.
+- [x] Owner ve SuperAdmin için TOTP MFA ve tek kullanımlık kurtarma kodları ekle.
 
 ### 6.3 — Çalışan daveti
 
-- [ ] Hash'li, süreli ve tek kullanımlık davet oluştur.
-- [ ] Kullanıcının kabul/red ekranını ekle.
-- [ ] Rol ve Employee profilini yalnız kabul transaction'ında oluştur.
-- [ ] Davet iptal/yenileme ve audit kaydını ekle.
+- [x] Hash'li, süreli ve tek kullanımlık davet oluştur.
+- [x] Kullanıcının kabul/red ekranını ekle.
+- [x] Rol ve Employee profilini yalnız kabul transaction'ında oluştur.
+- [x] Davet iptal/yenileme ve audit kaydını ekle.
 
 ### 6.4 — İşletme doğrulama ve yayın durumu
 
-- [ ] Konum token'ını kullanıcı/başvuruya bağla ve tek kullanımlık yap.
-- [ ] Replay kaydı ve nonce ekle.
-- [ ] `PendingVerification`, `Verified`, `Rejected`, `Suspended` durumlarını ekle.
-- [ ] İşletmeyi doğrulama tamamlanmadan keşifte yayınlama.
-- [ ] GPS kontrolünü kimlik/belge/telefon doğrulamasından ayrı bir sinyal olarak tut.
+- [x] Konum token'ını kullanıcı/başvuruya bağla ve tek kullanımlık yap.
+- [x] Replay kaydı ve nonce ekle.
+- [x] `PendingVerification`, `Verified`, `Rejected`, `Suspended` durumlarını ekle.
+- [x] İşletmeyi doğrulama tamamlanmadan keşifte yayınlama.
+- [x] GPS kontrolünü kimlik/belge/telefon doğrulamasından ayrı bir sinyal olarak tut.
 
 ### 6.5 — Admin güven operasyonu
 
-- [ ] İşletme başvuru inceleme, onay, red ve askıya alma ekranı ekle.
-- [ ] Kullanıcı/yorum/sohbet report, block ve itiraz akışlarını ekle.
-- [ ] Bütün yaptırımlara aktör, neden ve audit kaydı ekle.
+- [x] İşletme başvuru inceleme, onay, red ve askıya alma ekranı ekle.
+- [x] Kullanıcı/yorum/sohbet şikâyeti, kullanıcı engeli ve itiraz akışlarını ekle.
+- [x] Bütün yaptırımlara aktör, neden ve audit kaydı ekle.
+
+2026-10-06 geliştirme ve kapanış incelemesi tamamlandı. `[x]` geliştirme teslimini
+gösterir, yerel davranış testi sonucu değildir. Hesap güvenliği ve işletme güveni
+migration'ları ayrı yedeklerle gerçek geliştirme DB'sine uygulandı; şema,
+rowversion, default/check/FK ve benzersiz index metaverisi doğrulandı.
+Mevcut işletmeler korunur fakat bağımsız yönetici onayı bekler; GPS onay yerine
+geçmez. Gmail gönderimi kapalıdır; canlı teslim ve üretim secret rotasyonu ayrı
+yetkilendirme gerektirir. Otomatik bounce/suppression yok; manuel takip yaklaşımı
+belgelendi. Statik derleme/typecheck/lint/model kontrolleri başarılıdır; yerel
+testler ve sunucular çalıştırılmadı. [Tamamlanma kaydı](step-06-identity-trust.md)
+ve [sonraki çalışma notu](step-06-resume.md) bu sınırları içerir.
 
 ## 7. Halka açık beta altyapısı ve KVKK kapısı
 
@@ -503,22 +515,19 @@ ayrı [hizmet doğrulama düzeltmesi ve devam notunda](employee-service-validati
 izlenir; gerçek kullanıcı işleminin sonucu kullanıcı tarafından kontrol edilir.
 **4 — Bildirim güvenilirliği** geliştirmesi 2026-10-06 tarihinde tamamlandı.
 **5 — Ön yüz doğruluk ve erişilebilirlik paketi** geliştirmesi 2026-10-06
-tarihinde tamamlandı. **6 — Kimlik, işletme güveni ve moderasyon** için kullanıcı
-2026-10-06 tarihinde izin verdi. Hesap güvenliği/e-posta geliştirme altyapısı ayrı
-branch'te ilerledi. Kullanıcının Windows güvenlik ayarı değişikliğinden sonra EF
-engeli kalktı; hesap güvenliği migration'ı yedek alınarak yerel `Ayarla` DB'sine
-uygulandı. Gmail SMTP sağlayıcısı hazırlandı; yerel gizli yapılandırma kaydedildi
-ve e-posta gönderimi kapalı kaldı. Bu adım henüz
-bitmedi ve `main`e birleştirilmedi. [Devam kaydı](step-06-identity-trust.md)
-çözülen engeli, [e-posta kurulumunu](account-email-setup.md) ve tamamlanmamış
-davet/işletme onayı/moderasyon işlerini içerir.
+tarihinde tamamlandı. **6 — Kimlik, işletme güveni ve moderasyon** geliştirmesi ve
+kapanış incelemesi 2026-10-06 tarihinde tamamlandı. Kullanıcı aradaki kesintiden
+sonra aynı step-6 branch'inde tamamlanma ve main teslimi için tekrar izin verdi.
+Hesap güvenliği, rızaya dayalı davetler, işletme onayı ve moderasyon kaynakları
+İngilizce commit'lerle kaydedildi. İki migration yedek sonrasında yerel `Ayarla`
+DB'sine uygulandı; eski işletmenin onay bekleme ve audit kaydı doğrulandı.
+[Tamamlanma kaydı](step-06-identity-trust.md), [e-posta kurulum sınırı](account-email-setup.md)
+ve [sonraki çalışma notu](step-06-resume.md) günceldir. Git tesliminin kesin SHA'sı
+son teslim mesajı ve uzak `main` referansından doğrulanır.
 Yerel test duraklaması sürer; GitHub otomatik CI testleri açık kalır. 7. adım için izin yoktur.
 Her ana adım ayrı `codex/` branch'inde ilerler, önemli alt işler İngilizce
 commit'lerle kaydedilir, `main` branch'ine gönderilir ve adım sonunda durulur.
 
-2026-10-06 son kesinti kaydı: 6.3–6.5 geliştirme kodları eklendi; işletme güveni
-migration'ı ayrı yedek sonrasında yerel Ayarla DB'sine uygulandı. Kullanıcı gitmesi
-gerektiğini söyleyerek geliştirmenin durmasını istedi. 6. adımın son şema metaveri
-kontrolü, kaynak incelemesi, tamamlanma kaydı ve main teslimi henüz bitmedi.
-Yukarıdaki eski checkpoint maddeleri tarihsel kayıttır; güncel devam sırası
-[Adım 6 devam dosyasında](step-06-resume.md) yer alır. Yeni kullanıcı talimatını bekle.
+Sıradaki ana paket **7 — Halka açık beta altyapısı ve KVKK kapısı**dır.
+Henüz başlamadı; kullanıcıdan izin beklenir. Kapalı pilot/halka açık beta için
+ertelenmiş davranış testleri ve yayın kapıları ayrıca geçilmelidir.

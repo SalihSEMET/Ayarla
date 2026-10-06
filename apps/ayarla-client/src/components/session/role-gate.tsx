@@ -21,6 +21,7 @@ export function RoleGate({ expectedMode }: RoleGateProps) {
   if (mode !== expectedMode) {
     return <Redirect href={getSessionHome(mode)} />;
   }
+  if (session?.isTrustSuspended) return <Redirect href={'/trust-center' as Href} />;
   if ((expectedMode === 'owner' || expectedMode === 'admin') &&
       (!session?.emailVerified || !session.mfaVerified)) {
     return <Redirect href={'/account-security' as Href} />;

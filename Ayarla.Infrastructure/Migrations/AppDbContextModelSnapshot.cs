@@ -235,6 +235,9 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsTrustSuspended")
+                        .HasColumnType("bit");
+
                     b.Property<long>("LastMfaTimeWindow")
                         .HasColumnType("bigint");
 
@@ -431,8 +434,37 @@ namespace Ayarla.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<byte[]>("TrustRowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("VerificationAppeal")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("VerificationChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("VerificationEvidence")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("VerificationReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("VerificationStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<Guid?>("VerifiedBy")
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
@@ -441,6 +473,8 @@ namespace Ayarla.Infrastructure.Migrations
                     b.HasIndex("TenantId")
                         .IsUnique();
 
+                    b.HasIndex("VerificationStatus", "CreatedAt");
+
                     b.HasIndex("City", "District", "Category", "AverageRating");
 
                     b.ToTable("Businesses", "dbo", t =>
@@ -448,6 +482,8 @@ namespace Ayarla.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_Businesses_LocationSrid", "[Location].STSrid = 4326");
 
                             t.HasCheckConstraint("CK_Businesses_Rating", "[AverageRating] BETWEEN 0 AND 5 AND [ReviewCount] >= 0");
+
+                            t.HasCheckConstraint("CK_Businesses_VerificationStatus", "[VerificationStatus] IN (1,2,3,4)");
                         });
                 });
 
@@ -496,6 +532,57 @@ namespace Ayarla.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_BusinessOpeningHours_State", "([IsClosed] = 1 AND [IsOpen24Hours] = 0 AND [OpensAt] IS NULL AND [ClosesAt] IS NULL) OR ([IsClosed] = 0 AND [IsOpen24Hours] = 1 AND [OpensAt] IS NULL AND [ClosesAt] IS NULL) OR ([IsClosed] = 0 AND [IsOpen24Hours] = 0 AND [OpensAt] IS NOT NULL AND [ClosesAt] IS NOT NULL AND [OpensAt] <> [ClosesAt])");
                         });
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.ConsumedLocationProof", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("Nonce")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId")
+                        .IsUnique();
+
+                    b.HasIndex("BusinessId");
+
+                    b.HasIndex("Nonce")
+                        .IsUnique();
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("ConsumedLocationProofs", "dbo");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.DevicePushToken", b =>
@@ -552,6 +639,172 @@ namespace Ayarla.Infrastructure.Migrations
                     b.ToTable("DevicePushTokens", "dbo", t =>
                         {
                             t.HasCheckConstraint("CK_DevicePushTokens_Platform", "[Platform] IN (1, 2)");
+                        });
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.EmployeeInvitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<DateTime?>("ConsumedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("InviterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InviterId");
+
+                    b.HasIndex("RecipientId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "RecipientId")
+                        .IsUnique()
+                        .HasFilter("[Status] = 'Pending'");
+
+                    b.ToTable("EmployeeInvitations", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_EmployeeInvitations_Lifetime", "[ExpiresAtUtc] > [CreatedAt]");
+
+                            t.HasCheckConstraint("CK_EmployeeInvitations_State", "([Status] = 'Pending' AND [ConsumedAtUtc] IS NULL) OR ([Status] IN ('Accepted','Rejected','Cancelled','Expired') AND [ConsumedAtUtc] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.ModerationReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<string>("AppealDecision")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("AppealDecisionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("AppealReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid?>("AppellantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DecidedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Decision")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("EnforcementActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("ReporterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TargetKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.HasIndex("ReporterId", "TargetKind", "TargetId")
+                        .IsUnique();
+
+                    b.ToTable("ModerationReports", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_ModerationReports_Status", "[Status] IN ('Open','Resolved','Appealed','Closed')");
+
+                            t.HasCheckConstraint("CK_ModerationReports_Target", "[TargetKind] IN ('User','Review','ChatMessage')");
                         });
                 });
 
@@ -838,6 +1091,43 @@ namespace Ayarla.Infrastructure.Migrations
                     b.HasIndex("TargetId", "CreatedAt");
 
                     b.ToTable("TrustAuditEvents", "dbo");
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.UserBlock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<Guid>("BlockedId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BlockerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BlockedId");
+
+                    b.HasIndex("BlockerId", "BlockedId")
+                        .IsUnique();
+
+                    b.ToTable("UserBlocks", "dbo");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.UserNotification", b =>
@@ -1317,6 +1607,9 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsModerationHidden")
+                        .HasColumnType("bit");
+
                     b.Property<Guid>("SenderId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1735,6 +2028,9 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsModerationHidden")
+                        .HasColumnType("bit");
+
                     b.Property<int>("Rating")
                         .HasColumnType("int");
 
@@ -1861,6 +2157,21 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Navigation("Business");
                 });
 
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.ConsumedLocationProof", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.DevicePushToken", b =>
                 {
                     b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", "User")
@@ -1870,6 +2181,36 @@ namespace Ayarla.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.EmployeeInvitation", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("InviterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.ModerationReport", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReporterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.NotificationOutbox", b =>
@@ -1892,6 +2233,21 @@ namespace Ayarla.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Outbox");
+                });
+
+            modelBuilder.Entity("Ayarla.Domain.Entities.Shared.UserBlock", b =>
+                {
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("BlockedId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ayarla.Domain.Entities.Shared.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("BlockerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.UserRoleAssignment", b =>

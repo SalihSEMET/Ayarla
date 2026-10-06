@@ -35,6 +35,7 @@ public sealed class AccountEmailQueue(AppDbContext context, ISecuritySecretProte
         var link = $"{baseUrl.TrimEnd('/')}/account-link?purpose={Uri.EscapeDataString(template)}&token={Uri.EscapeDataString(token ?? string.Empty)}";
         var message = template switch
         {
+            "employee-invitation" => new AccountEmailMessage(recipient, "Ayarla çalışan daveti", $"İşletme davetini Ayarla hesabına giriş yaparak incele: {baseUrl.TrimEnd('/')}/trust-center?invitationToken={Uri.EscapeDataString(token ?? string.Empty)}\nDavet 24 saat geçerlidir. Kabul etmeden üyelik oluşturulmaz."),
             "verify-email" => new AccountEmailMessage(recipient, "Ayarla e-posta doğrulaması", $"E-posta adresini doğrula: {link}\nBağlantı 24 saat içinde kullanılmalıdır."),
             "reset-password" => new AccountEmailMessage(recipient, "Ayarla parola sıfırlama", $"Parolanı sıfırla: {link}\nBağlantı 30 dakika içinde kullanılmalıdır. Bu isteği sen yapmadıysan yok say."),
             "password-changed" => new AccountEmailMessage(recipient, "Ayarla parolan değişti", "Hesap parolan değiştirildi ve önceki oturumlar kapatıldı. Bu işlem sana ait değilse hesabını kurtar ve destek ekibine ulaş."),

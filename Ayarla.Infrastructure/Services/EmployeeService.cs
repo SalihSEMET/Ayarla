@@ -21,29 +21,10 @@ public sealed class EmployeeService : IEmployeeService
         _timeProvider = timeProvider;
     }
 
-    public async Task<Guid> CreateEmployeeAsync(CreateEmployeeDto request)
+    public Task<Guid> CreateEmployeeAsync(CreateEmployeeDto request)
     {
-        var tenantId = GetRequiredTenantId();
-        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
-        var user = await _context.Users.SingleOrDefaultAsync(candidate =>
-            candidate.NormalizedEmail == normalizedEmail)
-            ?? throw new ResourceNotFoundException(
-                "The employee must register an Ayarla account before being added to a business.");
-
-        var existingProfile = await _context.Employees
-            .IgnoreQueryFilters()
-            .AnyAsync(employee => employee.TenantId == tenantId && employee.UserId == user.Id);
-        if (existingProfile)
-        {
-            throw new ConflictException("This user is already an employee of the tenant.");
-        }
-
-        var employee = ExecuteValidated(() => Employee.Create(tenantId, user.Id, request.Title));
-        var employeeRole = UserRoleAssignment.Create(user.Id, UserRole.Employee, tenantId);
-        _context.Employees.Add(employee);
-        _context.UserRoleAssignments.Add(employeeRole);
-        await _context.SaveChangesAsync();
-        return employee.Id;
+        GetRequiredTenantId();
+        throw new RequestValidationException("Çalışan doğrudan eklenemez. Çalışan daveti oluştur ve kişinin onayını bekle.");
     }
 
     public Task<List<EmployeeDto>> GetAllEmployeesAsync() =>

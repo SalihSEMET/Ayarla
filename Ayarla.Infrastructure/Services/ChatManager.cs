@@ -34,11 +34,17 @@ public sealed class ChatManager : IChatManager
         }
 
         await EnsureActiveCustomerAsync(customerId);
+        var reference = await _context.Businesses.AsNoTracking().Where(x => x.Id == businessId && x.VerificationStatus == BusinessVerificationStatus.Verified)
+            .Select(x => new { x.OwnerId }).SingleOrDefaultAsync() ?? throw new ResourceNotFoundException("Business not found.");
         await using var transaction = await _context.Database.BeginTransactionAsync(
             IsolationLevel.Serializable);
+        await TrustOperationGuard.LockUsersAsync(_context, customerId, reference.OwnerId);
+        await BusinessBookingLock.AcquireByIdAsync(_context, businessId);
+        await EnsureActiveCustomerAsync(customerId);
+        await TrustOperationGuard.EnsureNotBlockedAsync(_context, customerId, reference.OwnerId);
         var business = await _context.Businesses
             .AsNoTracking()
-            .Where(item => item.Id == businessId)
+            .Where(item => item.Id == businessId && item.VerificationStatus == BusinessVerificationStatus.Verified && item.Owner.IsActive && !item.Owner.IsTrustSuspended)
             .Select(item => new { item.Id, item.TenantId, item.Name, item.TimeZoneId })
             .SingleOrDefaultAsync()
             ?? throw new ResourceNotFoundException("Business not found.");
@@ -101,7 +107,7 @@ public sealed class ChatManager : IChatManager
                     conversation.LastMessageAtUtc,
                     business.TimeZoneId,
                     LastMessagePreview = _context.ChatMessages.IgnoreQueryFilters()
-                        .Where(message => message.IsActive &&
+                        .Where(message => message.IsActive && !message.IsModerationHidden &&
                             message.TenantId == conversation.TenantId &&
                             message.ConversationId == conversation.Id)
                         .OrderByDescending(message => message.SentAtUtc)
@@ -170,7 +176,7 @@ public sealed class ChatManager : IChatManager
             .Where(message =>
                 message.TenantId == access.TenantId &&
                 message.ConversationId == conversationId &&
-                message.IsActive);
+                message.IsActive && !message.IsModerationHidden);
         if (beforeUtc.HasValue)
         {
             var boundaryUtc = beforeUtc.Value.UtcDateTime;
@@ -235,6 +241,15 @@ public sealed class ChatManager : IChatManager
         var access = await GetConversationAccessAsync(actor, conversationId);
         await using var transaction = await _context.Database.BeginTransactionAsync(
             IsolationLevel.ReadCommitted);
+        var businessReference = await _context.Businesses.AsNoTracking().Where(x => x.TenantId == access.TenantId)
+            .Select(x => new { x.Id, x.OwnerId }).SingleAsync();
+        await TrustOperationGuard.LockUsersAsync(_context, actor.UserId, access.CustomerId, businessReference.OwnerId);
+        await BusinessBookingLock.AcquireByIdAsync(_context, businessReference.Id);
+        _ = await GetConversationAccessAsync(actor, conversationId);
+        if (!await _context.Businesses.AnyAsync(x => x.Id == businessReference.Id && x.VerificationStatus == BusinessVerificationStatus.Verified && x.Owner.IsActive && !x.Owner.IsTrustSuspended))
+            throw new ForbiddenException("İşletme yeni mesajlaşmaya açık değil.");
+        await TrustOperationGuard.EnsureNotBlockedAsync(_context, actor.UserId, access.CustomerId);
+        await TrustOperationGuard.EnsureNotBlockedAsync(_context, businessReference.OwnerId, access.CustomerId);
         var sentAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var lockedConversations = await _context.Conversations
             .IgnoreQueryFilters()
@@ -264,7 +279,7 @@ public sealed class ChatManager : IChatManager
                 message.ClientMessageId,
                 message.SenderId,
                 SenderName = message.Sender.FirstName + " " + message.Sender.LastName,
-                message.Body,
+                Body = message.IsModerationHidden ? "[Moderasyon nedeniyle kaldırıldı]" : message.Body,
                 message.SentAtUtc
             })
             .SingleOrDefaultAsync();
@@ -355,7 +370,7 @@ public sealed class ChatManager : IChatManager
 
     private async Task<ActorScope> ResolveActorScopeAsync(ChatActor actor)
     {
-        if (actor.UserId == Guid.Empty || !await _context.Users.AnyAsync(user => user.Id == actor.UserId))
+        if (actor.UserId == Guid.Empty || !await _context.Users.AnyAsync(user => user.Id == actor.UserId && !user.IsTrustSuspended))
         {
             throw new AuthenticationFailedException("An active user is required.");
         }
@@ -385,7 +400,7 @@ public sealed class ChatManager : IChatManager
 
     private async Task EnsureActiveCustomerAsync(Guid customerId)
     {
-        if (!await _context.Users.AnyAsync(user => user.Id == customerId))
+        if (!await _context.Users.AnyAsync(user => user.Id == customerId && !user.IsTrustSuspended))
         {
             throw new AuthenticationFailedException("An active user is required.");
         }

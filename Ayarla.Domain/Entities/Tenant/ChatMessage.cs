@@ -6,6 +6,7 @@ namespace Ayarla.Domain.Entities.Tenant;
 
 public sealed class ChatMessage : BaseEntity, ITenantOwned
 {
+    public bool IsModerationHidden { get; set; }
     public const int MaximumBodyLength = 2000;
 
     private ChatMessage()

@@ -65,6 +65,13 @@ const adminRoot = (scope: SessionQueryScope) =>
   [...sessionScope(scope), 'admin'] as const;
 
 export const queryKeys = {
+  trust: {
+    all: (scope: SessionQueryScope) => [...sessionScope(scope), 'trust'] as const,
+    invitations: (scope: SessionQueryScope, owner: boolean, token?: string) => [...sessionScope(scope), 'trust', 'invitations', owner, token ?? 'inbox'] as const,
+    reports: (scope: SessionQueryScope, admin: boolean) => [...sessionScope(scope), 'trust', 'reports', admin] as const,
+    blocks: (scope: SessionQueryScope) => [...sessionScope(scope), 'trust', 'blocks'] as const,
+    business: (scope: SessionQueryScope) => [...sessionScope(scope), 'trust', 'business'] as const,
+  },
   security: {
     all: (scope: SessionQueryScope) => [...sessionScope(scope), 'account-security'] as const,
     profile: (scope: SessionQueryScope) => [...sessionScope(scope), 'account-security', 'profile'] as const,

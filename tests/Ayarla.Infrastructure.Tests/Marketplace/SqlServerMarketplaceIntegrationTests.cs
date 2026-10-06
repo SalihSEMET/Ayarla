@@ -361,6 +361,7 @@ public sealed class SqlServerMarketplaceIntegrationTests
     {
         TenantId = tenant.Id,
         OwnerId = owner.Id,
+        VerificationStatus = Ayarla.Domain.Enums.BusinessVerificationStatus.Verified,
         Name = name,
         Category = "Personal Care",
         Location = new Point(longitude, latitude) { SRID = 4326 },

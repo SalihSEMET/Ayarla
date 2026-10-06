@@ -154,6 +154,7 @@ public sealed class SqlServerBookingIntegrationTests
         {
             TenantId = firstTenant.Id,
             OwnerId = owner.Id,
+            VerificationStatus = Ayarla.Domain.Enums.BusinessVerificationStatus.Verified,
             Name = "First Business",
             Category = "Barber",
             Location = new Point(29.03, 40.99) { SRID = 4326 },
@@ -168,6 +169,7 @@ public sealed class SqlServerBookingIntegrationTests
         {
             TenantId = secondTenant.Id,
             OwnerId = owner.Id,
+            VerificationStatus = Ayarla.Domain.Enums.BusinessVerificationStatus.Verified,
             Name = "Second Business",
             Category = "Salon",
             Location = new Point(29.00, 41.04) { SRID = 4326 },

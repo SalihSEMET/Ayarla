@@ -91,6 +91,7 @@ export function CustomerAccountScreen() {
       <AppCard style={styles.accountCard}>
         <AppText variant="heading">{session?.email}</AppText>
         <AppButton label="Hesap güvenliği ve cihaz oturumları" variant="secondary" onPress={() => router.push('/account-security' as Href)} />
+        <AppButton label="Güven merkezi, davetler ve itirazlar" variant="secondary" onPress={() => router.push('/trust-center' as Href)} />
         <AppText muted variant="caption">
           Müşteri hesabı
         </AppText>

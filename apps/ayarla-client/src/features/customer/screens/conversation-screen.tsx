@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
@@ -183,6 +183,10 @@ export function ConversationScreen() {
                 ]}>
                 <AppText variant="caption">{mine ? 'Sen' : message.senderName}</AppText>
                 <AppText>{message.body}</AppText>
+                {!mine ? <>
+                  <AppButton label="Mesajı şikâyet et" variant="ghost" onPress={() => router.push(`/trust-center?kind=ChatMessage&targetId=${encodeURIComponent(message.messageId)}` as Href)} />
+                  <AppButton label="Kullanıcıyı şikâyet et / engelle" variant="ghost" onPress={() => router.push(`/trust-center?kind=User&targetId=${encodeURIComponent(message.senderId)}` as Href)} />
+                </> : null}
                 <AppText muted variant="caption">
                   {formatDateTime(message.sentAtUtc, conversation?.timeZoneId)}
                 </AppText>

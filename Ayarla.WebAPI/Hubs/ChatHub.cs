@@ -56,8 +56,11 @@ public sealed class ChatHub : Hub
         }
 
         await Clients.Group(ChatGroups.ForConversation(conversationId)).SendAsync(
-            MessageReceivedEvent,
-            message,
+            "ConversationChanged",
+            new { conversationId },
             Context.ConnectionAborted);
+        // Group membership can outlive a suspension or role revocation. Broadcast no content;
+        // recipients must fetch through the current database-backed access guard.
+        await Clients.Caller.SendAsync(MessageAcknowledgedEvent, message, Context.ConnectionAborted);
     }
 }

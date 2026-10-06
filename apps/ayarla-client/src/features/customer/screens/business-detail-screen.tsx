@@ -201,6 +201,7 @@ export function BusinessDetailScreen() {
               <AppText variant="bodyStrong">{'★'.repeat(review.rating)}</AppText>
             </View>
             {review.comment ? <AppText>{review.comment}</AppText> : null}
+            <AppButton label="Yorumu şikâyet et" variant="ghost" onPress={() => router.push(`/trust-center?kind=Review&targetId=${encodeURIComponent(review.id)}` as Href)} />
             <AppText muted variant="caption">
               {formatDateTime(review.createdAt, detail.timeZoneId)}
             </AppText>

@@ -4,6 +4,8 @@ namespace Ayarla.Application.DTOs.Business;
 
 public class RegisterBusinessDto
 {
+    public Guid ApplicationId { get; set; }
+    [StringLength(64)] public string? MfaCode { get; set; }
     [Required]
     [StringLength(100, MinimumLength = 2)]
     public string OwnerFirstName { get; set; } = string.Empty;

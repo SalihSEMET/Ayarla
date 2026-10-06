@@ -49,6 +49,7 @@ public partial class AppDbContext : DbContext
         ConfigureOperationalModel(modelBuilder);
         ConfigureNotificationModel(modelBuilder);
         ConfigureIdentityTrustModel(modelBuilder);
+        ConfigureTrustOperationsModel(modelBuilder);
         ConfigureCommonRules(modelBuilder);
     }
 

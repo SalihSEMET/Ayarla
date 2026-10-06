@@ -6,6 +6,7 @@ namespace Ayarla.Domain.Entities.Tenant;
 
 public class Review : BaseEntity, ITenantOwned
 {
+    public bool IsModerationHidden { get; set; }
     public Guid TenantId { get; set; }
     public SharedTenant Tenant { get; set; } = null!;
     public Guid AppointmentId { get; set; }

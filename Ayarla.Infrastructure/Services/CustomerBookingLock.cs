@@ -13,7 +13,7 @@ internal static class CustomerBookingLock
     {
         var lockedCustomers = await context.Users
             .IgnoreQueryFilters()
-            .Where(customer => customer.Id == customerId && customer.IsActive)
+            .Where(customer => customer.Id == customerId && customer.IsActive && !customer.IsTrustSuspended)
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(
                     customer => customer.AppointmentBookingRevision,

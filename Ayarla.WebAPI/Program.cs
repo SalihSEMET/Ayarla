@@ -25,6 +25,7 @@ using Microsoft.AspNetCore.SignalR;
 using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.WebAPI.BackgroundJobs;
 using Ayarla.WebAPI.Errors;
+using Ayarla.WebAPI.Middleware;
 using Hangfire;
 using Hangfire.SqlServer;
 using Microsoft.AspNetCore.DataProtection;
@@ -141,6 +142,9 @@ else
 builder.Services.AddScoped<IBusinessService, BusinessService>();
 builder.Services.AddScoped<IBusinessProfileManager, BusinessProfileManager>();
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
+builder.Services.AddScoped<EmployeeInvitationService>();
+builder.Services.AddScoped<BusinessTrustService>();
+builder.Services.AddScoped<ModerationService>();
 builder.Services.AddScoped<IEmployeePortalService, EmployeePortalService>();
 builder.Services.AddScoped<IEmployeeServiceManager, EmployeeServiceManager>();
 builder.Services.AddScoped<IEmployeeScheduleManager, EmployeeScheduleManager>();
@@ -406,6 +410,7 @@ app.UseHttpsRedirection();
 app.UseCors(clientCorsPolicy);
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UseMiddleware<TrustSuspensionMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();

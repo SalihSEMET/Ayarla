@@ -85,7 +85,7 @@ export const ownerApi = {
     authenticatedRequest<Employee[]>('/api/employee', { signal }),
 
   createEmployee: (request: CreateEmployeeRequest) =>
-    authenticatedRequest<ApiMessage & { employeeId: string }>('/api/employee', {
+    authenticatedRequest<{ invitationId: string }>('/api/employee-invitations', {
       body: request,
       method: 'POST',
     }),

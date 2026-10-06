@@ -411,7 +411,7 @@ public sealed class AppointmentManager : IAppointmentManager
 
         var business = await _context.Businesses
             .AsNoTracking()
-            .Where(business => business.Id == businessId)
+            .Where(business => business.Id == businessId && business.VerificationStatus == BusinessVerificationStatus.Verified && business.Owner.IsActive && !business.Owner.IsTrustSuspended)
             .Select(business => new
             {
                 business.Id,

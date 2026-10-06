@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { randomUUID } from 'expo-crypto';
 import { Link, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -29,6 +30,7 @@ const registerBusinessSchema = z.object({
   ownerLastName: z.string().trim().min(2, 'Soyad en az 2 karakter olmalı.'),
   ownerEmail: z.email('Geçerli bir e-posta adresi gir.'),
   ownerPassword: z.string().min(10, 'Şifre en az 10 karakter olmalı.'),
+  mfaCode: z.string().max(64).optional(),
   businessName: z.string().trim().min(2, 'İşletme adı en az 2 karakter olmalı.'),
   category: z.string().trim().min(2, 'Kategori en az 2 karakter olmalı.'),
   provinceId: z.number().int().positive('Şehir seçmelisin.'),
@@ -68,6 +70,7 @@ export function RegisterBusinessScreen() {
     'locating' | 'verifying' | 'registering' | null
   >(null);
   const activeSubmission = useRef<AbortController | null>(null);
+  const applicationId = useRef(randomUUID());
   const districtRequest = useRef<AbortController | null>(null);
   const neighborhoodRequest = useRef<AbortController | null>(null);
   const registrationStarted = useRef(false);
@@ -200,6 +203,8 @@ export function RegisterBusinessScreen() {
 
       setSubmissionPhase('verifying');
       const verification = await locationApi.verifyBusiness({
+        applicationId: applicationId.current,
+        ownerEmail: values.ownerEmail,
         addressDetail: values.addressDetail,
         deviceAccuracyMeters: deviceLocation.accuracyMeters,
         deviceLatitude: deviceLocation.latitude,
@@ -215,6 +220,7 @@ export function RegisterBusinessScreen() {
       setSubmissionPhase('registering');
       await registerBusiness({
         ...values,
+        applicationId: applicationId.current,
         locationVerificationToken: verification.verificationToken,
       });
       if (isCurrentSubmission()) {
@@ -332,6 +338,9 @@ export function RegisterBusinessScreen() {
         )}
       />
 
+      <Controller control={control} name="mfaCode" render={({ field }) => (
+        <AppTextField label="Mevcut hesabının MFA / kurtarma kodu (varsa)" editable={!submitting} value={field.value ?? ''} onChangeText={field.onChange} autoCapitalize="none" maxLength={64} />
+      )} />
       <AppText style={styles.sectionTitle} variant="bodyStrong">
         İşletme bilgileri
       </AppText>

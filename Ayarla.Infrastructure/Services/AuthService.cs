@@ -440,6 +440,7 @@ public class AuthService : IAuthService
             EmailVerified = user.EmailVerifiedAtUtc is not null,
             MfaEnabled = user.ProtectedMfaSecret is not null,
             MfaVerified = mfaVerified,
+            IsTrustSuspended = user.IsTrustSuspended,
             TenantId = tenantId,
             Roles = effectiveRoles,
             Tenants = tenants

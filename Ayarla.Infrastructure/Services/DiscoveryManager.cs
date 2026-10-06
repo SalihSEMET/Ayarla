@@ -32,7 +32,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
         double? radiusKilometers = origin is null
             ? null
             : request.RadiusKilometers ?? DefaultRadiusKilometers;
-        var query = ApplyFilters(_context.Businesses.AsNoTracking(), request, origin, radiusKilometers);
+        var query = ApplyFilters(_context.Businesses.AsNoTracking().Where(x => x.VerificationStatus == BusinessVerificationStatus.Verified && x.Owner.IsActive && !x.Owner.IsTrustSuspended), request, origin, radiusKilometers);
         var candidateQuery = ProjectCandidates(query, origin);
         var atUtc = _timeProvider.GetUtcNow();
 
@@ -82,7 +82,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
 
         var business = await _context.Businesses
             .AsNoTracking()
-            .Where(item => item.Id == businessId)
+            .Where(item => item.Id == businessId && item.VerificationStatus == BusinessVerificationStatus.Verified && item.Owner.IsActive && !item.Owner.IsTrustSuspended)
             .Select(item => new BusinessDetailCandidate
             {
                 BusinessId = item.Id,

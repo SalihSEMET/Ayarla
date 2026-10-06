@@ -413,7 +413,7 @@ public sealed class QueueManager : IQueueManager
     {
         var referenceTime = atUtc ?? UtcNow();
         var business = await _context.Businesses.IgnoreQueryFilters().AsNoTracking()
-            .Include(item => item.Tenant).Include(item => item.OpeningHours).SingleOrDefaultAsync(item => item.Id == businessId)
+            .Include(item => item.Tenant).Include(item => item.OpeningHours).SingleOrDefaultAsync(item => item.Id == businessId && item.IsActive && item.VerificationStatus == BusinessVerificationStatus.Verified && item.Owner.IsActive && !item.Owner.IsTrustSuspended)
             ?? throw new ResourceNotFoundException("Business not found.");
         var service = await _context.EmployeeServices.IgnoreQueryFilters().AsNoTracking()
             .Include(item => item.Employee)

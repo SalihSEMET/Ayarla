@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -54,6 +55,7 @@ function getServicePriceError(value: string) {
 }
 
 export function OwnerTeamScreen() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
@@ -98,10 +100,10 @@ export function OwnerTeamScreen() {
 
   const createEmployee = useMutation({
     mutationFn: () => ownerApi.createEmployee({ email: email.trim(), title: title.trim() }),
-    onSuccess: async (result) => {
+    onSuccess: async () => {
       setEmail('');
       setTitle('');
-      setSelectedEmployeeId(result.employeeId);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.trust.all(queryScope) });
       await queryClient.invalidateQueries({
         queryKey: queryKeys.owner.employees(queryScope),
       });
@@ -264,8 +266,8 @@ export function OwnerTeamScreen() {
 
       <AppCard style={styles.form}>
         <SectionHeading
-          description="Çalışanın önce Ayarla müşteri hesabını oluşturmuş olması gerekir."
-          title="Çalışan ekle"
+          description="Çalışanın önce Ayarla hesabı oluşturması gerekir. Kişi daveti kabul edene kadar üyelik ve çalışan profili oluşturulmaz."
+          title="Çalışan davet et"
         />
         <View style={styles.formRow}>
           <View style={styles.grow}>
@@ -283,10 +285,12 @@ export function OwnerTeamScreen() {
         </View>
         <AppButton
           disabled={!employeeFormValid}
-          label="Ekibe ekle"
+          label="Davet gönder"
           loading={createEmployee.isPending}
           onPress={() => createEmployee.mutate()}
         />
+        {createEmployee.isSuccess ? <AppText>Davet oluşturuldu. Çalışanın kabulünü bekliyor.</AppText> : null}
+        <AppButton label="Davetleri yönet" variant="secondary" onPress={() => router.push('/trust-center' as Href)} />
       </AppCard>
 
       {employees.isPending ? <LoadingState label="Ekip yükleniyor…" /> : null}

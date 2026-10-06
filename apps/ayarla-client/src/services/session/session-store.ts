@@ -41,6 +41,7 @@ export type Session = {
   emailVerified?: boolean;
   mfaEnabled?: boolean;
   mfaVerified?: boolean;
+  isTrustSuspended?: boolean;
 };
 
 type SessionStatus =
@@ -106,6 +107,7 @@ function toSession(response: AuthResponse): Session {
     emailVerified: response.emailVerified ?? false,
     mfaEnabled: response.mfaEnabled ?? false,
     mfaVerified: response.mfaVerified ?? false,
+    isTrustSuspended: response.isTrustSuspended ?? false,
     refreshTokenExpiresAtUtc: response.refreshTokenExpiresAtUtc,
     roles: response.roles,
     tenantId: response.tenantId,

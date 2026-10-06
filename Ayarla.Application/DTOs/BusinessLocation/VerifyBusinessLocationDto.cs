@@ -4,6 +4,8 @@ namespace Ayarla.Application.DTOs.BusinessLocation;
 
 public sealed class VerifyBusinessLocationDto
 {
+    public Guid ApplicationId { get; init; }
+    [Required, EmailAddress, StringLength(320)] public string OwnerEmail { get; init; } = string.Empty;
     [Range(1, 81)]
     public int ProvinceId { get; init; }
 

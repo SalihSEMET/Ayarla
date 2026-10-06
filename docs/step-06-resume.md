@@ -1,5 +1,21 @@
 # Adım 6 — Kesinti sonrası devam kaydı
 
+## Son kullanıcı kontrolü ve ara düzeltme — 2026-10-06
+
+6. adım kapanışından sonra kullanıcı sunucuların açılmasını, ardından işletme
+kaydındaki API bağlantı hatasının çözülmesini istedi. API HTTP 5165 üzerinde
+açıktı; ön yüz API ortam ayarı aktarılmadığı için HTTPS 7181'e gidiyordu.
+`codex/fix-local-api-connection` branch'inde yerel development web varsayılanı
+hizalandı, açık HTTPS/uzak API adresleri korundu. Kod commit'i `7f5f0f6`;
+[ara düzeltme kaydı](local-api-connection-fix.md) kapsamı ve devam noktasını içerir.
+
+Ön yüz doğru API ayarıyla yeniden açıldı; API korunarak kullanıcı kontrolü için
+5165/8081 sunucuları açık bırakılır. Gmail gönderimi kapalıdır. Typecheck/lint
+başarılı, yerel davranış testi çalıştırılmadı; GitHub otomatik CI açık kalır.
+Bu ara düzeltme main'e teslim edilir ve durulur. **7. adım için hâlâ izin yoktur.**
+Aşağıdaki kapanışta geçen "sunucu başlangıcı yapılmadı" ifadesi yalnız önceki
+6. adım geliştirme/kapanış işlemlerini anlatır; sonraki kullanıcı iznini kapsamaz.
+
 ## Güncel durum — 2026-10-06 tamamlanma kaydı
 
 Kullanıcı geri dönerek altıncı adımın tamamen bitirilmesini istedi. Önceki bekleme

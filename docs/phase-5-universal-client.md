@@ -82,9 +82,15 @@ pnpm install
 cp .env.example .env
 ```
 
-For browser development, the default API address is
-`https://localhost:7181`. The API CORS allowlist includes Expo Web's local port
-in Development. A deployed web origin must be added through
+For local browser development, use `http://localhost:5165` with the backend's
+`--launch-profile http`. An unconfigured development web bundle opened on a
+loopback host also uses this profile. An explicit `EXPO_PUBLIC_API_URL` takes
+precedence; use `https://localhost:7181` for `--launch-profile https` and trust
+the development certificate. Native and production defaults are unchanged;
+deployed builds must explicitly configure a reachable HTTPS API. See the
+[local connection fix](local-api-connection-fix.md) for the fallback boundaries.
+The API CORS allowlist includes Expo Web's local port in Development.
+A deployed web origin must be added through
 `Cors__AllowedOrigins__0`, `Cors__AllowedOrigins__1`, and so on.
 
 A physical phone cannot reach the computer through `localhost`. For LAN

@@ -525,6 +525,10 @@ DB'sine uygulandı; eski işletmenin onay bekleme ve audit kaydı doğrulandı.
 ve [sonraki çalışma notu](step-06-resume.md) günceldir. Git tesliminin kesin SHA'sı
 son teslim mesajı ve uzak `main` referansından doğrulanır.
 Yerel test duraklaması sürer; GitHub otomatik CI testleri açık kalır. 7. adım için izin yoktur.
+6. adım sonrası kullanıcı kontrolünde görülen yerel API HTTP/HTTPS port
+uyumsuzluğu ayrı bir ara düzeltme olarak ele alındı; kaynak değişikliği ve
+çalışma sınırları [yerel API bağlantısı kaydında](local-api-connection-fix.md)
+bulunur. Ana adım sırası değişmedi.
 Her ana adım ayrı `codex/` branch'inde ilerler, önemli alt işler İngilizce
 commit'lerle kaydedilir, `main` branch'ine gönderilir ve adım sonunda durulur.
 

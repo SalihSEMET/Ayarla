@@ -41,6 +41,7 @@ export type Session = {
   emailVerified?: boolean;
   mfaEnabled?: boolean;
   mfaVerified?: boolean;
+  businessOwnerAssuranceRequired?: boolean;
   isTrustSuspended?: boolean;
 };
 
@@ -107,6 +108,7 @@ function toSession(response: AuthResponse): Session {
     emailVerified: response.emailVerified ?? false,
     mfaEnabled: response.mfaEnabled ?? false,
     mfaVerified: response.mfaVerified ?? false,
+    businessOwnerAssuranceRequired: response.businessOwnerAssuranceRequired ?? true,
     isTrustSuspended: response.isTrustSuspended ?? false,
     refreshTokenExpiresAtUtc: response.refreshTokenExpiresAtUtc,
     roles: response.roles,

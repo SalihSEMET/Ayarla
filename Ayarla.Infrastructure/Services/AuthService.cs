@@ -19,14 +19,17 @@ public class AuthService : IAuthService
     private readonly TimeProvider _timeProvider;
     private readonly IPushDeviceService _pushDeviceService;
     private readonly IAccountSecurityService? _accountSecurity;
+    private readonly BusinessOwnerAccessOptions _businessOwnerAccessOptions = new();
     private static readonly string DummyPasswordHash = BCrypt.Net.BCrypt.HashPassword("not-an-account-password");
 
     public AuthService(IIdentityRepository identityRepository, IJwtProvider jwtProvider,
         IRefreshTokenProvider refreshTokenProvider, JwtOptions jwtOptions, TimeProvider timeProvider,
-        IPushDeviceService pushDeviceService, IAccountSecurityService accountSecurity)
+        IPushDeviceService pushDeviceService, IAccountSecurityService accountSecurity,
+        BusinessOwnerAccessOptions? businessOwnerAccessOptions = null)
         : this(identityRepository, jwtProvider, refreshTokenProvider, jwtOptions, timeProvider, pushDeviceService)
     {
         _accountSecurity = accountSecurity;
+        _businessOwnerAccessOptions = businessOwnerAccessOptions ?? new BusinessOwnerAccessOptions();
     }
 
     public AuthService(
@@ -397,7 +400,7 @@ public class AuthService : IAuthService
             session.FamilyId, session.SecurityRevision, session.MfaVerified);
     }
 
-    private static AuthResponseDto BuildResponse(
+    private AuthResponseDto BuildResponse(
         AppUser user,
         IReadOnlyCollection<UserRoleAssignment> assignments,
         Guid? tenantId,
@@ -440,6 +443,8 @@ public class AuthService : IAuthService
             EmailVerified = user.EmailVerifiedAtUtc is not null,
             MfaEnabled = user.ProtectedMfaSecret is not null,
             MfaVerified = mfaVerified,
+            BusinessOwnerAssuranceRequired = _businessOwnerAccessOptions.RequireVerifiedAccount ||
+                effectiveRoles.Contains(nameof(UserRole.SuperAdmin)),
             IsTrustSuspended = user.IsTrustSuspended,
             TenantId = tenantId,
             Roles = effectiveRoles,

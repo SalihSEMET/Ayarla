@@ -1,13 +1,16 @@
 using System.Security.Claims;
 using Ayarla.Domain.Enums;
+using Ayarla.Infrastructure.Authentication;
 using Microsoft.AspNetCore.Authorization;
 
 namespace Ayarla.WebAPI.Authorization;
 
 public static class AuthorizationServiceCollectionExtensions
 {
-    public static IServiceCollection AddAyarlaAuthorization(this IServiceCollection services)
+    public static IServiceCollection AddAyarlaAuthorization(this IServiceCollection services,
+        BusinessOwnerAccessOptions? businessOwnerAccessOptions = null)
     {
+        var accessOptions = businessOwnerAccessOptions ?? new BusinessOwnerAccessOptions();
         services.AddAuthorization(options =>
         {
             options.FallbackPolicy = new AuthorizationPolicyBuilder()
@@ -18,7 +21,7 @@ public static class AuthorizationServiceCollectionExtensions
                 policy.RequireRole(nameof(UserRole.SuperAdmin)).RequireClaim("email_verified", "true").RequireClaim("amr", "mfa"));
             options.AddPolicy(AuthorizationPolicies.BusinessOwner, policy =>
                 policy.RequireRole(nameof(UserRole.BusinessOwner))
-                    .RequireClaim("email_verified", "true").RequireClaim("amr", "mfa")
+                    .RequireAssertion(context => HasPrivilegedAssurance(context, accessOptions))
                     .RequireAssertion(HasValidTenantScope));
             options.AddPolicy(AuthorizationPolicies.Employee, policy =>
                 policy.RequireRole(nameof(UserRole.Employee))
@@ -27,11 +30,11 @@ public static class AuthorizationServiceCollectionExtensions
                 policy.RequireRole(nameof(UserRole.Customer)));
             options.AddPolicy(AuthorizationPolicies.QueueStaff, policy =>
                 policy.RequireRole(nameof(UserRole.BusinessOwner), nameof(UserRole.Employee))
-                    .RequireAssertion(HasPrivilegedAssurance)
+                    .RequireAssertion(context => HasPrivilegedAssurance(context, accessOptions))
                     .RequireAssertion(HasValidTenantScope));
             options.AddPolicy(AuthorizationPolicies.AppointmentStaff, policy =>
                 policy.RequireRole(nameof(UserRole.BusinessOwner), nameof(UserRole.Employee))
-                    .RequireAssertion(HasPrivilegedAssurance)
+                    .RequireAssertion(context => HasPrivilegedAssurance(context, accessOptions))
                     .RequireAssertion(HasValidTenantScope));
         });
 
@@ -43,7 +46,8 @@ public static class AuthorizationServiceCollectionExtensions
             context.User.FindFirstValue("tenant_id"),
             out var tenantId) && tenantId != Guid.Empty;
 
-    private static bool HasPrivilegedAssurance(AuthorizationHandlerContext context) =>
-        !context.User.IsInRole(nameof(UserRole.BusinessOwner)) ||
+    private static bool HasPrivilegedAssurance(AuthorizationHandlerContext context, BusinessOwnerAccessOptions options) =>
+        !options.RequiresAssurance(context.User.IsInRole(nameof(UserRole.BusinessOwner)),
+            context.User.IsInRole(nameof(UserRole.SuperAdmin))) ||
         (context.User.HasClaim("email_verified", "true") && context.User.HasClaim("amr", "mfa"));
 }

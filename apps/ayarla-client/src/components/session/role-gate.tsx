@@ -1,5 +1,6 @@
 import { Redirect, Slot, type Href } from 'expo-router';
 
+import { hasPrivilegedAccountAccess } from '@/services/session/session-assurance';
 import {
   getSessionHome,
   type SessionMode,
@@ -23,7 +24,7 @@ export function RoleGate({ expectedMode }: RoleGateProps) {
   }
   if (session?.isTrustSuspended) return <Redirect href={'/trust-center' as Href} />;
   if ((expectedMode === 'owner' || expectedMode === 'admin') &&
-      (!session?.emailVerified || !session.mfaVerified)) {
+      !hasPrivilegedAccountAccess(session, expectedMode)) {
     return <Redirect href={'/account-security' as Href} />;
   }
 

@@ -15,6 +15,7 @@ import { spacing } from '@/constants/theme';
 import { trustApi, type Invitation, type TrustReport } from '@/services/api/trust-api';
 import { queryKeys, type SessionQueryScope } from '@/services/query/query-keys';
 import { isCurrentSessionQueryScope, useOptionalSessionQueryScope } from '@/services/query/use-session-query-scope';
+import { hasPrivilegedAccountAccess } from '@/services/session/session-assurance';
 import { useSessionStore } from '@/services/session/session-store';
 
 const gap = { gap: spacing.md };
@@ -45,7 +46,7 @@ function TrustCenterContent({ scope }: { scope: SessionQueryScope }) {
   const session = useSessionStore(state => state.session);
   const suspended = Boolean(session?.isTrustSuspended);
   const admin = !suspended && scope.mode === 'admin' && Boolean(session?.emailVerified && session?.mfaVerified);
-  const owner = !suspended && scope.mode === 'owner' && Boolean(session?.emailVerified && session?.mfaVerified);
+  const owner = !suspended && scope.mode === 'owner' && hasPrivilegedAccountAccess(session, 'owner');
   const client = useQueryClient();
   const [reason, setReason] = useState('');
   const [targetId, setTargetId] = useState(typeof params.targetId === 'string' ? params.targetId : '');

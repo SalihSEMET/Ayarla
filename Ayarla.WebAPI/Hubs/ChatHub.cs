@@ -1,5 +1,6 @@
 using Ayarla.Application.DTOs.Chat;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.Infrastructure.Authentication;
 using Ayarla.WebAPI.Authentication;
 using Ayarla.WebAPI.Realtime;
 using Microsoft.AspNetCore.Authorization;
@@ -14,16 +15,18 @@ public sealed class ChatHub : Hub
     public const string MessageAcknowledgedEvent = "MessageAcknowledged";
 
     private readonly IChatManager _chatManager;
+    private readonly BusinessOwnerAccessOptions _businessOwnerAccessOptions;
 
-    public ChatHub(IChatManager chatManager)
+    public ChatHub(IChatManager chatManager, BusinessOwnerAccessOptions? businessOwnerAccessOptions = null)
     {
         _chatManager = chatManager;
+        _businessOwnerAccessOptions = businessOwnerAccessOptions ?? new BusinessOwnerAccessOptions();
     }
 
     public async Task JoinConversation(Guid conversationId)
     {
         var actor = (Context.User ?? throw new HubException("Authentication is required."))
-            .ToChatActor();
+            .ToChatActor(_businessOwnerAccessOptions);
         await _chatManager.EnsureConversationAccessAsync(actor, conversationId);
         await Groups.AddToGroupAsync(
             Context.ConnectionId,
@@ -40,7 +43,7 @@ public sealed class ChatHub : Hub
     public async Task SendMessage(Guid conversationId, SendChatMessageDto request)
     {
         var actor = (Context.User ?? throw new HubException("Authentication is required."))
-            .ToChatActor();
+            .ToChatActor(_businessOwnerAccessOptions);
         var message = await _chatManager.SendMessageAsync(
             actor,
             conversationId,

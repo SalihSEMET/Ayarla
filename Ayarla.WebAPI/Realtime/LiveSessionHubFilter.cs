@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Ayarla.Domain.Enums;
+using Ayarla.Infrastructure.Authentication;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -10,8 +11,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayarla.WebAPI.Realtime;
 
 // Single-process registry, just like presence and QR subscriptions. Never retain tokens.
-public sealed class LiveRealtimeSessions(IServiceScopeFactory scopes, TimeProvider time)
+public sealed class LiveRealtimeSessions(IServiceScopeFactory scopes, TimeProvider time,
+    BusinessOwnerAccessOptions? businessOwnerAccessOptions = null)
 {
+    private readonly BusinessOwnerAccessOptions _businessOwnerAccessOptions = businessOwnerAccessOptions ?? new();
     private sealed record Connection(Type Hub, HubCallerContext Caller);
     private readonly ConcurrentDictionary<string, Connection> _connections = new();
 
@@ -66,7 +69,8 @@ public sealed class LiveRealtimeSessions(IServiceScopeFactory scopes, TimeProvid
             (x.TenantId == null || x.TenantId == tenant)).Select(x => x.Role.ToString()).ToListAsync(ct);
         var claimedRoles = principal.FindAll(ClaimTypes.Role).Select(x => x.Value).ToArray();
         if (claimedRoles.Length == 0 || claimedRoles.Any(x => !roles.Contains(x))) return false;
-        if (claimedRoles.Contains(nameof(UserRole.BusinessOwner)) || claimedRoles.Contains(nameof(UserRole.SuperAdmin)))
+        if (_businessOwnerAccessOptions.RequiresAssurance(claimedRoles.Contains(nameof(UserRole.BusinessOwner)),
+                claimedRoles.Contains(nameof(UserRole.SuperAdmin))))
             return user.EmailVerifiedAtUtc != null && user.ProtectedMfaSecret != null && mfa;
         return true;
     }

@@ -148,8 +148,13 @@ builder.Services.AddScoped<IPushDeviceService, PushDeviceService>();
 builder.Services.AddScoped<IBusinessLocationVerificationService, BusinessLocationVerificationService>();
 builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
 builder.Services.AddSingleton<SignalRReminderNotificationGateway>();
-builder.Services.AddScoped<IReminderNotificationGateway, CompositeReminderNotificationGateway>();
-builder.Services.AddHttpClient<IUserPushNotificationGateway, ExpoPushNotificationGateway>(client =>
+builder.Services.AddScoped<DurableNotificationGateway>();
+builder.Services.AddScoped<IReminderNotificationGateway>(services => services.GetRequiredService<DurableNotificationGateway>());
+builder.Services.AddScoped<IUserPushNotificationGateway>(services => services.GetRequiredService<DurableNotificationGateway>());
+builder.Services.AddScoped<INotificationInboxService, NotificationInboxService>();
+builder.Services.AddSingleton<INotificationPresence, NotificationPresence>();
+builder.Services.AddSingleton<INotificationRealtimeGateway, NotificationInboxRealtimeGateway>();
+builder.Services.AddHttpClient<NotificationOutboxProcessor>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(10);
     var accessToken = builder.Configuration["ExpoPush:AccessToken"];
@@ -366,6 +371,9 @@ app.MapHub<ChatHub>(
 app.MapHub<NotificationHub>(
     "/hubs/notifications",
     options => options.CloseOnAuthenticationExpiration = true);
+app.MapHub<NotificationInboxHub>(
+    "/hubs/inbox",
+    options => options.CloseOnAuthenticationExpiration = true);
 app.MapHangfireDashboard(
         "/ops/jobs",
         new DashboardOptions
@@ -377,6 +385,12 @@ app.MapHangfireDashboard(
 using (var scope = app.Services.CreateScope())
 {
     var recurringJobs = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
+    recurringJobs.AddOrUpdate<NotificationOutboxProcessor>(
+        "notification-outbox", service => service.ProcessAsync(CancellationToken.None),
+        "* * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    recurringJobs.AddOrUpdate<NotificationOutboxProcessor>(
+        "notification-receipts", service => service.CheckReceiptsAsync(CancellationToken.None),
+        "* * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
     recurringJobs.AddOrUpdate<IAppointmentReminderScheduleService>(
         "appointment-reminder-reconciliation",
         service => service.ReconcileAsync(CancellationToken.None),

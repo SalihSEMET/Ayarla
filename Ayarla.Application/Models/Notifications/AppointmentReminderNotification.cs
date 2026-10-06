@@ -10,4 +10,5 @@ public sealed record AppointmentReminderNotification(
     Guid BusinessId,
     string BusinessName,
     DateTimeOffset AppointmentStartAtUtc,
-    AppointmentReminderType Type);
+    AppointmentReminderType Type,
+    bool AllowDevicePresentation = true);

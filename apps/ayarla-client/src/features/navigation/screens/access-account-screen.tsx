@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
@@ -40,6 +40,7 @@ export function AccessAccountScreen({ roleLabel }: { roleLabel: string }) {
       </View>
       <AppCard style={styles.card}>
         <AppText variant="heading">{session?.email}</AppText>
+        <AppButton label="Hesap güvenliği ve cihaz oturumları" variant="secondary" onPress={() => router.push('/account-security' as Href)} />
         <AppText muted variant="caption">
           {roleLabel}
         </AppText>

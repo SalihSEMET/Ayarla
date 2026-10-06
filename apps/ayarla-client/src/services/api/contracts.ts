@@ -30,12 +30,16 @@ export type AuthResponse = {
   tenantId: Guid | null;
   roles: UserRole[];
   tenants: TenantAccess[];
+  emailVerified?: boolean;
+  mfaEnabled?: boolean;
+  mfaVerified?: boolean;
 };
 
 export type LoginRequest = {
   email: string;
   password: string;
   tenantId?: Guid;
+  mfaCode?: string;
 };
 
 export type RegisterCustomerRequest = {

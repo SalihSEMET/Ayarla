@@ -39,7 +39,7 @@ public sealed class ChatManager : IChatManager
         var business = await _context.Businesses
             .AsNoTracking()
             .Where(item => item.Id == businessId)
-            .Select(item => new { item.Id, item.TenantId, item.Name })
+            .Select(item => new { item.Id, item.TenantId, item.Name, item.TimeZoneId })
             .SingleOrDefaultAsync()
             ?? throw new ResourceNotFoundException("Business not found.");
         var existing = await _context.Conversations
@@ -68,6 +68,7 @@ public sealed class ChatManager : IChatManager
             BusinessName = business.Name,
             CustomerId = customerId,
             CustomerName = customerName,
+            TimeZoneId = business.TimeZoneId,
             LastMessageAtUtc = existing.LastMessageAtUtc.HasValue
                 ? new DateTimeOffset(existing.LastMessageAtUtc.Value)
                 : null
@@ -97,7 +98,22 @@ public sealed class ChatManager : IChatManager
                     BusinessName = business.Name,
                     conversation.CustomerId,
                     CustomerName = conversation.Customer.FirstName + " " + conversation.Customer.LastName,
-                    conversation.LastMessageAtUtc
+                    conversation.LastMessageAtUtc,
+                    business.TimeZoneId,
+                    LastMessagePreview = _context.ChatMessages.IgnoreQueryFilters()
+                        .Where(message => message.IsActive &&
+                            message.TenantId == conversation.TenantId &&
+                            message.ConversationId == conversation.Id)
+                        .OrderByDescending(message => message.SentAtUtc)
+                        .ThenByDescending(message => message.Id)
+                        .Select(message => message.Body.Substring(0, Math.Min(message.Body.Length, 160)))
+                        .FirstOrDefault(),
+                    UnreadCount = _context.UserNotifications
+                        .Count(notification => notification.IsActive &&
+                            notification.RecipientUserId == actor.UserId &&
+                            notification.TenantId == conversation.TenantId &&
+                            notification.ConversationId == conversation.Id &&
+                            notification.ReadAtUtc == null)
                 })
             .OrderByDescending(item => item.LastMessageAtUtc)
             .ThenBy(item => item.ConversationId)
@@ -110,6 +126,9 @@ public sealed class ChatManager : IChatManager
                 BusinessName = item.BusinessName,
                 CustomerId = item.CustomerId,
                 CustomerName = item.CustomerName,
+                TimeZoneId = item.TimeZoneId,
+                LastMessagePreview = item.LastMessagePreview,
+                UnreadCount = item.UnreadCount,
                 LastMessageAtUtc = item.LastMessageAtUtc.HasValue
                     ? new DateTimeOffset(item.LastMessageAtUtc.Value)
                     : null
@@ -122,15 +141,26 @@ public sealed class ChatManager : IChatManager
         _ = await GetConversationAccessAsync(actor, conversationId);
     }
 
+    public Task<IReadOnlyList<ChatMessageDto>> GetMessagesAsync(
+        ChatActor actor,
+        Guid conversationId,
+        DateTimeOffset? beforeUtc,
+        int pageSize) => GetMessagesAsync(actor, conversationId, beforeUtc, pageSize, null);
+
     public async Task<IReadOnlyList<ChatMessageDto>> GetMessagesAsync(
         ChatActor actor,
         Guid conversationId,
         DateTimeOffset? beforeUtc,
-        int pageSize)
+        int pageSize,
+        Guid? beforeMessageId)
     {
         if (pageSize is < 1 or > 100)
         {
             throw new RequestValidationException("Page size must be between 1 and 100.");
+        }
+        if (beforeMessageId.HasValue && (!beforeUtc.HasValue || beforeMessageId == Guid.Empty))
+        {
+            throw new RequestValidationException("A timestamp and non-empty message ID are required for the cursor.");
         }
 
         var access = await GetConversationAccessAsync(actor, conversationId);
@@ -144,7 +174,10 @@ public sealed class ChatManager : IChatManager
         if (beforeUtc.HasValue)
         {
             var boundaryUtc = beforeUtc.Value.UtcDateTime;
-            query = query.Where(message => message.SentAtUtc < boundaryUtc);
+            query = beforeMessageId.HasValue
+                ? query.Where(message => message.SentAtUtc < boundaryUtc ||
+                    (message.SentAtUtc == boundaryUtc && message.Id.CompareTo(beforeMessageId.Value) < 0))
+                : query.Where(message => message.SentAtUtc < boundaryUtc);
         }
 
         var messages = await query

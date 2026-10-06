@@ -497,7 +497,7 @@ izlenir; gerçek kayıt sonucu kullanıcı tarafından doğrulanmalıdır.
 ayrı [hizmet doğrulama düzeltmesi ve devam notunda](employee-service-validation-fix.md)
 izlenir; gerçek kullanıcı işleminin sonucu kullanıcı tarafından kontrol edilir.
 **4 — Bildirim güvenilirliği** geliştirmesi 2026-10-06 tarihinde tamamlandı.
-Sıradaki **5 — Ön yüz doğruluk ve erişilebilirlik paketi** için kullanıcı izni
-bekleniyor. Yerel test duraklaması sürer; GitHub otomatik CI testleri açık kalır.
+Aktif **5 — Ön yüz doğruluk ve erişilebilirlik paketi** için kullanıcı
+2026-10-06 tarihinde izin verdi. Yerel test duraklaması sürer; GitHub otomatik CI testleri açık kalır.
 Her ana adım ayrı `codex/` branch'inde ilerler, önemli alt işler İngilizce
 commit'lerle kaydedilir, `main` branch'ine gönderilir ve adım sonunda durulur.

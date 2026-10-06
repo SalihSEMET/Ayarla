@@ -84,6 +84,8 @@ export const queryKeys = {
       [...chatRoot(scope), 'conversations'] as const,
     messages: (scope: SessionQueryScope, conversationId: string) =>
       [...chatRoot(scope), 'messages', conversationId] as const,
+    timeline: (scope: SessionQueryScope, conversationId: string) =>
+      [...chatRoot(scope), 'messages', conversationId, 'timeline'] as const,
   },
   customer: {
     all: customerRoot,

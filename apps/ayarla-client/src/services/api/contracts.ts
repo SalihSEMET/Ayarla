@@ -394,6 +394,9 @@ export type Conversation = {
   customerId: Guid;
   customerName: string;
   lastMessageAtUtc: IsoDateTime | null;
+  lastMessagePreview?: string | null;
+  unreadCount?: number;
+  timeZoneId?: string;
 };
 
 export type ChatMessage = {

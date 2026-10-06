@@ -35,12 +35,14 @@ public sealed class ChatController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ChatMessageDto>>> GetMessages(
         Guid conversationId,
         [FromQuery] DateTimeOffset? beforeUtc,
-        [FromQuery] int pageSize = 50) =>
+        [FromQuery] int pageSize = 50,
+        [FromQuery] Guid? beforeMessageId = null) =>
         Ok(await _chatManager.GetMessagesAsync(
             User.ToChatActor(),
             conversationId,
             beforeUtc,
-            pageSize));
+            pageSize,
+            beforeMessageId));
 
     [HttpPost("conversations/{conversationId:guid}/messages")]
     public async Task<ActionResult<ChatMessageDto>> SendMessage(

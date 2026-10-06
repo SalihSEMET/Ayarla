@@ -140,12 +140,10 @@ export function BusinessDetailScreen() {
                   </AppText>
                 </View>
                 <AppButton
-                  label={service.queueEnabled ? 'Sıraya gir' : 'Saat seç'}
+                  label="Randevu al"
                   onPress={() =>
                     router.push({
-                      pathname: service.queueEnabled
-                        ? '/customer/business/[businessId]/queue'
-                        : '/customer/business/[businessId]/book',
+                      pathname: '/customer/business/[businessId]/book',
                       params: {
                         businessId: detail.businessId,
                         employeeId: employee.id,
@@ -155,6 +153,9 @@ export function BusinessDetailScreen() {
                   }
                   variant="ghost"
                 />
+                {service.queueEnabled ? <AppButton label="Canlı sıraya katıl" variant="secondary" onPress={() => router.push({
+                  pathname: '/customer/business/[businessId]/queue', params: { businessId: detail.businessId,
+                    employeeId: employee.id, serviceId: service.id } } as Href)} /> : null}
               </View>
             ))}
           </AppCard>
@@ -233,6 +234,7 @@ const styles = StyleSheet.create({
     borderTopColor: '#DEE5E1',
     borderTopWidth: 1,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.md,
     paddingTop: spacing.md,
   },

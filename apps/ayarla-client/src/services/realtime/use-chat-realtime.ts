@@ -9,6 +9,7 @@ import {
   useOptionalSessionQueryScope,
 } from '@/services/query/use-session-query-scope';
 
+import { appendChatMessage } from './chat-cache';
 import { getRealtimeStatus } from './realtime-status';
 import { useRealtimeConnection } from './use-realtime-connection';
 
@@ -25,17 +26,7 @@ export function useChatRealtime(conversationId: string) {
       const receive = (message: ChatMessage) => {
         if (!queryScope || !isCurrentSessionQueryScope(queryScope)) return;
 
-        queryClient.setQueryData<ChatMessage[]>(
-          queryKeys.chat.messages(queryScope, conversationId),
-          (current = []) =>
-            current.some(
-              (item) =>
-                item.messageId === message.messageId ||
-                item.clientMessageId === message.clientMessageId,
-            )
-              ? current
-              : [...current, message],
-        );
+        appendChatMessage(queryClient, queryScope, conversationId, message);
         void queryClient.invalidateQueries({
           queryKey: queryKeys.chat.conversations(queryScope),
         });

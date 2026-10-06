@@ -33,6 +33,7 @@ export type AuthResponse = {
   emailVerified?: boolean;
   mfaEnabled?: boolean;
   mfaVerified?: boolean;
+  businessOwnerAssuranceRequired?: boolean;
   isTrustSuspended?: boolean;
 };
 

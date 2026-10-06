@@ -11,6 +11,7 @@ public class AuthResponseDto
     public bool EmailVerified { get; set; }
     public bool MfaEnabled { get; set; }
     public bool MfaVerified { get; set; }
+    public bool BusinessOwnerAssuranceRequired { get; set; } = true;
     public bool IsTrustSuspended { get; set; }
     public Guid? TenantId { get; set; }
     public IReadOnlyCollection<string> Roles { get; set; } = Array.Empty<string>();

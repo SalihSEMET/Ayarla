@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Models.Chat;
 using Ayarla.Domain.Enums;
+using Ayarla.Infrastructure.Authentication;
 
 namespace Ayarla.WebAPI.Authentication;
 
@@ -24,7 +25,7 @@ internal static class ClaimsPrincipalExtensions
             : throw new ForbiddenException("A valid tenant identity is required.");
     }
 
-    public static ChatActor ToChatActor(this ClaimsPrincipal principal)
+    public static ChatActor ToChatActor(this ClaimsPrincipal principal, BusinessOwnerAccessOptions? options = null)
     {
         var roles = principal.FindAll(ClaimTypes.Role)
             .Select(claim => Enum.TryParse<UserRole>(claim.Value, out var role) ? role : (UserRole?)null)
@@ -33,7 +34,8 @@ internal static class ClaimsPrincipalExtensions
             .Distinct()
             .ToArray();
         var tenantClaim = principal.FindFirstValue("tenant_id");
-        if (roles.Contains(UserRole.BusinessOwner) &&
+        var accessOptions = options ?? new BusinessOwnerAccessOptions();
+        if (accessOptions.RequiresAssurance(roles.Contains(UserRole.BusinessOwner), roles.Contains(UserRole.SuperAdmin)) &&
             (principal.FindFirstValue("email_verified") != "true" || principal.FindFirstValue("amr") != "mfa"))
             throw new ForbiddenException("İşletme mesajlaşması için doğrulanmış e-posta ve MFA gerekli.");
         var tenantId = Guid.TryParse(tenantClaim, out var parsedTenantId) && parsedTenantId != Guid.Empty

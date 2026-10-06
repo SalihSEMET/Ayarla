@@ -1,5 +1,17 @@
 # Adım 6 — Kesinti sonrası devam kaydı
 
+## Son kullanıcı değişikliği — Geçici owner girişi, 2026-10-06
+
+Kullanıcı işletme hesabında e-posta/şifreyle kullanımı istedi. E-posta ve yeni MFA
+kurulumu zorunluluğu yalnız Development ortamında
+`BusinessOwnerAccess:RequireVerifiedAccount=false` ile geçici kaldırıldı.
+SuperAdmin, önceden etkinleştirilmiş MFA ve işletme yayın onayı korunuyor.
+[Ayar, güvenlik sınırları ve teslim kaydı](development-owner-access.md) günceldir.
+API yeni Release koduyla yeniden başlatıldı; 5165/8081 kullanıcı kontrolü için
+açık. Eski access token için yeniden giriş gerekir. Yerel test yasağı ve Gmail
+duraklatması sürer. Bu ara değişiklik main'e gönderilir ve durulur; 7. adım için
+hâlâ izin yoktur. Aşağıdaki ana adım notları tarihsel geliştirme durumunu anlatır.
+
 ## Son kullanıcı kontrolü ve ara düzeltme — 2026-10-06
 
 6. adım kapanışından sonra kullanıcı sunucuların açılmasını, ardından işletme

@@ -65,7 +65,7 @@ function AccountSecurityContent() {
     {profile.data ? <AppCard style={styles.card}>
       <AppText variant="heading">{profile.data.email}</AppText>
       <AppText>E-posta: {profile.data.emailVerified ? 'Doğrulandı' : 'Doğrulama bekliyor'}</AppText>
-      {profile.data.mfaRequired ? <AppText>İşletme sahibi ve yönetici işlemleri için doğrulanmış e-posta ve MFA gerekir.</AppText> : null}
+      {profile.data.mfaRequired ? <AppText>Bu hesabın ayrıcalıklı işlemleri için doğrulanmış e-posta ve MFA gerekir.</AppText> : null}
       {!profile.data.emailVerified ? <AppButton label="Doğrulama e-postası iste" disabled={operation.isPending} onPress={() => run(async () => {
         await accountSecurityApi.requestVerification(); if (isCurrentSessionQueryScope(scope)) setMessage('Hesap uygunsa doğrulama e-postası gönderilecek.');
       })} /> : <AppButton label="Doğrulamayı oturumuma yansıt" variant="secondary" disabled={operation.isPending} onPress={() => run(async () => {

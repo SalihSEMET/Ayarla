@@ -5,6 +5,7 @@ using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
+using Ayarla.Infrastructure.Authentication;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 using OtpNet;
@@ -12,7 +13,8 @@ using OtpNet;
 namespace Ayarla.Infrastructure.Services;
 
 public sealed class AccountSecurityService(AppDbContext context, TimeProvider clock,
-    ISecuritySecretProtector protector, IAccountEmailQueue email) : IAccountSecurityService
+    ISecuritySecretProtector protector, IAccountEmailQueue email,
+    BusinessOwnerAccessOptions? businessOwnerAccessOptions = null) : IAccountSecurityService
 {
     private const string InvalidCredentials = "E-posta, parola veya güvenlik kodu geçersiz. Daha sonra tekrar dene.";
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -75,8 +77,9 @@ public sealed class AccountSecurityService(AppDbContext context, TimeProvider cl
     public async Task<AccountSecurityDto> GetAccountAsync(Guid userId, CancellationToken ct)
     {
         var user = await context.Users.AsNoTracking().SingleAsync(x => x.Id == userId, ct);
+        var requireOwnerAssurance = businessOwnerAccessOptions?.RequireVerifiedAccount ?? true;
         var privileged = await context.UserRoleAssignments.AnyAsync(x => x.UserId == userId &&
-            (x.Role == UserRole.BusinessOwner || x.Role == UserRole.SuperAdmin), ct);
+            (x.Role == UserRole.SuperAdmin || (requireOwnerAssurance && x.Role == UserRole.BusinessOwner)), ct);
         return new(user.Email, user.EmailVerifiedAtUtc is not null, user.ProtectedMfaSecret is not null, privileged);
     }
 

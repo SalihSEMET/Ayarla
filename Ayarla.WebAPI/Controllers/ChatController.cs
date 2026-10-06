@@ -1,5 +1,6 @@
 using Ayarla.Application.DTOs.Chat;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.Infrastructure.Authentication;
 using Ayarla.WebAPI.Authentication;
 using Ayarla.WebAPI.Authorization;
 using Microsoft.AspNetCore.Authorization;
@@ -13,10 +14,12 @@ namespace Ayarla.WebAPI.Controllers;
 public sealed class ChatController : ControllerBase
 {
     private readonly IChatManager _chatManager;
+    private readonly BusinessOwnerAccessOptions _businessOwnerAccessOptions;
 
-    public ChatController(IChatManager chatManager)
+    public ChatController(IChatManager chatManager, BusinessOwnerAccessOptions? businessOwnerAccessOptions = null)
     {
         _chatManager = chatManager;
+        _businessOwnerAccessOptions = businessOwnerAccessOptions ?? new BusinessOwnerAccessOptions();
     }
 
     [Authorize(Policy = AuthorizationPolicies.Customer)]
@@ -29,7 +32,7 @@ public sealed class ChatController : ControllerBase
 
     [HttpGet("conversations")]
     public async Task<ActionResult<IReadOnlyList<ConversationDto>>> GetConversations() =>
-        Ok(await _chatManager.GetConversationsAsync(User.ToChatActor()));
+        Ok(await _chatManager.GetConversationsAsync(User.ToChatActor(_businessOwnerAccessOptions)));
 
     [HttpGet("conversations/{conversationId:guid}/messages")]
     public async Task<ActionResult<IReadOnlyList<ChatMessageDto>>> GetMessages(
@@ -38,7 +41,7 @@ public sealed class ChatController : ControllerBase
         [FromQuery] int pageSize = 50,
         [FromQuery] Guid? beforeMessageId = null) =>
         Ok(await _chatManager.GetMessagesAsync(
-            User.ToChatActor(),
+            User.ToChatActor(_businessOwnerAccessOptions),
             conversationId,
             beforeUtc,
             pageSize,
@@ -49,7 +52,7 @@ public sealed class ChatController : ControllerBase
         Guid conversationId,
         [FromBody] SendChatMessageDto request) =>
         Ok(await _chatManager.SendMessageAsync(
-            User.ToChatActor(),
+            User.ToChatActor(_businessOwnerAccessOptions),
             conversationId,
             request.ClientMessageId,
             request.Body));

@@ -44,6 +44,10 @@ if (string.IsNullOrWhiteSpace(connectionString))
 var jwtOptions = builder.Configuration
     .GetSection(JwtOptions.SectionName)
     .Get<JwtOptions>() ?? new JwtOptions();
+var businessOwnerAccessOptions = builder.Configuration
+    .GetSection(BusinessOwnerAccessOptions.SectionName)
+    .Get<BusinessOwnerAccessOptions>() ?? new BusinessOwnerAccessOptions();
+businessOwnerAccessOptions.Validate(builder.Environment.IsDevelopment());
 if (string.IsNullOrWhiteSpace(jwtOptions.SecretKey) || Encoding.UTF8.GetByteCount(jwtOptions.SecretKey) < 32)
 {
     throw new InvalidOperationException(
@@ -105,6 +109,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache();
 builder.Services.AddDataProtection().SetApplicationName("Ayarla");
 builder.Services.AddSingleton(jwtOptions);
+builder.Services.AddSingleton(businessOwnerAccessOptions);
 builder.Services.AddSingleton(attendanceQrOptions);
 builder.Services.AddSingleton(noShowOptions);
 builder.Services.AddSingleton(appointmentLifecycleOptions);
@@ -286,7 +291,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-builder.Services.AddAyarlaAuthorization();
+builder.Services.AddAyarlaAuthorization(businessOwnerAccessOptions);
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -399,6 +404,8 @@ builder.Services.AddOpenApi(options =>
 });
 
 var app = builder.Build();
+if (!businessOwnerAccessOptions.RequireVerifiedAccount)
+    app.Logger.LogWarning("Development-only business owner account assurance is disabled; platform admin and publication checks remain enabled.");
 
 app.UseAyarlaProblemDetails();
 

@@ -6,6 +6,12 @@ Current status: **step 6 development and closing review completed on 2026-10-06*
 The last section supersedes the historical incomplete/stopped checkpoints below.
 Local behavioral validation remains deferred; step 7 requires new permission.
 
+After completion, the user requested temporary password-only business owner
+access for development. Mandatory owner email/MFA setup is disabled only in
+Development; configured MFA, admin assurance and publication checks remain.
+See the [temporary owner access record](development-owner-access.md) for the
+configuration, rollback and validation boundaries.
+
 ## Working agreement
 
 - Local behavioral tests, HTTP scenarios and UI/device checks are deferred at the user's request.

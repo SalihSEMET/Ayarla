@@ -126,10 +126,18 @@ builder.Services.AddScoped<IAccountSecurityService>(sp => sp.GetRequiredService<
 builder.Services.AddSingleton<ISecuritySecretProtector, SecuritySecretProtector>();
 builder.Services.AddScoped<IAccountEmailQueue, AccountEmailQueue>();
 builder.Services.AddScoped<AccountEmailDispatcher>();
-if (builder.Environment.IsDevelopment())
+builder.Services.AddScoped<AccountEmailRetentionJob>();
+builder.Services.AddScoped<AccountEmailDispatchCoordinator>();
+var accountEmailOptions = builder.Configuration.GetSection(AccountEmailOptions.SectionName)
+    .Get<AccountEmailOptions>() ?? new AccountEmailOptions();
+if (string.IsNullOrWhiteSpace(accountEmailOptions.ClientBaseUrl) && builder.Environment.IsDevelopment())
+    accountEmailOptions.ClientBaseUrl = "http://localhost:8081";
+accountEmailOptions.Validate(builder.Environment.IsDevelopment());
+builder.Services.AddSingleton(accountEmailOptions);
+if (accountEmailOptions.Provider == AccountEmailOptions.DevelopmentProvider)
     builder.Services.AddSingleton<IAccountEmailTransport, DevelopmentEmailSink>();
 else
-    throw new InvalidOperationException("Production account email transport must be configured before deployment. Development sink is disabled outside Development.");
+    builder.Services.AddSingleton<IAccountEmailTransport, GmailAccountEmailTransport>();
 builder.Services.AddScoped<IBusinessService, BusinessService>();
 builder.Services.AddScoped<IBusinessProfileManager, BusinessProfileManager>();
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
@@ -424,6 +432,9 @@ app.MapHangfireDashboard(
 using (var scope = app.Services.CreateScope())
 {
     var recurringJobs = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
+    recurringJobs.AddOrUpdate<AccountEmailRetentionJob>(
+        "account-email-retention", service => service.ProcessAsync(CancellationToken.None),
+        "* * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
     recurringJobs.AddOrUpdate<AccountEmailDispatcher>(
         "account-email-outbox", service => service.ProcessAsync(CancellationToken.None),
         "* * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });

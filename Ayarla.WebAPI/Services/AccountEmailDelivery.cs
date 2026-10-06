@@ -27,16 +27,11 @@ public sealed class DevelopmentEmailSink(IWebHostEnvironment environment) : IAcc
 }
 
 public sealed class AccountEmailQueue(AppDbContext context, ISecuritySecretProtector protector,
-    IConfiguration configuration, IWebHostEnvironment environment, TimeProvider clock) : IAccountEmailQueue
+    AccountEmailOptions options, TimeProvider clock) : IAccountEmailQueue
 {
     public void Enqueue(string recipient, string template, string? token = null)
     {
-        var baseUrl = configuration["AccountEmail:ClientBaseUrl"] ??
-            (environment.IsDevelopment() ? "http://localhost:8081" : string.Empty);
-        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != "https" && !(environment.IsDevelopment() && uri.IsLoopback && uri.Scheme == "http")) ||
-            !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment) || !string.IsNullOrEmpty(uri.UserInfo))
-            throw new InvalidOperationException("AccountEmail:ClientBaseUrl must be a trusted HTTPS URL (localhost HTTP in Development only).");
+        var baseUrl = options.ClientBaseUrl; // Validated once at startup, shared with the transport.
         var link = $"{baseUrl.TrimEnd('/')}/account-link?purpose={Uri.EscapeDataString(template)}&token={Uri.EscapeDataString(token ?? string.Empty)}";
         var message = template switch
         {
@@ -46,37 +41,32 @@ public sealed class AccountEmailQueue(AppDbContext context, ISecuritySecretProte
             "mfa-changed" => new AccountEmailMessage(recipient, "Ayarla güvenlik yöntemin değişti", "Doğrulayıcı uygulama kuruldu ve eski oturumlar kapatıldı. Bu işlem sana ait değilse destek ekibine ulaş."),
             _ => throw new ArgumentException("Unknown account email template.", nameof(template))
         };
+        var now = clock.GetUtcNow().UtcDateTime;
         context.AccountEmailOutbox.Add(new()
         {
             ProtectedPayload = protector.Protect("email-outbox", JsonSerializer.Serialize(message)),
-            Template = template, CreatedAt = clock.GetUtcNow().UtcDateTime, NextAttemptAtUtc = clock.GetUtcNow().UtcDateTime,
-            ExpiresAtUtc = clock.GetUtcNow().UtcDateTime.AddMinutes(template == "reset-password" ? 30 : 1440)
+            Template = template, CreatedAt = now, NextAttemptAtUtc = now,
+            ExpiresAtUtc = now.AddMinutes(template == "reset-password" ? 30 : 1440)
         });
     }
 }
 
 public sealed class AccountEmailDispatcher(AppDbContext context, ISecuritySecretProtector protector,
-    IAccountEmailTransport transport, TimeProvider clock, ILogger<AccountEmailDispatcher> logger)
+    IAccountEmailTransport transport, AccountEmailOptions options, AccountEmailDispatchCoordinator coordinator,
+    TimeProvider clock, ILogger<AccountEmailDispatcher> logger)
 {
     public async Task ProcessAsync(CancellationToken ct)
     {
+        // Pausing the provider does not claim messages or consume their retry budget.
+        if (!options.DeliveryEnabled) return;
         var now = clock.GetUtcNow().UtcDateTime;
-        await context.AccountEmailOutbox.Where(x => x.DeliveredAtUtc == null && x.ExpiresAtUtc <= now && !x.PermanentlyFailed)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.PermanentlyFailed, true)
-                .SetProperty(x => x.ProtectedPayload, string.Empty).SetProperty(x => x.LastErrorCode, "expired"), ct);
         var ids = await context.AccountEmailOutbox.AsNoTracking().Where(x =>
-                x.DeliveredAtUtc == null && !x.PermanentlyFailed && x.NextAttemptAtUtc <= now &&
+                x.DeliveredAtUtc == null && !x.PermanentlyFailed && x.ExpiresAtUtc > now && x.NextAttemptAtUtc <= now &&
                 (x.LeaseExpiresAtUtc == null || x.LeaseExpiresAtUtc < now))
             .OrderBy(x => x.NextAttemptAtUtc).Select(x => x.Id).Take(25).ToListAsync(ct);
         foreach (var id in ids)
         {
-            var lease = clock.GetUtcNow().UtcDateTime.AddMinutes(2);
-            var claimed = await context.AccountEmailOutbox.Where(x => x.Id == id && x.DeliveredAtUtc == null &&
-                    !x.PermanentlyFailed && x.ExpiresAtUtc > now && x.NextAttemptAtUtc <= now &&
-                    (x.LeaseExpiresAtUtc == null || x.LeaseExpiresAtUtc < now))
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeaseExpiresAtUtc, lease)
-                    .SetProperty(x => x.AttemptCount, x => x.AttemptCount + 1), ct);
-            if (claimed == 0) continue;
+            if (!await coordinator.TryClaimAsync(id, ct)) continue;
             var item = await context.AccountEmailOutbox.SingleAsync(x => x.Id == id, ct);
             try
             {
@@ -85,11 +75,22 @@ public sealed class AccountEmailDispatcher(AppDbContext context, ISecuritySecret
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(20));
                 await transport.DeliverAsync(item.Id, payload, timeout.Token);
+                // SMTP acceptance, NOT proof that the recipient's inbox received the mail.
                 item.DeliveredAtUtc = clock.GetUtcNow().UtcDateTime;
                 item.ProtectedPayload = string.Empty; // Do not retain delivered recovery links.
                 item.LastErrorCode = null;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (AccountEmailDeliveryException exception)
+            {
+                item.LastErrorCode = exception.ErrorCode;
+                item.PermanentlyFailed = exception.Permanent || item.AttemptCount >= 8;
+                item.NextAttemptAtUtc = clock.GetUtcNow().UtcDateTime.Add(
+                    exception.ProviderPause ?? TimeSpan.FromMinutes(Math.Min(120, Math.Pow(2, item.AttemptCount))));
+                if (exception.ProviderPause is not null)
+                    await coordinator.PauseProviderAsync(item.NextAttemptAtUtc, exception.ErrorCode, ct);
+                logger.LogWarning("Account email {MessageId} delivery failed ({ErrorCode}).", item.Id, item.LastErrorCode);
+            }
             catch (Exception exception)
             {
                 // Provider exceptions may contain personal data. Persist/log only a classification.
@@ -98,8 +99,24 @@ public sealed class AccountEmailDispatcher(AppDbContext context, ISecuritySecret
                 item.NextAttemptAtUtc = clock.GetUtcNow().UtcDateTime.AddMinutes(Math.Min(120, Math.Pow(2, item.AttemptCount)));
                 logger.LogWarning("Account email {MessageId} delivery failed ({ErrorCode}).", item.Id, item.LastErrorCode);
             }
+            if (item.PermanentlyFailed) item.ProtectedPayload = string.Empty;
             item.LeaseExpiresAtUtc = null;
             await context.SaveChangesAsync(ct);
         }
+    }
+}
+
+// Separate from delivery so paused providers still discard expired recovery-link payloads.
+// Active leases are left alone; their content is cleared after completion or lease expiry.
+public sealed class AccountEmailRetentionJob(AppDbContext context, TimeProvider clock)
+{
+    public async Task ProcessAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        await context.AccountEmailDeliveryAttempts.Where(x => x.CreatedAt < now.AddHours(-48)).ExecuteDeleteAsync(ct);
+        await context.AccountEmailOutbox.Where(x => x.DeliveredAtUtc == null && x.ExpiresAtUtc <= now &&
+                !x.PermanentlyFailed && (x.LeaseExpiresAtUtc == null || x.LeaseExpiresAtUtc < now))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.PermanentlyFailed, true)
+                .SetProperty(x => x.ProtectedPayload, string.Empty).SetProperty(x => x.LastErrorCode, "expired"), ct);
     }
 }

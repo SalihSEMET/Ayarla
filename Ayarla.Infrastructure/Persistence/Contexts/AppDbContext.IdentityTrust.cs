@@ -9,6 +9,8 @@ public partial class AppDbContext
     public DbSet<AccountSecurityToken> AccountSecurityTokens => Set<AccountSecurityToken>();
     public DbSet<RevokedSessionFamily> RevokedSessionFamilies => Set<RevokedSessionFamily>();
     public DbSet<AccountEmailOutbox> AccountEmailOutbox => Set<AccountEmailOutbox>();
+    public DbSet<AccountEmailDeliveryState> AccountEmailDeliveryStates => Set<AccountEmailDeliveryState>();
+    public DbSet<AccountEmailDeliveryAttempt> AccountEmailDeliveryAttempts => Set<AccountEmailDeliveryAttempt>();
     public DbSet<TrustAuditEvent> TrustAuditEvents => Set<TrustAuditEvent>();
 
     private static void ConfigureIdentityTrustModel(ModelBuilder model)
@@ -33,6 +35,19 @@ public partial class AppDbContext
         email.Property(x => x.LastErrorCode).HasMaxLength(80);
         email.Property(x => x.RowVersion).IsRowVersion();
         email.HasIndex(x => new { x.DeliveredAtUtc, x.PermanentlyFailed, x.NextAttemptAtUtc });
+        var delivery = model.Entity<AccountEmailDeliveryState>();
+        delivery.ToTable("AccountEmailDeliveryStates", "dbo");
+        delivery.Property(x => x.LastErrorCode).HasMaxLength(80);
+        delivery.Property(x => x.RowVersion).IsRowVersion();
+        delivery.HasData(new
+        {
+            Id = AccountEmailDeliveryState.SingletonId,
+            CreatedAt = new DateTime(2026, 10, 6, 0, 0, 0, DateTimeKind.Utc),
+            IsActive = true
+        });
+        var attempt = model.Entity<AccountEmailDeliveryAttempt>();
+        attempt.ToTable("AccountEmailDeliveryAttempts", "dbo");
+        attempt.HasIndex(x => x.CreatedAt);
         var audit = model.Entity<TrustAuditEvent>();
         audit.ToTable("TrustAuditEvents", "dbo");
         audit.Property(x => x.Action).HasMaxLength(80);
@@ -41,7 +56,8 @@ public partial class AppDbContext
         var utc = new ValueConverter<DateTime, DateTime>(value => value,
             value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
         foreach (var type in new[] { typeof(AppUser), typeof(AuthSession), typeof(AccountSecurityToken),
-                     typeof(RevokedSessionFamily), typeof(AccountEmailOutbox), typeof(TrustAuditEvent) })
+                     typeof(RevokedSessionFamily), typeof(AccountEmailOutbox), typeof(TrustAuditEvent),
+                     typeof(AccountEmailDeliveryState), typeof(AccountEmailDeliveryAttempt) })
             foreach (var property in model.Model.FindEntityType(type)!.GetProperties()
                          .Where(x => x.ClrType == typeof(DateTime) || x.ClrType == typeof(DateTime?)))
                 property.SetValueConverter(utc);

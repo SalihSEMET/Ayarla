@@ -18,9 +18,9 @@ Started 2026-10-06 on `codex/step-06-identity-business-trust` from `f1d36ac`.
 5. Admin decisions, reports, blocks and appeals with actor/reason audit records.
 6. Static checks, schema migration, recovery notes and main delivery.
 
-## Decision still awaiting the user
+## Email provider decision
 
-Production email provider/domain/secrets: requested asynchronously. No provider account will be created and no real email sent without configuration/authorization. The development sink must not be usable in production.
+The user selected a dedicated personal Gmail account and generated an application password. The password was not shared in chat and must stay in local User Secrets/hosting secret configuration. Gmail SMTP delivery is implemented but paused by default; the user must enter the password in their own terminal using `tools/configure-gmail.ps1`. No real email was sent. The development sink remains forbidden in production. See [setup and operation](account-email-setup.md).
 
 ## Security references
 
@@ -41,7 +41,7 @@ Implemented source code:
 - Tenant switching carries the current device family and MFA assurance. Owner/admin policies now require verified email + MFA. Pre-change access JWTs must be refreshed to acquire the new family/revision claims.
 - Architecture regression specifications for the new assurance and anonymous recovery boundary were added/updated, but not executed locally.
 
-### Actual blocker
+### Original blocker (resolved in the later checkpoint below)
 
 `dotnet ef migrations add AddAccountSecurityLifecycle --project Ayarla.Infrastructure --startup-project Ayarla.WebAPI` fails with `0x800711C7`: Windows Application Control blocks loading the newly built `Ayarla.Domain.dll`.
 
@@ -72,4 +72,36 @@ Reference: [Microsoft Smart App Control](https://learn.microsoft.com/en-us/windo
 - `git diff --check`: successful.
 - No local dotnet/Jest tests, HTTP/UI scenarios, test DBs or real emails were run. Servers stayed off. CI result is not claimed.
 
-Status: **step 6 incomplete; checkpoint on its own branch, main intentionally unchanged**. User direction is needed for the Windows execution-policy boundary and the email decision. Step 7 is not authorized.
+Status at this original checkpoint: **step 6 incomplete; checkpoint on its own branch, main intentionally unchanged**. Windows/provider decisions were pending at that time. Step 7 is not authorized.
+
+## 2026-10-06 continuation — Windows boundary resolved, Gmail prepared
+
+The user independently turned Smart App Control off after the security tradeoff was discussed. A read-only registry check now reports `VerifiedAndReputablePolicyState = 0`, and `dotnet ef dbcontext info` loads the new assembly successfully. No agent command changed Windows protection, execution policy or certificates.
+
+### Delivered development slices
+
+- MailKit **4.18.1**, pinned Gmail SMTP host/port, mandatory STARTTLS, default certificate checks, one recipient and authenticated From account. Recovery links use startup-validated client URL configuration.
+- Explicit `DeliveryEnabled=false` default and paused local setup. Credentials alone never enable delivery. Production rejects the Development sink and requires valid explicit Gmail configuration.
+- Shared SQL row locking plus a rolling minute/24-hour attempt ledger bound sends across workers/restarts. Default budget is 5/minute and 400/24 hours; deferral consumes no attempts. Authentication/quota rejection adds durable provider-wide backoff. Raw SMTP responses, links, recipients and credentials are not logged or persisted as error details.
+- A separate retention job expires protected recovery payloads even while delivery is paused, while leaving live delivery leases alone. Attempt metadata is retained for 48 hours. SMTP acceptance is not an inbox-delivery guarantee; ambiguous failures can produce duplicate messages. Manual Gmail bounce monitoring and future provider/webhook work are documented, not claimed as automated suppression.
+- `tools/configure-gmail.ps1` uses hidden password entry and JSON stdin for .NET User Secrets. No password argument/history/temp-file write, secret logging, SMTP check, server start or delivery activation. It preserves unrelated configuration. User Secrets are outside Git but **not encrypted at rest**; use a hosting secret store in production.
+- Email configuration, paused-delivery, rolling-budget and safe-rejection regression specifications were added and **not executed locally**.
+
+### Schema delivery
+
+- Generated/reviewed migration **`20261006083925_AddAccountSecurityLifecycle`** and the model snapshot. The forward SQL only adds security columns/tables/indexes and a fixed delivery-state seed; it does not delete existing user/application records. Existing users are not silently marked email-verified or MFA-enabled. Legacy access JWTs need refresh/re-login for family/revision claims.
+- Before applying it, SQL Server successfully made a `COPY_ONLY`, checksum backup in its default backup directory: **`Ayarla_before_account_security_20261006_98958a49.bak`**. Restore/recovery testing is deferred, not claimed.
+- Applied this exact migration to **`Ayarla` on `localhost\SQLEXPRESS`**, not a test DB. Read-only schema checks confirmed the migration record, six new tables and exactly one expected delivery-state seed.
+- `dotnet ef migrations has-pending-model-changes`: no pending model changes. The old migration/DLL blocker no longer applies to this checkpoint.
+
+### Remaining work / resume instructions
+
+1. The user must run the setup helper locally with the selected Gmail sender and enter the 16-character application password privately. Do not ask for/read/print it in chat. Delivery must stay paused during the current no-local-tests phase.
+2. Add the remaining SQL account-security regression specifications (one-use token races, reset/revoke/refresh races, lockout and MFA replay/recovery), without local execution.
+3. Continue **6.3 consent-based employee invitations**, **6.4 application-bound single-use location proof + business publication review gate**, and **6.5 moderation/admin decisions/report/block/appeal/audit UI**. These have not been implemented. The existing step-6 authorization covers these slices; step 7 still needs separate permission.
+4. Keep working on `codex/step-06-identity-business-trust`, use English conventional commits, perform permitted compilation/type/lint/source checks only. All local behavioral tests and actual SMTP checks are deferred. Do not start API/client unless the user asks.
+5. Only after the entire step is implemented and reviewed, merge/push **main**, verify the remote SHA and stop. This checkpoint must not be presented as a completed step 6. Automatic CI stays enabled; no CI result is claimed.
+
+Checks for this continuation: solution compilation with warnings-as-errors (0 warnings/errors), static PowerShell AST parsing without running the setup helper, migration SQL/source/snapshot review and Git whitespace check. No local dotnet/Jest tests, test DB, HTTP/UI scenario, SMTP connection, real email or server start was performed. No client code changed in this slice.
+
+Current status: **step 6 incomplete; Windows blocker resolved, account schema applied and paused Gmail transport prepared; main intentionally unchanged**.

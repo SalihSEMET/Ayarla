@@ -505,10 +505,13 @@ izlenir; gerçek kullanıcı işleminin sonucu kullanıcı tarafından kontrol e
 **5 — Ön yüz doğruluk ve erişilebilirlik paketi** geliştirmesi 2026-10-06
 tarihinde tamamlandı. **6 — Kimlik, işletme güveni ve moderasyon** için kullanıcı
 2026-10-06 tarihinde izin verdi. Hesap güvenliği/e-posta geliştirme altyapısı ayrı
-branch'te ilerledi; Windows Application Control, EF aracının yeni derlenen DLL'i
-çalıştırmasını engellediğinden migration üretimi/uygulaması tamamlanmadı. Bu adım
-henüz bitmedi ve `main`e birleştirilmedi. [Devam kaydı](step-06-identity-trust.md)
-Windows engelini, sağlayıcı kararını ve tamamlanmamış davet/moderasyon işlerini içerir.
+branch'te ilerledi. Kullanıcının Windows güvenlik ayarı değişikliğinden sonra EF
+engeli kalktı; hesap güvenliği migration'ı yedek alınarak yerel `Ayarla` DB'sine
+uygulandı. Gmail SMTP sağlayıcısı hazırlandı; şifre kullanıcı tarafından yerel
+gizli yapılandırmaya girilecek ve e-posta gönderimi kapalı kalacak. Bu adım henüz
+bitmedi ve `main`e birleştirilmedi. [Devam kaydı](step-06-identity-trust.md)
+çözülen engeli, [e-posta kurulumunu](account-email-setup.md) ve tamamlanmamış
+davet/işletme onayı/moderasyon işlerini içerir.
 Yerel test duraklaması sürer; GitHub otomatik CI testleri açık kalır. 7. adım için izin yoktur.
 Her ana adım ayrı `codex/` branch'inde ilerler, önemli alt işler İngilizce
 commit'lerle kaydedilir, `main` branch'ine gönderilir ve adım sonunda durulur.

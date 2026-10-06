@@ -1,23 +1,34 @@
 import { Platform } from 'react-native';
 
 const fallbackApiUrl = 'https://localhost:7181';
+const localDevelopmentApiUrl = 'http://localhost:5165';
 const localWebHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-function applyLocalWebApiHost(url: URL) {
+type ApiUrlOptions = {
+  configuredUrl?: string;
+  development: boolean;
+  platform: typeof Platform.OS;
+  webHostname?: string;
+};
+
+function applyLocalWebApiHost(url: URL, webHostname?: string) {
   if (
-    Platform.OS !== 'web' ||
-    typeof window === 'undefined' ||
-    !localWebHosts.has(window.location.hostname) ||
+    !webHostname ||
+    !localWebHosts.has(webHostname) ||
+    !localWebHosts.has(url.hostname) ||
     url.protocol !== 'http:'
   ) {
     return;
   }
 
-  url.hostname = window.location.hostname;
+  url.hostname = webHostname;
 }
 
-function resolveApiUrl() {
-  const configuredUrl = process.env.EXPO_PUBLIC_API_URL?.trim() || fallbackApiUrl;
+export function resolveApiUrl(options: ApiUrlOptions) {
+  const webHostname = options.platform === 'web' ? options.webHostname : undefined;
+  const localWebDevelopment = options.development && !!webHostname && localWebHosts.has(webHostname);
+  const defaultUrl = localWebDevelopment ? localDevelopmentApiUrl : fallbackApiUrl;
+  const configuredUrl = options.configuredUrl?.trim() || defaultUrl;
 
   try {
     const parsed = new URL(configuredUrl);
@@ -25,7 +36,7 @@ function resolveApiUrl() {
       throw new Error('Unsupported API protocol.');
     }
 
-    applyLocalWebApiHost(parsed);
+    applyLocalWebApiHost(parsed, webHostname);
 
     return parsed.toString().replace(/\/$/, '');
   } catch {
@@ -36,7 +47,12 @@ function resolveApiUrl() {
 }
 
 export const apiConfig = {
-  baseUrl: resolveApiUrl(),
+  baseUrl: resolveApiUrl({
+    configuredUrl: process.env.EXPO_PUBLIC_API_URL,
+    development: __DEV__,
+    platform: Platform.OS,
+    webHostname: typeof window === 'undefined' ? undefined : window.location.hostname,
+  }),
 } as const;
 
 export function getHubUrl(path: string) {

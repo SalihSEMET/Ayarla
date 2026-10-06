@@ -34,3 +34,7 @@ export function addNotificationResponseListener(_onUrl: (url: string) => void) {
 export function getInitialNotificationUrl(): string | null {
   return null;
 }
+
+export function addPushTokenChangeListener(_onChange: () => void) {
+  return () => undefined;
+}

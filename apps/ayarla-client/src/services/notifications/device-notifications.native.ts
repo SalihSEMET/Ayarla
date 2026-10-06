@@ -16,6 +16,9 @@ import {
   createAppointmentNotificationChannel,
 } from '@/services/notifications/notification-channel';
 import { formatDateTime } from '@/utils/formatters';
+import { useSessionStore } from '@/services/session/session-store';
+import { getSafeNotificationUrl } from './notification-presentation';
+import { claimNativeNotification, releaseNativeNotification } from './notification-claims.native';
 
 export type DeviceNotificationPermission = 'denied' | 'granted' | 'unsupported';
 
@@ -24,14 +27,16 @@ const installationIdKey = 'ayarla.push-installation-id';
 
 async function configureNotifications() {
   if (configured) return;
-  configured = true;
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
+    handleNotification: async (notification) => {
+      const data = notification.request.content.data ?? {};
+      const userId = useSessionStore.getState().session?.userId;
+      const show = Boolean(userId && data.recipientUserId === userId &&
+        (data.source === 'local' || (typeof data.idempotencyKey === 'string' &&
+          await claimNativeNotification(userId, data.idempotencyKey))));
+      const current = show && useSessionStore.getState().session?.userId === userId;
+      return { shouldPlaySound: current, shouldSetBadge: false, shouldShowBanner: current, shouldShowList: current };
+    },
   });
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(
@@ -39,6 +44,7 @@ async function configureNotifications() {
       createAppointmentNotificationChannel(Notifications.AndroidImportance.HIGH),
     );
   }
+  configured = true;
 }
 
 export async function getDeviceNotificationPermission(): Promise<DeviceNotificationPermission> {
@@ -64,7 +70,7 @@ export async function getDevicePushRegistration(): Promise<RegisterPushDeviceReq
   const projectId =
     Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
   if (typeof projectId !== 'string' || !projectId) {
-    return null;
+    throw new Error('EAS proje kimliği yapılandırılmamış.');
   }
 
   let deviceInstallationId = await SecureStore.getItemAsync(installationIdKey);
@@ -89,31 +95,52 @@ export async function getDeviceInstallationId() {
 
 export function addNotificationResponseListener(onUrl: (url: string) => void) {
   const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    const url = response.notification.request.content.data?.url;
-    if (typeof url === 'string') onUrl(url);
+    const data = response.notification.request.content.data ?? {};
+    const userId = useSessionStore.getState().session?.userId;
+    if (!userId || data.recipientUserId !== userId) return;
+    if (typeof data.idempotencyKey === 'string') void claimNativeNotification(userId, data.idempotencyKey).catch(() => undefined);
+    const url = getSafeNotificationUrl(data.url);
+    if (url) onUrl(url);
+    Notifications.clearLastNotificationResponse();
   });
   return () => subscription.remove();
 }
 
 export function getInitialNotificationUrl() {
-  const url = Notifications.getLastNotificationResponse()?.notification.request.content.data
-    ?.url;
-  return typeof url === 'string' ? url : null;
+  const data = Notifications.getLastNotificationResponse()?.notification.request.content.data;
+  const userId = useSessionStore.getState().session?.userId;
+  if (!userId || data?.recipientUserId !== userId) return null;
+  const url = getSafeNotificationUrl(data.url);
+  Notifications.clearLastNotificationResponse();
+  return url;
+}
+
+export function addPushTokenChangeListener(onChange: () => void) {
+  const subscription = Notifications.addPushTokenListener(() => onChange());
+  return () => subscription.remove();
 }
 
 export async function presentAppointmentReminder(
   reminder: AppointmentReminderNotification,
 ) {
   if ((await getDeviceNotificationPermission()) !== 'granted') return;
+  const userId = useSessionStore.getState().session?.userId;
+  if (!userId || userId !== reminder.recipientUserId ||
+      !await claimNativeNotification(userId, reminder.idempotencyKey)) return;
+  if (useSessionStore.getState().session?.userId !== userId) return;
   const timing =
     reminder.type === AppointmentReminderType.OneDayBefore ? 'yarın' : '2 saat içinde';
-  await Notifications.scheduleNotificationAsync({
+  try { await Notifications.scheduleNotificationAsync({
     content: {
       body: `${reminder.businessName} randevun ${timing}. ${formatDateTime(reminder.appointmentStartAtUtc)}`,
       data: {
         appointmentId: reminder.appointmentId,
         businessId: reminder.businessId,
         reminderId: reminder.reminderId,
+        idempotencyKey: reminder.idempotencyKey,
+        recipientUserId: userId,
+        source: 'local',
+        url: '/customer/appointments',
       },
       sound: 'default',
       title: 'Randevu hatırlatması',
@@ -122,5 +149,8 @@ export async function presentAppointmentReminder(
       Platform.OS === 'android'
         ? { channelId: APPOINTMENT_NOTIFICATION_CHANNEL_ID }
         : null,
-  });
+  }); } catch (error) {
+    await releaseNativeNotification(userId, reminder.idempotencyKey);
+    throw error;
+  }
 }

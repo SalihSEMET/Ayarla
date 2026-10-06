@@ -12,7 +12,11 @@ ve sonrasında büyümeye hazır hale getirmektir.
 - Davranış değişikliğinden önce veya aynı değişiklik içinde regression testi eklenir.
 - Veritabanı migration'ları özellik paketlerinden ayrılmaz, fakat başka özelliklerle
   aynı migration'a karıştırılmaz.
-- Her paket sonunda backend testleri ve ilgiliyse istemci `verify` komutu çalıştırılır.
+- 2026-10-06 kullanıcı kararı: ana adımlar tamamlanana kadar yerel testler ve
+  test içeren `verify` komutu çalıştırılmaz. Toplu testler kullanıcının sonraki
+  talimatıyla yapılır; GitHub CI testleri bu kısıtlamanın dışındadır.
+- Geliştirme sırasında derleme/statik kontroller test sonucu olarak sunulmaz;
+  tamamlanan kod ile çalıştırılmamış test doğrulaması ayrı kaydedilir.
 - Kritik paket tamamlanmadan ona bağımlı sonraki pakete geçilmez.
 - Sırlar, gerçek kullanıcı verileri ve üretim anahtarları repoya yazılmaz.
 - Tamamlanan maddeler `[x]`, sıradaki aktif madde `[~]`, bekleyenler `[ ]` olarak
@@ -485,7 +489,7 @@ izlenir; gerçek kayıt sonucu kullanıcı tarafından doğrulanmalıdır.
 Çalışan hizmeti ekleme/öneri onayında kültüre bağlı fiyat doğrulama hatası da
 ayrı [hizmet doğrulama düzeltmesi ve devam notunda](employee-service-validation-fix.md)
 izlenir; gerçek kullanıcı işleminin sonucu kullanıcı tarafından kontrol edilir.
-Sıradaki ana adım **4 — Bildirim güvenilirliği**dir; kullanıcı açıkça
-izin vermeden başlanmaz. Her ana adım ayrı `codex/` branch'inde ilerler, önemli
+Aktif ana adım **4 — Bildirim güvenilirliği**dir; kullanıcı 2026-10-06 tarihinde
+başlama izni verdi. Her ana adım ayrı `codex/` branch'inde ilerler, önemli
 alt işler İngilizce commit'lerle kaydedilir, `main` branch'ine gönderilir ve ana
 adım sonunda kontrol için durulur.

@@ -1,19 +1,57 @@
 import { pushDeviceApi } from '@/services/api/push-device-api';
+import { create } from 'zustand';
+import { useSessionStore } from '@/services/session/session-store';
 
 import {
   getDeviceInstallationId,
   getDevicePushRegistration,
 } from './device-notifications';
 
-export async function syncCurrentPushDevice() {
-  try {
-    const registration = await getDevicePushRegistration();
-    if (!registration) return false;
-    await pushDeviceApi.register(registration);
-    return true;
-  } catch {
-    return false;
-  }
+type RegistrationState = { status: 'idle' | 'registering' | 'registered' | 'unavailable' | 'error'; error: string | null };
+export const usePushRegistrationState = create<RegistrationState>(() => ({ status: 'idle', error: null }));
+let pending: { identity: string; controller: AbortController; promise: Promise<boolean> } | null = null;
+
+export function cancelPushRegistration() {
+  pending?.controller.abort();
+  pending = null;
+  usePushRegistrationState.setState({ status: 'idle', error: null });
+}
+
+export function syncCurrentPushDevice(): Promise<boolean> {
+  const state = useSessionStore.getState();
+  if (!state.session || state.status !== 'authenticated') return Promise.resolve(false);
+  const userId = state.session.userId;
+  const epoch = state.sessionEpoch;
+  const identity = `${userId}:${epoch}`;
+  if (pending?.identity === identity) return pending.promise;
+  pending?.controller.abort();
+  const controller = new AbortController();
+  const current = () => !controller.signal.aborted &&
+    useSessionStore.getState().session?.userId === userId &&
+    useSessionStore.getState().sessionEpoch === epoch;
+  usePushRegistrationState.setState({ status: 'registering', error: null });
+  const promise = (async () => {
+    try {
+      const registration = await getDevicePushRegistration();
+      if (!current()) return false;
+      if (!registration) {
+        usePushRegistrationState.setState({ status: 'unavailable', error: null });
+        return false;
+      }
+      await pushDeviceApi.register(registration, controller.signal);
+      if (!current()) return false;
+      usePushRegistrationState.setState({ status: 'registered', error: null });
+      return true;
+    } catch {
+      if (current()) usePushRegistrationState.setState({ status: 'error',
+        error: 'Cihaz bildirim kaydı tamamlanamadı. Bağlantını kontrol et; yeniden denenecek.' });
+      return false;
+    } finally {
+      if (pending?.controller === controller) pending = null;
+    }
+  })();
+  pending = { identity, controller, promise };
+  return promise;
 }
 
 export async function unregisterCurrentPushDevice() {

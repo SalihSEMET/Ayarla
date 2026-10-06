@@ -1,4 +1,7 @@
 using Ayarla.Application.DTOs.Admin;
+using Ayarla.Application.DTOs.Trust;
+using Ayarla.Infrastructure.Services;
+using Ayarla.WebAPI.Authentication;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.WebAPI.Authorization;
 using Microsoft.AspNetCore.Authorization;
@@ -25,4 +28,16 @@ public sealed class PlatformAdminController : ControllerBase
     [HttpGet("businesses")]
     public async Task<ActionResult<IReadOnlyList<PlatformBusinessDto>>> GetBusinesses() =>
         Ok(await _adminService.GetBusinessesAsync());
+
+    [HttpPost("businesses/{id:guid}/decision")]
+    public async Task<IActionResult> BusinessDecision(Guid id, BusinessDecisionDto request, [FromServices] BusinessTrustService service)
+    { await service.DecideAsync(User.GetRequiredUserId(), id, request); return NoContent(); }
+    [HttpGet("reports")]
+    public async Task<IActionResult> Reports([FromServices] ModerationService service) => Ok(await service.ListAsync(User.GetRequiredUserId(), true));
+    [HttpPost("reports/{id:guid}/decision")]
+    public async Task<IActionResult> ReportDecision(Guid id, ModerationDecisionDto request, [FromServices] ModerationService service)
+    { await service.DecideAsync(User.GetRequiredUserId(), id, request, false); return NoContent(); }
+    [HttpPost("reports/{id:guid}/appeal-decision")]
+    public async Task<IActionResult> AppealDecision(Guid id, ModerationDecisionDto request, [FromServices] ModerationService service)
+    { await service.DecideAsync(User.GetRequiredUserId(), id, request, true); return NoContent(); }
 }

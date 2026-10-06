@@ -19,6 +19,19 @@ namespace Ayarla.Infrastructure.Tests.Auth;
 
 public class IdentitySessionTests
 {
+    private sealed class NoTenant : ITenantService { public Guid? GetTenantId() => null; }
+    private sealed class PasswordGuardSecurity : IAccountSecurityService
+    {
+        public Task<bool> VerifyLoginAsync(AppUser user, string password, string? mfaCode, CancellationToken ct)
+        {
+            if (!BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
+                throw new AuthenticationFailedException("This email address is registered, but the password is incorrect.");
+            return Task.FromResult(false);
+        }
+        public Task EnsureSessionAsync(AuthSession session, AppUser user, CancellationToken ct) => throw new NotSupportedException();
+        public Task RevokeFamilyAsync(Guid userId, Guid familyId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<AuthSession> GetActiveFamilyAsync(Guid userId, Guid familyId, CancellationToken ct) => throw new NotSupportedException();
+    }
     private static readonly DateTimeOffset Now = new(2026, 8, 19, 20, 0, 0, TimeSpan.Zero);
 
     [Fact]
@@ -322,7 +335,10 @@ public class IdentitySessionTests
             new InMemoryRepository<Business>(),
             new StubUnitOfWork(),
             CreateAuthService(identityRepository),
-            new StubBusinessLocationVerificationService());
+            new StubBusinessLocationVerificationService(),
+            new Ayarla.Infrastructure.Persistence.Contexts.AppDbContext(
+                new Microsoft.EntityFrameworkCore.DbContextOptions<Ayarla.Infrastructure.Persistence.Contexts.AppDbContext>(), new NoTenant()),
+            new PasswordGuardSecurity());
 
     private static AuthService CreateAuthService(
         InMemoryIdentityRepository repository,
@@ -466,6 +482,9 @@ public class IdentitySessionTests
     private sealed class StubBusinessLocationVerificationService
         : IBusinessLocationVerificationService
     {
+        public VerifiedBusinessLocation ReadApplicationBoundLocation(string token, Guid applicationId, string ownerEmail,
+            int provinceId, int districtId, int neighborhoodId, string street, string addressDetail) =>
+            new("İstanbul", "Adalar", "Burgazada", 40.879, 29.07, "Europe/Istanbul", applicationId, Guid.NewGuid());
         public Task<Ayarla.Application.DTOs.BusinessLocation.BusinessLocationVerificationDto>
             VerifyAsync(
                 Ayarla.Application.DTOs.BusinessLocation.VerifyBusinessLocationDto request,

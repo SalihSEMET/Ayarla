@@ -13,6 +13,8 @@ public partial class AppDbContext
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         ChangeTracker.DetectChanges();
+        if (ChangeTracker.Entries<TrustAuditEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Trust audit records are append-only.");
         var histories = ChangeTracker.Entries<AppointmentStatusHistory>()
             .Where(x => x.State == EntityState.Added).Select(x => x.Entity).ToArray();
         var calls = ChangeTracker.Entries<QueueEntry>().Where(x => x.Entity.CalledAtUtc.HasValue &&

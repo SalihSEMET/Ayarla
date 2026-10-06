@@ -117,7 +117,7 @@ public sealed class ReviewManager : IReviewManager
 
         var ratingSummary = await _context.Reviews
             .IgnoreQueryFilters()
-            .Where(review => review.TenantId == tenantId && review.IsActive)
+            .Where(review => review.TenantId == tenantId && review.IsActive && !review.IsModerationHidden)
             .GroupBy(_ => 1)
             .Select(group => new
             {
@@ -144,14 +144,14 @@ public sealed class ReviewManager : IReviewManager
 
         var tenantId = await _context.Businesses
             .AsNoTracking()
-            .Where(business => business.Id == businessId)
+            .Where(business => business.Id == businessId && business.VerificationStatus == BusinessVerificationStatus.Verified && business.Owner.IsActive && !business.Owner.IsTrustSuspended)
             .Select(business => (Guid?)business.TenantId)
             .SingleOrDefaultAsync()
             ?? throw new ResourceNotFoundException("Business not found.");
         return await _context.Reviews
             .IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(review => review.TenantId == tenantId && review.IsActive)
+            .Where(review => review.TenantId == tenantId && review.IsActive && !review.IsModerationHidden)
             .OrderByDescending(review => review.CreatedAt)
             .Select(review => new ReviewDto
             {

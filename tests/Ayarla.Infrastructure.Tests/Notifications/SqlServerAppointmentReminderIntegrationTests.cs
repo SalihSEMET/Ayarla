@@ -257,6 +257,7 @@ public sealed class SqlServerAppointmentReminderIntegrationTests
     {
         TenantId = tenantId,
         OwnerId = ownerId,
+        VerificationStatus = Ayarla.Domain.Enums.BusinessVerificationStatus.Verified,
         Name = "Reminder Business",
         Category = "Personal Care",
         Location = new Point(29.03, 40.99) { SRID = 4326 },

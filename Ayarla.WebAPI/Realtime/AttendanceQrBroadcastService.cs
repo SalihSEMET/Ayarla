@@ -11,17 +11,20 @@ public sealed class AttendanceQrBroadcastService : BackgroundService
     private readonly IAttendanceQrTokenProvider _tokenProvider;
     private readonly IHubContext<AttendanceQrHub> _hubContext;
     private readonly TimeProvider _timeProvider;
+    private readonly LiveRealtimeSessions _sessions;
 
     public AttendanceQrBroadcastService(
         AttendanceQrSubscriptionRegistry registry,
         IAttendanceQrTokenProvider tokenProvider,
         IHubContext<AttendanceQrHub> hubContext,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        LiveRealtimeSessions sessions)
     {
         _registry = registry;
         _tokenProvider = tokenProvider;
         _hubContext = hubContext;
         _timeProvider = timeProvider;
+        _sessions = sessions;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -38,9 +41,11 @@ public sealed class AttendanceQrBroadcastService : BackgroundService
 
             foreach (var subscription in _registry.GetActiveSubscriptions())
             {
+                var recipients = await _sessions.RecipientsAsync<AttendanceQrHub>(null, subscription.TenantId, stoppingToken);
+                if (recipients.Count == 0) continue;
                 var token = _tokenProvider.Issue(subscription.BusinessId);
                 await _hubContext.Clients
-                    .Group(AttendanceQrGroups.ForTenant(subscription.TenantId))
+                    .Clients(recipients)
                     .SendAsync(
                         AttendanceQrHub.QrCodeRefreshedEvent,
                         new AttendanceQrCodeDto

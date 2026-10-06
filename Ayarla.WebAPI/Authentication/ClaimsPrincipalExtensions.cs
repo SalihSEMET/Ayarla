@@ -33,6 +33,9 @@ internal static class ClaimsPrincipalExtensions
             .Distinct()
             .ToArray();
         var tenantClaim = principal.FindFirstValue("tenant_id");
+        if (roles.Contains(UserRole.BusinessOwner) &&
+            (principal.FindFirstValue("email_verified") != "true" || principal.FindFirstValue("amr") != "mfa"))
+            throw new ForbiddenException("İşletme mesajlaşması için doğrulanmış e-posta ve MFA gerekli.");
         var tenantId = Guid.TryParse(tenantClaim, out var parsedTenantId) && parsedTenantId != Guid.Empty
             ? parsedTenantId
             : (Guid?)null;

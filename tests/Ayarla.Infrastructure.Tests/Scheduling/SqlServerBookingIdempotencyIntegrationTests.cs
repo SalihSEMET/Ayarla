@@ -463,6 +463,7 @@ public sealed class SqlServerBookingIdempotencyIntegrationTests
     {
         TenantId = tenantId,
         OwnerId = ownerId,
+        VerificationStatus = Ayarla.Domain.Enums.BusinessVerificationStatus.Verified,
         Name = name,
         Category = "Test",
         Location = new Point(29.03, 40.99) { SRID = 4326 },

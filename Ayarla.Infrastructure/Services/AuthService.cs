@@ -18,6 +18,16 @@ public class AuthService : IAuthService
     private readonly JwtOptions _jwtOptions;
     private readonly TimeProvider _timeProvider;
     private readonly IPushDeviceService _pushDeviceService;
+    private readonly IAccountSecurityService? _accountSecurity;
+    private static readonly string DummyPasswordHash = BCrypt.Net.BCrypt.HashPassword("not-an-account-password");
+
+    public AuthService(IIdentityRepository identityRepository, IJwtProvider jwtProvider,
+        IRefreshTokenProvider refreshTokenProvider, JwtOptions jwtOptions, TimeProvider timeProvider,
+        IPushDeviceService pushDeviceService, IAccountSecurityService accountSecurity)
+        : this(identityRepository, jwtProvider, refreshTokenProvider, jwtOptions, timeProvider, pushDeviceService)
+    {
+        _accountSecurity = accountSecurity;
+    }
 
     public AuthService(
         IIdentityRepository identityRepository,
@@ -94,7 +104,15 @@ public class AuthService : IAuthService
             NormalizeEmail(request.Email),
             cancellationToken);
 
-        if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (user is null)
+        {
+            BCrypt.Net.BCrypt.Verify(request.Password, DummyPasswordHash);
+            throw new AuthenticationFailedException("E-posta, parola veya güvenlik kodu geçersiz. Daha sonra tekrar dene.");
+        }
+        var mfaVerified = _accountSecurity is not null
+            ? await _accountSecurity.VerifyLoginAsync(user, request.Password, request.MfaCode, cancellationToken)
+            : false;
+        if (_accountSecurity is null && !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
             throw new AuthenticationFailedException("Email or password is incorrect.");
         }
@@ -107,7 +125,8 @@ public class AuthService : IAuthService
             assignments,
             selectedTenantId,
             familyId: null,
-            cancellationToken);
+            cancellationToken,
+            mfaVerified);
     }
 
     public async Task<AuthResponseDto> RefreshAsync(
@@ -162,6 +181,8 @@ public class AuthService : IAuthService
         var user = await _identityRepository.GetUserByIdAsync(session.UserId, cancellationToken)
             ?? throw new AuthenticationFailedException("The user for this session no longer exists.");
         var assignments = await _identityRepository.GetRoleAssignmentsAsync(user.Id, cancellationToken);
+        if (_accountSecurity is not null)
+            await _accountSecurity.EnsureSessionAsync(session, user, cancellationToken);
         ValidateTenantAccess(session.TenantId, assignments, authenticationFailure: true);
 
         var replacementToken = _refreshTokenProvider.GenerateReplacementToken(
@@ -174,10 +195,12 @@ public class AuthService : IAuthService
             session.TenantId,
             replacementToken.Hash,
             nowUtc.AddDays(_jwtOptions.RefreshTokenExpiryDays),
-            session.FamilyId);
+            session.FamilyId,
+            session.SecurityRevision,
+            session.MfaVerified);
         await _identityRepository.AddSessionAsync(replacementSession, cancellationToken);
 
-        var accessToken = GenerateAccessToken(user, assignments, session.TenantId);
+        var accessToken = GenerateAccessToken(user, assignments, session.TenantId, replacementSession);
         await _identityRepository.SaveChangesAsync(cancellationToken);
 
         return BuildResponse(
@@ -186,7 +209,8 @@ public class AuthService : IAuthService
             session.TenantId,
             accessToken,
             replacementToken.Token,
-            replacementSession.ExpiresAtUtc);
+            replacementSession.ExpiresAtUtc,
+            replacementSession.MfaVerified);
     }
 
     private async Task<AuthResponseDto> ReplayRotationAsync(
@@ -238,6 +262,8 @@ public class AuthService : IAuthService
         var assignments = await _identityRepository.GetRoleAssignmentsAsync(
             user.Id,
             cancellationToken);
+        if (_accountSecurity is not null)
+            await _accountSecurity.EnsureSessionAsync(replacementSession, user, cancellationToken);
         ValidateTenantAccess(
             replacementSession.TenantId,
             assignments,
@@ -247,9 +273,10 @@ public class AuthService : IAuthService
             user,
             assignments,
             replacementSession.TenantId,
-            GenerateAccessToken(user, assignments, replacementSession.TenantId),
+            GenerateAccessToken(user, assignments, replacementSession.TenantId, replacementSession),
             replacementToken.Token,
-            replacementSession.ExpiresAtUtc);
+            replacementSession.ExpiresAtUtc,
+            replacementSession.MfaVerified);
     }
 
     public async Task RevokeAsync(
@@ -263,6 +290,9 @@ public class AuthService : IAuthService
         {
             return;
         }
+
+        if (_accountSecurity is not null)
+            await _accountSecurity.RevokeFamilyAsync(session.UserId, session.FamilyId, cancellationToken);
 
         await _identityRepository.RevokeSessionFamilyAsync(
             session.FamilyId,
@@ -284,6 +314,19 @@ public class AuthService : IAuthService
         Guid tenantId,
         CancellationToken cancellationToken = default) =>
         CreateSessionAsync(userId, tenantId, cancellationToken);
+
+    public async Task<AuthResponseDto> SelectTenantWithSessionAsync(Guid userId, Guid tenantId,
+        Guid familyId, CancellationToken cancellationToken = default)
+    {
+        if (_accountSecurity is null) return await SelectTenantAsync(userId, tenantId, cancellationToken);
+        var user = await _identityRepository.GetUserByIdAsync(userId, cancellationToken)
+            ?? throw new AuthenticationFailedException("User not found.");
+        var source = await _accountSecurity.GetActiveFamilyAsync(userId, familyId, cancellationToken);
+        await _accountSecurity.EnsureSessionAsync(source, user, cancellationToken);
+        var assignments = await _identityRepository.GetRoleAssignmentsAsync(userId, cancellationToken);
+        return await CreateSessionInternalAsync(user, assignments, tenantId, familyId,
+            cancellationToken, source.MfaVerified);
+    }
 
     public async Task<AuthResponseDto> CreateSessionAsync(
         Guid userId,
@@ -308,7 +351,8 @@ public class AuthService : IAuthService
         IReadOnlyCollection<UserRoleAssignment> assignments,
         Guid? tenantId,
         Guid? familyId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool mfaVerified = false)
     {
         ValidateTenantAccess(tenantId, assignments);
 
@@ -319,8 +363,10 @@ public class AuthService : IAuthService
             tenantId,
             refreshToken.Hash,
             nowUtc.AddDays(_jwtOptions.RefreshTokenExpiryDays),
-            familyId);
-        var accessToken = GenerateAccessToken(user, assignments, tenantId);
+            familyId,
+            user.SecurityRevision,
+            mfaVerified);
+        var accessToken = GenerateAccessToken(user, assignments, tenantId, session);
 
         await _identityRepository.AddSessionAsync(session, cancellationToken);
         await _identityRepository.SaveChangesAsync(cancellationToken);
@@ -331,13 +377,15 @@ public class AuthService : IAuthService
             tenantId,
             accessToken,
             refreshToken.Token,
-            session.ExpiresAtUtc);
+            session.ExpiresAtUtc,
+            session.MfaVerified);
     }
 
     private Ayarla.Application.Models.Auth.AccessTokenResult GenerateAccessToken(
         AppUser user,
         IReadOnlyCollection<UserRoleAssignment> assignments,
-        Guid? tenantId)
+        Guid? tenantId,
+        AuthSession session)
     {
         var roles = assignments
             .Where(assignment => assignment.TenantId is null || assignment.TenantId == tenantId)
@@ -345,7 +393,8 @@ public class AuthService : IAuthService
             .Distinct()
             .ToArray();
 
-        return _jwtProvider.GenerateAccessToken(user.Id, user.Email, roles, tenantId);
+        return _jwtProvider.GenerateAccessToken(user.Id, user.Email, roles, tenantId,
+            session.FamilyId, session.SecurityRevision, session.MfaVerified);
     }
 
     private static AuthResponseDto BuildResponse(
@@ -354,7 +403,8 @@ public class AuthService : IAuthService
         Guid? tenantId,
         Ayarla.Application.Models.Auth.AccessTokenResult accessToken,
         string refreshToken,
-        DateTime refreshTokenExpiresAtUtc)
+        DateTime refreshTokenExpiresAtUtc,
+        bool mfaVerified = false)
     {
         var effectiveRoles = assignments
             .Where(assignment => assignment.TenantId is null || assignment.TenantId == tenantId)
@@ -387,6 +437,10 @@ public class AuthService : IAuthService
             RefreshTokenExpiresAtUtc = refreshTokenExpiresAtUtc,
             UserId = user.Id,
             Email = user.Email,
+            EmailVerified = user.EmailVerifiedAtUtc is not null,
+            MfaEnabled = user.ProtectedMfaSecret is not null,
+            MfaVerified = mfaVerified,
+            IsTrustSuspended = user.IsTrustSuspended,
             TenantId = tenantId,
             Roles = effectiveRoles,
             Tenants = tenants

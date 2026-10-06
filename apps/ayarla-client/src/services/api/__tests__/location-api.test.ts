@@ -20,6 +20,8 @@ describe('business location verification API', () => {
   it('passes cancellation and the original address to the verification endpoint', async () => {
     const signal = new AbortController().signal;
     const request = {
+      applicationId: '55a8a4b1-61e5-46f3-9f6e-b7f24e6a8e40',
+      ownerEmail: 'owner@example.test',
       addressDetail: 'No 10',
       deviceAccuracyMeters: 12,
       deviceLatitude: 41.0082,

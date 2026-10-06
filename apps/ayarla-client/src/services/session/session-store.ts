@@ -38,6 +38,10 @@ export type Session = {
   tenantId: string | null;
   roles: UserRole[];
   tenants: TenantAccess[];
+  emailVerified?: boolean;
+  mfaEnabled?: boolean;
+  mfaVerified?: boolean;
+  isTrustSuspended?: boolean;
 };
 
 type SessionStatus =
@@ -100,6 +104,10 @@ function toSession(response: AuthResponse): Session {
     accessToken: response.accessToken,
     accessTokenExpiresAtUtc: response.accessTokenExpiresAtUtc,
     email: response.email,
+    emailVerified: response.emailVerified ?? false,
+    mfaEnabled: response.mfaEnabled ?? false,
+    mfaVerified: response.mfaVerified ?? false,
+    isTrustSuspended: response.isTrustSuspended ?? false,
     refreshTokenExpiresAtUtc: response.refreshTokenExpiresAtUtc,
     roles: response.roles,
     tenantId: response.tenantId,

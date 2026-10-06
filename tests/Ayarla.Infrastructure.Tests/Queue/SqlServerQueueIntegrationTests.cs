@@ -605,6 +605,7 @@ public sealed class SqlServerQueueIntegrationTests
         {
             TenantId = tenant.Id,
             OwnerId = owner.Id,
+            VerificationStatus = Ayarla.Domain.Enums.BusinessVerificationStatus.Verified,
             Name = "Queue Business",
             Category = "Barber",
             Location = new Point(29.03, 40.99) { SRID = 4326 },

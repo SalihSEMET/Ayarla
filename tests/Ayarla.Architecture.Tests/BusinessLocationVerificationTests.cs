@@ -64,6 +64,22 @@ public sealed class BusinessLocationVerificationTests
     }
 
     [Fact]
+    public async Task Verification_token_is_bound_to_application_and_owner_and_contains_a_nonce()
+    {
+        var service = CreateService(new MutableTimeProvider(Now), 40.879, 29.07);
+        var request = CreateRequest(40.88, 29.071);
+        var proof = await service.VerifyAsync(request);
+        var location = service.ReadApplicationBoundLocation(proof.VerificationToken, request.ApplicationId, request.OwnerEmail,
+            request.ProvinceId, request.DistrictId, request.NeighborhoodId, request.Street, request.AddressDetail);
+        Assert.Equal(request.ApplicationId, location.ApplicationId);
+        Assert.NotEqual(Guid.Empty, location.Nonce);
+        Assert.Throws<RequestValidationException>(() => service.ReadApplicationBoundLocation(proof.VerificationToken, Guid.NewGuid(), request.OwnerEmail,
+            request.ProvinceId, request.DistrictId, request.NeighborhoodId, request.Street, request.AddressDetail));
+        Assert.Throws<RequestValidationException>(() => service.ReadApplicationBoundLocation(proof.VerificationToken, request.ApplicationId, "other@example.test",
+            request.ProvinceId, request.DistrictId, request.NeighborhoodId, request.Street, request.AddressDetail));
+    }
+
+    [Fact]
     public async Task Verification_token_rejects_address_changes_and_expiry()
     {
         var timeProvider = new MutableTimeProvider(Now);
@@ -209,6 +225,8 @@ public sealed class BusinessLocationVerificationTests
         double accuracyMeters = 25) => new()
     {
         ProvinceId = 34,
+        ApplicationId = Guid.Parse("55a8a4b1-61e5-46f3-9f6e-b7f24e6a8e40"),
+        OwnerEmail = "owner@example.test",
         DistrictId = 1103,
         NeighborhoodId = 40139,
         Street = "Kalpazankaya Sokak",

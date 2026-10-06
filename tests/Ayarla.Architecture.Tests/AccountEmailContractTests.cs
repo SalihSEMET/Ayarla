@@ -1,0 +1,145 @@
+using Ayarla.Infrastructure.Persistence.Contexts;
+using Ayarla.WebAPI.Services;
+using Ayarla.Application.Interfaces;
+using Ayarla.Application.Interfaces.Services;
+using MailKit.Net.Smtp;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Ayarla.Architecture.Tests;
+
+// Specifications for CI/final verification; not run locally during the development-only phase.
+public sealed class AccountEmailContractTests
+{
+    [Fact]
+    public void Default_delivery_is_paused() => Assert.False(new AccountEmailOptions().DeliveryEnabled);
+
+    [Fact]
+    public void Development_sink_is_never_accepted_in_production()
+    {
+        var options = new AccountEmailOptions { ClientBaseUrl = "https://example.com" };
+        Assert.Throws<InvalidOperationException>(() => options.Validate(isDevelopment: false));
+    }
+
+    [Fact]
+    public void Gmail_configuration_requires_application_password_even_when_paused()
+    {
+        var options = GmailOptions();
+        options.Gmail.AppPassword = string.Empty;
+        var error = Assert.Throws<InvalidOperationException>(() => options.Validate(isDevelopment: true));
+        Assert.DoesNotContain(options.Gmail.SenderAddress, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("http://example.com")]
+    [InlineData("https://example.com/?token=private")]
+    [InlineData("https://user:password@example.com")]
+    [InlineData("https://example.com/#fragment")]
+    public void Recovery_link_base_rejects_unsafe_url(string value)
+    {
+        var options = GmailOptions();
+        options.ClientBaseUrl = value;
+        Assert.Throws<InvalidOperationException>(() => options.Validate(isDevelopment: true));
+    }
+
+    [Theory]
+    [InlineData("Ayarla <sender@gmail.com>")]
+    [InlineData("sender@gmail.com,second@gmail.com")]
+    [InlineData("sender@example.com")]
+    [InlineData("sender@gmail.com\r\nBcc: victim@example.com")]
+    public void Gmail_sender_must_be_one_bare_gmail_address(string sender)
+    {
+        var options = GmailOptions();
+        options.Gmail.SenderAddress = sender;
+        Assert.Throws<InvalidOperationException>(() => options.Validate(isDevelopment: true));
+    }
+
+    [Fact]
+    public void Gmail_password_group_spaces_are_removed_without_enabling_delivery()
+    {
+        var options = GmailOptions();
+        options.Gmail.AppPassword = string.Join(' ', Enumerable.Repeat(new string('x', 4), 4));
+        options.Validate(isDevelopment: false);
+        Assert.Equal(16, options.Gmail.AppPassword.Length);
+        Assert.False(options.DeliveryEnabled);
+    }
+
+    [Fact]
+    public async Task Paused_dispatcher_never_touches_database_protector_or_transport()
+    {
+        using var db = new AppDbContext(new DbContextOptions<AppDbContext>(), new NoTenant());
+        var options = new AccountEmailOptions();
+        var coordinator = new AccountEmailDispatchCoordinator(db, options, TimeProvider.System);
+        var dispatcher = new AccountEmailDispatcher(db, new NeverProtect(), new NeverSend(), options,
+            coordinator, TimeProvider.System, NullLogger<AccountEmailDispatcher>.Instance);
+        await dispatcher.ProcessAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public void Rolling_limits_wait_for_sufficient_attempts_to_age_out()
+    {
+        var now = DateTime.UtcNow;
+        var options = new AccountEmailOptions { AttemptsPerMinute = 2, AttemptsPer24Hours = 3 };
+        DateTime[] attempts = [now.AddHours(-20), now.AddHours(-10), now.AddSeconds(-40), now.AddSeconds(-20)];
+        Assert.Equal(now.AddHours(14), AccountEmailDispatchCoordinator.CalculateDeferredUntil(now, null, attempts, options));
+    }
+
+    [Fact]
+    public void Provider_backoff_takes_precedence_over_shorter_minute_limit()
+    {
+        var now = DateTime.UtcNow;
+        var options = new AccountEmailOptions { AttemptsPerMinute = 1 };
+        Assert.Equal(now.AddHours(1), AccountEmailDispatchCoordinator.CalculateDeferredUntil(
+            now, now.AddHours(1), [now.AddSeconds(-20)], options));
+    }
+
+    [Fact]
+    public void Quota_rejection_is_not_misclassified_as_permanent_recipient_failure()
+    {
+        const string response = "5.4.5 quota response with private mailbox details";
+        var result = GmailAccountEmailTransport.ClassifyRejection(SmtpErrorCode.RecipientNotAccepted, 550, response);
+        Assert.Equal("smtp-provider-quota", result.ErrorCode);
+        Assert.Equal(TimeSpan.FromHours(24), result.ProviderPause);
+        Assert.False(result.Permanent);
+        Assert.DoesNotContain(response, result.Message, StringComparison.Ordinal);
+        Assert.Null(result.InnerException);
+    }
+
+    [Fact]
+    public void Busy_server_response_uses_short_backoff_not_daily_quota_pause()
+    {
+        var result = GmailAccountEmailTransport.ClassifyRejection(SmtpErrorCode.UnexpectedStatusCode, 421, "4.4.5 Server busy");
+        Assert.Equal("smtp-provider-rejected", result.ErrorCode);
+        Assert.Equal(TimeSpan.FromMinutes(15), result.ProviderPause);
+        Assert.False(result.Permanent);
+    }
+
+    [Fact]
+    public void Recipient_echo_cannot_trigger_provider_wide_quota_backoff()
+    {
+        var result = GmailAccountEmailTransport.ClassifyRejection(SmtpErrorCode.RecipientNotAccepted, 550,
+            "5.1.1 Unknown mailbox 5.4.5@example.com");
+        Assert.Equal("smtp-recipient-rejected", result.ErrorCode);
+        Assert.True(result.Permanent);
+        Assert.Null(result.ProviderPause);
+    }
+
+    private static AccountEmailOptions GmailOptions() => new()
+    {
+        Provider = AccountEmailOptions.GmailProvider,
+        ClientBaseUrl = "https://example.com",
+        Gmail = new() { SenderAddress = "sender@gmail.com", AppPassword = new string('x', 16) }
+    };
+
+    private sealed class NoTenant : ITenantService { public Guid? GetTenantId() => null; }
+    private sealed class NeverSend : IAccountEmailTransport
+    {
+        public Task DeliverAsync(Guid id, AccountEmailMessage message, CancellationToken ct) =>
+            throw new InvalidOperationException("Paused dispatcher attempted delivery.");
+    }
+    private sealed class NeverProtect : ISecuritySecretProtector
+    {
+        public string Protect(string purpose, string value) => throw new InvalidOperationException("Unexpected protection.");
+        public string Unprotect(string purpose, string value) => throw new InvalidOperationException("Unexpected unprotection.");
+    }
+}

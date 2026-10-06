@@ -48,6 +48,13 @@ public sealed class PlatformAdminService : IPlatformAdminService
             .Select(business => new PlatformBusinessDto
             {
                 BusinessId = business.Id,
+                VerificationStatus = business.VerificationStatus.ToString(),
+                VerificationReason = business.VerificationReason,
+                VerificationEvidence = business.VerificationEvidence,
+                VerificationAppeal = business.VerificationAppeal,
+                HasLocationProof = _context.ConsumedLocationProofs.Any(x => x.BusinessId == business.Id),
+                OwnerEmailVerified = business.Owner.EmailVerifiedAtUtc != null,
+                Address = business.Neighborhood + ", " + business.Street + ", " + business.AddressDetail,
                 TenantId = business.TenantId,
                 BusinessName = business.Name,
                 Category = business.Category,

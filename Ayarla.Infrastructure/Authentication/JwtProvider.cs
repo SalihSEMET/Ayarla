@@ -23,7 +23,11 @@ public class JwtProvider : IJwtProvider
         Guid userId,
         string email,
         IReadOnlyCollection<UserRole> roles,
-        Guid? tenantId)
+        Guid? tenantId) => GenerateAccessToken(userId, email, roles, tenantId, Guid.Empty, 0, false);
+
+    public AccessTokenResult GenerateAccessToken(Guid userId, string email,
+        IReadOnlyCollection<UserRole> roles, Guid? tenantId, Guid familyId,
+        long securityRevision, bool mfaVerified)
     {
         var claims = new List<Claim>
         {
@@ -31,6 +35,10 @@ public class JwtProvider : IJwtProvider
             new(JwtRegisteredClaimNames.Email, email),
             new(JwtRegisteredClaimNames.Jti, Guid.CreateVersion7().ToString())
         };
+
+        claims.Add(new Claim("session_family", familyId.ToString()));
+        claims.Add(new Claim("security_revision", securityRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (mfaVerified) claims.Add(new Claim("amr", "mfa"));
 
         claims.AddRange(roles
             .Distinct()

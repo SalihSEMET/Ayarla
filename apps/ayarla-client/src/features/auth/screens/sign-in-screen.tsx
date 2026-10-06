@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useRouter } from 'expo-router';
+import { Link, useRouter, type Href } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import { z } from 'zod';
@@ -19,6 +19,7 @@ import { applyApiFieldValidationErrors } from '../utils/apply-api-field-validati
 const signInSchema = z.object({
   email: z.email('Geçerli bir e-posta adresi gir.'),
   password: z.string().min(1, 'Şifreni gir.'),
+  mfaCode: z.string().max(100).optional(),
 });
 
 type SignInValues = z.infer<typeof signInSchema>;
@@ -35,7 +36,7 @@ export function SignInScreen() {
     setError,
     formState: { errors },
   } = useForm<SignInValues>({
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: '', password: '', mfaCode: '' },
     resolver: zodResolver(signInSchema),
   });
 
@@ -103,6 +104,12 @@ export function SignInScreen() {
         )}
       />
       <FormError message={apiError} />
+      <Controller control={control} name="mfaCode" render={({ field: { onChange, value } }) => (
+        <AppTextField label="Güvenlik kodu (MFA açıksa)" autoCapitalize="none" autoComplete="one-time-code"
+          helperText="Doğrulayıcı uygulamadaki 6 haneli kodu veya tek kullanımlık kurtarma kodunu gir."
+          onChangeText={onChange} value={value} />
+      )} />
+      <Link href={'/forgot-password' as Href} style={{ color: theme.primary }}>Parolamı unuttum</Link>
       <AppButton
         fullWidth
         label="Giriş yap"

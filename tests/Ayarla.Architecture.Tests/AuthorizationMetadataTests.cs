@@ -107,6 +107,19 @@ public class AuthorizationMetadataTests
     }
 
     [Fact]
+    public void Account_security_is_authenticated_except_explicit_recovery_links()
+    {
+        Assert.NotEmpty(typeof(AccountSecurityController).GetCustomAttributes(typeof(AuthorizeAttribute), true));
+        AssertRateLimited(typeof(AccountSecurityController));
+        foreach (var name in new[] { nameof(AccountSecurityController.Forgot), nameof(AccountSecurityController.Reset), nameof(AccountSecurityController.Verify) })
+            AssertAnonymous(typeof(AccountSecurityController).GetMethod(name)!);
+        foreach (var name in new[] { nameof(AccountSecurityController.Account), nameof(AccountSecurityController.Sessions),
+                     nameof(AccountSecurityController.Change), nameof(AccountSecurityController.Revoke),
+                     nameof(AccountSecurityController.RevokeAll), nameof(AccountSecurityController.Enroll), nameof(AccountSecurityController.Confirm) })
+            Assert.Empty(typeof(AccountSecurityController).GetMethod(name)!.GetCustomAttributes(typeof(AllowAnonymousAttribute), true));
+    }
+
+    [Fact]
     public void Employee_portal_requires_employee_policy()
     {
         AssertPolicy(typeof(EmployeePortalController), AuthorizationPolicies.Employee);

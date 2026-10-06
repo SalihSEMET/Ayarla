@@ -38,6 +38,8 @@ public sealed class BusinessLocationVerificationService : IBusinessLocationVerif
         CancellationToken cancellationToken = default)
     {
         ValidateDeviceLocation(request);
+        if (request.ApplicationId == Guid.Empty || string.IsNullOrWhiteSpace(request.OwnerEmail))
+            throw new RequestValidationException("İşletme başvurusu ve e-posta bilgisi gerekli.");
         var address = await _addressCatalog.ResolveAsync(
             request.ProvinceId,
             request.DistrictId,
@@ -67,6 +69,9 @@ public sealed class BusinessLocationVerificationService : IBusinessLocationVerif
             .AddMinutes(_options.TokenLifetimeMinutes);
         var payload = new LocationVerificationPayload
         {
+            ApplicationId = request.ApplicationId,
+            OwnerEmail = request.OwnerEmail.Trim().ToUpperInvariant(),
+            Nonce = Guid.NewGuid(),
             ProvinceId = address.ProvinceId,
             ProvinceName = address.ProvinceName,
             DistrictId = address.DistrictId,
@@ -143,6 +148,17 @@ public sealed class BusinessLocationVerificationService : IBusinessLocationVerif
             payload.TimeZoneId);
     }
 
+    public VerifiedBusinessLocation ReadApplicationBoundLocation(string token, Guid applicationId, string ownerEmail,
+        int provinceId, int districtId, int neighborhoodId, string street, string addressDetail)
+    {
+        var location = ReadVerifiedLocation(token, provinceId, districtId, neighborhoodId, street, addressDetail);
+        var payload = JsonSerializer.Deserialize<LocationVerificationPayload>(_protector.Unprotect(token))!;
+        if (applicationId == Guid.Empty || payload.Nonce == Guid.Empty || payload.ApplicationId != applicationId ||
+            !string.Equals(payload.OwnerEmail, ownerEmail.Trim().ToUpperInvariant(), StringComparison.Ordinal))
+            throw new RequestValidationException("Konum doğrulaması bu işletme başvurusuna ait değil. Yeniden doğrula.");
+        return location with { ApplicationId = applicationId, Nonce = payload.Nonce };
+    }
+
     private void ValidateDeviceLocation(VerifyBusinessLocationDto request)
     {
         ValidateCoordinate(request.DeviceLatitude, request.DeviceLongitude, "Cihaz konumu");
@@ -200,6 +216,9 @@ public sealed class BusinessLocationVerificationService : IBusinessLocationVerif
 
     private sealed class LocationVerificationPayload
     {
+        public Guid ApplicationId { get; init; }
+        public Guid Nonce { get; init; }
+        public string OwnerEmail { get; init; } = string.Empty;
         public int ProvinceId { get; init; }
         public string ProvinceName { get; init; } = string.Empty;
         public int DistrictId { get; init; }

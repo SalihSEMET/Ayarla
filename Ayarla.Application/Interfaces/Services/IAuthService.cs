@@ -18,6 +18,8 @@ public interface IAuthService
         Guid userId,
         Guid tenantId,
         CancellationToken cancellationToken = default);
+    Task<AuthResponseDto> SelectTenantWithSessionAsync(Guid userId, Guid tenantId, Guid familyId,
+        CancellationToken cancellationToken = default) => SelectTenantAsync(userId, tenantId, cancellationToken);
     Task<AuthResponseDto> CreateSessionAsync(
         Guid userId,
         Guid? tenantId,

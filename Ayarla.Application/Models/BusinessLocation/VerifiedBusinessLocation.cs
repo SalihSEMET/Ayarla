@@ -6,4 +6,6 @@ public sealed record VerifiedBusinessLocation(
     string Neighborhood,
     double Latitude,
     double Longitude,
-    string TimeZoneId);
+    string TimeZoneId,
+    Guid ApplicationId = default,
+    Guid Nonce = default);

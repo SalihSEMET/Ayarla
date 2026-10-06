@@ -33,9 +33,16 @@ export function useChatRealtime(conversationId: string) {
       };
 
       connection.on('MessageReceived', receive);
+      const changed = (event: { conversationId: string }) => {
+        if (!queryScope || !isCurrentSessionQueryScope(queryScope) || event.conversationId !== conversationId) return;
+        void queryClient.invalidateQueries({ queryKey: queryKeys.chat.messages(queryScope, conversationId) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.chat.conversations(queryScope) });
+      };
+      connection.on('ConversationChanged', changed);
       connection.on('MessageAcknowledged', receive);
       return () => {
         connection.off('MessageReceived', receive);
+        connection.off('ConversationChanged', changed);
         connection.off('MessageAcknowledged', receive);
       };
     },

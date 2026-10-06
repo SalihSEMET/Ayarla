@@ -1,4 +1,5 @@
 using System.Text;
+using System.Security.Cryptography;
 using Ayarla.Application.DTOs.Auth;
 using Ayarla.Application.DTOs.Business;
 using Ayarla.Application.Exceptions;
@@ -7,6 +8,9 @@ using Ayarla.Application.Interfaces.Repositories;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
+using Ayarla.Infrastructure.Persistence.Contexts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using NetTopologySuite.Geometries;
 
 namespace Ayarla.Infrastructure.Services;
@@ -19,6 +23,8 @@ public class BusinessService : IBusinessService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuthService _authService;
     private readonly IBusinessLocationVerificationService _locationVerification;
+    private readonly AppDbContext? _context;
+    private readonly IAccountSecurityService? _security;
 
     public BusinessService(
         IIdentityRepository identityRepository,
@@ -26,7 +32,8 @@ public class BusinessService : IBusinessService
         IGenericRepository<Business> businessRepository,
         IUnitOfWork unitOfWork,
         IAuthService authService,
-        IBusinessLocationVerificationService locationVerification)
+        IBusinessLocationVerificationService locationVerification,
+        AppDbContext? context = null, IAccountSecurityService? security = null)
     {
         _identityRepository = identityRepository;
         _tenantRepository = tenantRepository;
@@ -34,12 +41,18 @@ public class BusinessService : IBusinessService
         _unitOfWork = unitOfWork;
         _authService = authService;
         _locationVerification = locationVerification;
+        _context = context;
+        _security = security;
     }
 
     public async Task<AuthResponseDto> RegisterBusinessAsync(RegisterBusinessDto request)
     {
-        var verifiedLocation = _locationVerification.ReadVerifiedLocation(
+        var context = _context ?? throw new InvalidOperationException("Transactional business registration is required.");
+        var security = _security ?? throw new InvalidOperationException("Account security is required.");
+        var verifiedLocation = _locationVerification.ReadApplicationBoundLocation(
             request.LocationVerificationToken,
+            request.ApplicationId,
+            request.OwnerEmail,
             request.ProvinceId,
             request.DistrictId,
             request.NeighborhoodId,
@@ -51,11 +64,7 @@ public class BusinessService : IBusinessService
 
         if (user is not null)
         {
-            if (!BCrypt.Net.BCrypt.Verify(request.OwnerPassword, user.PasswordHash))
-            {
-                throw new AuthenticationFailedException(
-                    "This email address is registered, but the password is incorrect.");
-            }
+            await security.VerifyLoginAsync(user, request.OwnerPassword, request.MfaCode, CancellationToken.None);
 
             existingAssignments = await _identityRepository.GetRoleAssignmentsAsync(user.Id);
             if (existingAssignments.All(assignment =>
@@ -71,6 +80,19 @@ public class BusinessService : IBusinessService
             }
         }
 
+        var provedRevision = user?.SecurityRevision;
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        if (user is not null)
+        {
+            await TrustOperationGuard.LockUsersAsync(context, user.Id);
+            await context.Entry(user).ReloadAsync();
+            if (user.SecurityRevision != provedRevision || !user.IsActive || user.IsTrustSuspended)
+                throw new AuthenticationFailedException("Hesap değişti; yeniden giriş yap.");
+            if (await context.UserRoleAssignments.IgnoreQueryFilters().AnyAsync(x => x.UserId == user.Id && x.Role == UserRole.BusinessOwner))
+                throw new ConflictException("Bu kullanıcı zaten bir işletmenin sahibi.");
+        }
+        if (await context.ConsumedLocationProofs.AnyAsync(x => x.ApplicationId == request.ApplicationId || x.Nonce == verifiedLocation.Nonce))
+            throw new ConflictException("Bu konum doğrulaması veya başvuru zaten kullanılmış.");
         var tenant = Tenant.Create(
             request.BusinessName,
             CreateTenantSlug(request.BusinessName));
@@ -110,9 +132,21 @@ public class BusinessService : IBusinessService
         await _tenantRepository.AddAsync(tenant);
         await _businessRepository.AddAsync(business);
         await _identityRepository.AddRoleAssignmentAsync(ownerRole);
-        await _unitOfWork.SaveChangesAsync();
-
-        return await _authService.CreateSessionAsync(user.Id, tenant.Id);
+        context.ConsumedLocationProofs.Add(new ConsumedLocationProof
+        {
+            ApplicationId = request.ApplicationId, Nonce = verifiedLocation.Nonce, OwnerId = user.Id, BusinessId = business.Id,
+            TokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.LocationVerificationToken)))
+        });
+        TrustOperationGuard.Audit(context, user.Id, tenant.Id, business.Id, "business.application-submitted",
+            "Pending independent business verification; GPS is a separate proximity signal only.", DateTime.UtcNow);
+        try { await _unitOfWork.SaveChangesAsync(); }
+        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+        { throw new ConflictException("Başvuru, e-posta veya doğrulama belgesi zaten kullanılmış. Hesabına giriş yaparak durumunu kontrol et."); }
+        // Persist the initial session before committing: no use of a completed SQL transaction,
+        // and registration/proof consumption cannot commit without its session response.
+        var response = await _authService.CreateSessionAsync(user.Id, tenant.Id);
+        await transaction.CommitAsync();
+        return response;
     }
 
     private static string CreateTenantSlug(string businessName)

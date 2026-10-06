@@ -221,6 +221,7 @@ public sealed class SqlServerAvailabilityMutationLockingTests
         {
             TenantId = tenant.Id,
             OwnerId = owner.Id,
+            VerificationStatus = Ayarla.Domain.Enums.BusinessVerificationStatus.Verified,
             Name = "Availability Mutation Business",
             Category = "Barber",
             Location = new Point(29.03, 40.99) { SRID = 4326 },

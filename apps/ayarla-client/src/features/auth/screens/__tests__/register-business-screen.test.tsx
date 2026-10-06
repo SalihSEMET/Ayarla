@@ -14,6 +14,9 @@ const mockReplace = jest.fn();
 const mockRegister = jest.fn<Promise<void>, [RegisterBusinessRequest]>();
 const mockSessionState = { busy: false, error: null, mode: 'owner', registerBusiness: mockRegister };
 
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => '019cba83-5d7a-7000-8000-000000000003',
+}));
 jest.mock('expo-router', () => ({
   Link: () => null,
   useRouter: () => ({ replace: mockReplace }),

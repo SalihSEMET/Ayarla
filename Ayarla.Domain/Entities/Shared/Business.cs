@@ -1,10 +1,18 @@
 using Ayarla.Domain.Common;
+using Ayarla.Domain.Enums;
 using NetTopologySuite.Geometries;
 
 namespace Ayarla.Domain.Entities.Shared;
 
 public class Business : BaseEntity
 {
+    public BusinessVerificationStatus VerificationStatus { get; set; } = BusinessVerificationStatus.PendingVerification;
+    public string? VerificationReason { get; set; }
+    public Guid? VerifiedBy { get; set; }
+    public DateTime? VerificationChangedAtUtc { get; set; }
+    public string? VerificationEvidence { get; set; }
+    public string? VerificationAppeal { get; set; }
+    public byte[] TrustRowVersion { get; set; } = [];
     public Guid TenantId { get; set; }
     public Tenant Tenant { get; set; } = null!;
     public Guid OwnerId { get; set; }

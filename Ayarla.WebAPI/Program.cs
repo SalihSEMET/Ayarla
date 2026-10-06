@@ -25,6 +25,7 @@ using Microsoft.AspNetCore.SignalR;
 using Ayarla.Application.Interfaces.Notifications;
 using Ayarla.WebAPI.BackgroundJobs;
 using Ayarla.WebAPI.Errors;
+using Ayarla.WebAPI.Middleware;
 using Hangfire;
 using Hangfire.SqlServer;
 using Microsoft.AspNetCore.DataProtection;
@@ -121,9 +122,29 @@ builder.Services.AddScoped<IIdentityRepository, IdentityRepository>();
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<AccountSecurityService>();
+builder.Services.AddScoped<IAccountSecurityService>(sp => sp.GetRequiredService<AccountSecurityService>());
+builder.Services.AddSingleton<ISecuritySecretProtector, SecuritySecretProtector>();
+builder.Services.AddScoped<IAccountEmailQueue, AccountEmailQueue>();
+builder.Services.AddScoped<AccountEmailDispatcher>();
+builder.Services.AddScoped<AccountEmailRetentionJob>();
+builder.Services.AddScoped<AccountEmailDispatchCoordinator>();
+var accountEmailOptions = builder.Configuration.GetSection(AccountEmailOptions.SectionName)
+    .Get<AccountEmailOptions>() ?? new AccountEmailOptions();
+if (string.IsNullOrWhiteSpace(accountEmailOptions.ClientBaseUrl) && builder.Environment.IsDevelopment())
+    accountEmailOptions.ClientBaseUrl = "http://localhost:8081";
+accountEmailOptions.Validate(builder.Environment.IsDevelopment());
+builder.Services.AddSingleton(accountEmailOptions);
+if (accountEmailOptions.Provider == AccountEmailOptions.DevelopmentProvider)
+    builder.Services.AddSingleton<IAccountEmailTransport, DevelopmentEmailSink>();
+else
+    builder.Services.AddSingleton<IAccountEmailTransport, GmailAccountEmailTransport>();
 builder.Services.AddScoped<IBusinessService, BusinessService>();
 builder.Services.AddScoped<IBusinessProfileManager, BusinessProfileManager>();
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
+builder.Services.AddScoped<EmployeeInvitationService>();
+builder.Services.AddScoped<BusinessTrustService>();
+builder.Services.AddScoped<ModerationService>();
 builder.Services.AddScoped<IEmployeePortalService, EmployeePortalService>();
 builder.Services.AddScoped<IEmployeeServiceManager, EmployeeServiceManager>();
 builder.Services.AddScoped<IEmployeeScheduleManager, EmployeeScheduleManager>();
@@ -221,6 +242,36 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
         options.Events = new JwtBearerEvents
         {
+            OnTokenValidated = async tokenContext =>
+            {
+                var principal = tokenContext.Principal!;
+                if (!Guid.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var userId) ||
+                    !Guid.TryParse(principal.FindFirstValue("session_family"), out var familyId) || familyId == Guid.Empty ||
+                    !long.TryParse(principal.FindFirstValue("security_revision"), out var revision))
+                {
+                    tokenContext.Fail("Session security claims are required.");
+                    return;
+                }
+                var db = tokenContext.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var ct = tokenContext.HttpContext.RequestAborted;
+                var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == userId, ct);
+                var now = TimeProvider.System.GetUtcNow().UtcDateTime;
+                if (user is null || user.SecurityRevision != revision ||
+                    await db.RevokedSessionFamilies.AnyAsync(x => x.FamilyId == familyId, ct) ||
+                    !await db.AuthSessions.AnyAsync(x => x.UserId == userId && x.FamilyId == familyId &&
+                        x.SecurityRevision == revision && x.RevokedAtUtc == null && x.ExpiresAtUtc > now, ct))
+                {
+                    tokenContext.Fail("Session is no longer active.");
+                    return;
+                }
+                var identity = (ClaimsIdentity)principal.Identity!;
+                if (user.EmailVerifiedAtUtc is not null) identity.AddClaim(new Claim("email_verified", "true"));
+                Guid? tenantId = Guid.TryParse(principal.FindFirstValue("tenant_id"), out var parsedTenant) ? parsedTenant : null;
+                var roles = await db.UserRoleAssignments.AsNoTracking().Where(x => x.UserId == userId &&
+                    (x.TenantId == null || x.TenantId == tenantId)).Select(x => x.Role.ToString()).ToListAsync(ct);
+                foreach (var role in identity.FindAll(ClaimTypes.Role).ToArray())
+                    if (!roles.Contains(role.Value)) identity.RemoveClaim(role);
+            },
             OnMessageReceived = context =>
             {
                 var accessToken = context.Request.Query["access_token"];
@@ -300,9 +351,12 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddAyarlaProblemDetails();
 builder.Services.AddControllers();
+builder.Services.AddSingleton<LiveRealtimeSessions>();
+builder.Services.AddSingleton<LiveSessionHubFilter>();
 builder.Services.AddSignalR(options =>
 {
     options.MaximumReceiveMessageSize = 32 * 1024;
+    options.AddFilter<LiveSessionHubFilter>();
 });
 builder.Services.AddOpenApi(options =>
 {
@@ -359,6 +413,7 @@ app.UseHttpsRedirection();
 app.UseCors(clientCorsPolicy);
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UseMiddleware<TrustSuspensionMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();
@@ -385,6 +440,12 @@ app.MapHangfireDashboard(
 using (var scope = app.Services.CreateScope())
 {
     var recurringJobs = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
+    recurringJobs.AddOrUpdate<AccountEmailRetentionJob>(
+        "account-email-retention", service => service.ProcessAsync(CancellationToken.None),
+        "* * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    recurringJobs.AddOrUpdate<AccountEmailDispatcher>(
+        "account-email-outbox", service => service.ProcessAsync(CancellationToken.None),
+        "* * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
     recurringJobs.AddOrUpdate<NotificationOutboxProcessor>(
         "notification-outbox", service => service.ProcessAsync(CancellationToken.None),
         "* * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });

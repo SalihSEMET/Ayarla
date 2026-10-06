@@ -1,4 +1,4 @@
-import { Redirect, Slot } from 'expo-router';
+import { Redirect, Slot, type Href } from 'expo-router';
 
 import {
   getSessionHome,
@@ -13,12 +13,18 @@ type RoleGateProps = {
 export function RoleGate({ expectedMode }: RoleGateProps) {
   const mode = useSessionStore((state) => state.mode);
   const status = useSessionStore((state) => state.status);
+  const session = useSessionStore((state) => state.session);
 
   if (status !== 'authenticated') {
     return <Redirect href="/sign-in" />;
   }
   if (mode !== expectedMode) {
     return <Redirect href={getSessionHome(mode)} />;
+  }
+  if (session?.isTrustSuspended) return <Redirect href={'/trust-center' as Href} />;
+  if ((expectedMode === 'owner' || expectedMode === 'admin') &&
+      (!session?.emailVerified || !session.mfaVerified)) {
+    return <Redirect href={'/account-security' as Href} />;
   }
 
   return <Slot />;

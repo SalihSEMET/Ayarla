@@ -30,12 +30,17 @@ export type AuthResponse = {
   tenantId: Guid | null;
   roles: UserRole[];
   tenants: TenantAccess[];
+  emailVerified?: boolean;
+  mfaEnabled?: boolean;
+  mfaVerified?: boolean;
+  isTrustSuspended?: boolean;
 };
 
 export type LoginRequest = {
   email: string;
   password: string;
   tenantId?: Guid;
+  mfaCode?: string;
 };
 
 export type RegisterCustomerRequest = {
@@ -46,6 +51,8 @@ export type RegisterCustomerRequest = {
 };
 
 export type RegisterBusinessRequest = {
+  applicationId: string;
+  mfaCode?: string;
   ownerFirstName: string;
   ownerLastName: string;
   ownerEmail: string;
@@ -66,6 +73,8 @@ export type AddressOption = {
 };
 
 export type VerifyBusinessLocationRequest = {
+  applicationId: string;
+  ownerEmail: string;
   provinceId: number;
   districtId: number;
   neighborhoodId: number;
@@ -587,6 +596,13 @@ export type PlatformSummary = {
 };
 
 export type PlatformBusiness = {
+  verificationStatus: string;
+  verificationReason: string | null;
+  verificationEvidence: string | null;
+  verificationAppeal: string | null;
+  hasLocationProof: boolean;
+  ownerEmailVerified: boolean;
+  address: string;
   businessId: Guid;
   tenantId: Guid;
   businessName: string;

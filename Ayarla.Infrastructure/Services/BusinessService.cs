@@ -142,9 +142,11 @@ public class BusinessService : IBusinessService
         try { await _unitOfWork.SaveChangesAsync(); }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         { throw new ConflictException("Başvuru, e-posta veya doğrulama belgesi zaten kullanılmış. Hesabına giriş yaparak durumunu kontrol et."); }
+        // Persist the initial session before committing: no use of a completed SQL transaction,
+        // and registration/proof consumption cannot commit without its session response.
+        var response = await _authService.CreateSessionAsync(user.Id, tenant.Id);
         await transaction.CommitAsync();
-
-        return await _authService.CreateSessionAsync(user.Id, tenant.Id);
+        return response;
     }
 
     private static string CreateTenantSlug(string businessName)

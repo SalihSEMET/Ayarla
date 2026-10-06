@@ -32,6 +32,8 @@ public sealed class EmployeeInvitationService(AppDbContext context, TimeProvider
         var pending = await context.EmployeeInvitations.SingleOrDefaultAsync(x => x.TenantId == tenant && x.RecipientId == recipient.Id && x.Status == "Pending");
         if (pending is not null)
         {
+            await context.Entry(pending).ReloadAsync();
+            if (pending.Status != "Pending") throw new ConflictException("Davet durumu değişti; yeniden yükle.");
             if (pending.ExpiresAtUtc > now) throw new ConflictException("Bu kullanıcıya ait aktif davet var.");
             pending.Status = "Expired"; pending.ConsumedAtUtc = now;
             await context.SaveChangesAsync();
@@ -72,6 +74,7 @@ public sealed class EmployeeInvitationService(AppDbContext context, TimeProvider
         if (user.IsTrustSuspended) throw new ForbiddenException("Askıya alınan hesap davet yanıtlayamaz.");
         if (user.EmailVerifiedAtUtc is null) throw new ForbiddenException("Daveti yanıtlamadan önce e-posta adresini doğrula.");
         var invitation = await context.EmployeeInvitations.SingleAsync(x => x.Id == id && x.RecipientId == actor);
+        await context.Entry(invitation).ReloadAsync();
         await EnsureOwnerAsync(invitation.InviterId, invitation.TenantId);
         var now = time.GetUtcNow().UtcDateTime;
         if (invitation.Status != "Pending" || invitation.ConsumedAtUtc is not null || invitation.ExpiresAtUtc <= now)
@@ -105,12 +108,13 @@ public sealed class EmployeeInvitationService(AppDbContext context, TimeProvider
         await BusinessBookingLock.AcquireByTenantAsync(context, tenant);
         await EnsureOwnerAsync(actor, tenant);
         var invitation = await context.EmployeeInvitations.SingleAsync(x => x.Id == id);
+        await context.Entry(invitation).ReloadAsync();
         if (invitation.Status != "Pending") throw new ConflictException("Yalnız bekleyen davet değiştirilebilir.");
         var now = time.GetUtcNow().UtcDateTime;
         if (renew)
         {
             if (now < (invitation.UpdatedAt ?? invitation.CreatedAt).AddMinutes(2)) throw new ConflictException("Davet yenilemek için iki dakika bekle.");
-            var recipient = await context.Users.SingleOrDefaultAsync(x => x.Id == invitation.RecipientId)
+            var recipient = await context.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == invitation.RecipientId && !x.IsTrustSuspended)
                 ?? throw new ResourceNotFoundException("Aktif alıcı bulunamadı.");
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             invitation.TokenHash = Hash(token); invitation.ExpiresAtUtc = now.AddDays(1);

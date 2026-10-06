@@ -20,9 +20,13 @@ public sealed class BusinessTrustService(AppDbContext context, TimeProvider time
         reason = TrustOperationGuard.Reason(reason);
         var tenant = context.TenantId ?? throw new ForbiddenException("İşletme erişimi gerekli.");
         await using var tx = await context.Database.BeginTransactionAsync();
+        await TrustOperationGuard.LockUsersAsync(context, actor);
+        if (!await context.Users.AnyAsync(x => x.Id == actor && !x.IsTrustSuspended))
+            throw new ForbiddenException("Aktif işletme sahibi hesabı gerekli.");
         await BusinessBookingLock.AcquireByTenantAsync(context, tenant);
         var business = await context.Businesses.SingleOrDefaultAsync(x => x.TenantId == tenant && x.OwnerId == actor)
             ?? throw new ForbiddenException("İşletme sahibi erişimi gerekli.");
+        await context.Entry(business).ReloadAsync();
         if (business.VerificationStatus is not (BusinessVerificationStatus.Rejected or BusinessVerificationStatus.Suspended))
             throw new ConflictException("Yalnız red veya askıya alma kararına itiraz edilebilir.");
         if (business.VerificationAppeal is not null) throw new ConflictException("İtirazın zaten inceleme bekliyor.");
@@ -43,10 +47,12 @@ public sealed class BusinessTrustService(AppDbContext context, TimeProvider time
         var ownerId = await context.Businesses.AsNoTracking().Where(x => x.Id == id).Select(x => (Guid?)x.OwnerId).SingleOrDefaultAsync()
             ?? throw new ResourceNotFoundException("İşletme bulunamadı.");
         await using var tx = await context.Database.BeginTransactionAsync();
-        await TrustOperationGuard.LockUsersAsync(context, ownerId);
+        await TrustOperationGuard.LockUsersAsync(context, actor, ownerId);
         await BusinessBookingLock.AcquireByIdAsync(context, id);
         await EnsureAdminAsync(actor);
         var business = await context.Businesses.SingleAsync(x => x.Id == id);
+        // The locking UPDATE changes SQL rowversion; a previously tracked entity is stale.
+        await context.Entry(business).ReloadAsync();
         if (status == BusinessVerificationStatus.Verified && !await context.Users.AnyAsync(x => x.Id == business.OwnerId &&
                 x.EmailVerifiedAtUtc != null && x.ProtectedMfaSecret != null && !x.IsTrustSuspended))
             throw new ConflictException("Yayın onayından önce işletme sahibinin e-postasını ve MFA kurulumunu tamamlaması gerekir.");
@@ -63,7 +69,8 @@ public sealed class BusinessTrustService(AppDbContext context, TimeProvider time
 
     private async Task EnsureAdminAsync(Guid actor)
     {
-        if (!await context.UserRoleAssignments.AnyAsync(x => x.UserId == actor && x.TenantId == null && x.Role == UserRole.SuperAdmin))
+        if (!await context.Users.AnyAsync(x => x.Id == actor && !x.IsTrustSuspended) ||
+            !await context.UserRoleAssignments.AnyAsync(x => x.UserId == actor && x.TenantId == null && x.Role == UserRole.SuperAdmin))
             throw new ForbiddenException("Platform yöneticisi erişimi gerekli.");
     }
 }

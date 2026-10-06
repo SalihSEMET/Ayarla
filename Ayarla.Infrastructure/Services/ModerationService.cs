@@ -16,6 +16,7 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
         var reason = TrustOperationGuard.Reason(request.Reason);
         await using var tx = await context.Database.BeginTransactionAsync();
         await TrustOperationGuard.LockUsersAsync(context, actor);
+        await EnsureOperationalActorAsync(actor);
         var target = await ResolveTargetAsync(request.TargetKind, request.TargetId);
         if (request.TargetKind == "ChatMessage" && !await CanReadChatAsync(actor, target.TenantId!.Value, target.CustomerId!.Value))
             throw new ForbiddenException("Bu mesajı şikâyet etme yetkin yok.");
@@ -69,6 +70,7 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
         await context.ModerationReports.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, x => x.UpdatedAt));
         var report = await context.ModerationReports.SingleOrDefaultAsync(x => x.Id == id)
             ?? throw new ResourceNotFoundException("Şikâyet bulunamadı.");
+        await context.Entry(report).ReloadAsync();
         if (report.Status != "Resolved" || report.AppealReason is not null) throw new ConflictException("Bu karara yeni itiraz gönderilemez.");
         if ((report.Decision == "Dismiss" ? report.ReporterId : target.UserId) != actor)
             throw new ForbiddenException("Bu karara itiraz etme yetkin yok.");
@@ -91,6 +93,7 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
         await EnsureAdminAsync(actor);
         await context.ModerationReports.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, x => x.UpdatedAt));
         var report = await context.ModerationReports.SingleAsync(x => x.Id == id);
+        await context.Entry(report).ReloadAsync();
         if (report.Status != (appeal ? "Appealed" : "Open")) throw new ConflictException("Şikâyet durumu değişti; yeniden yükle.");
         if (appeal)
         {
@@ -158,6 +161,7 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
         if (actor == target || target == Guid.Empty) throw new RequestValidationException("Geçersiz engelleme hedefi.");
         await using var tx = await context.Database.BeginTransactionAsync();
         await TrustOperationGuard.LockUsersAsync(context, actor, target);
+        await EnsureOperationalActorAsync(actor);
         var record = await context.UserBlocks.SingleOrDefaultAsync(x => x.BlockerId == actor && x.BlockedId == target);
         if (record is null)
         {
@@ -202,8 +206,14 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
 
     private async Task EnsureAdminAsync(Guid actor)
     {
+        await EnsureOperationalActorAsync(actor);
         if (!await context.UserRoleAssignments.AnyAsync(x => x.UserId == actor && x.TenantId == null && x.Role == UserRole.SuperAdmin))
             throw new ForbiddenException("Platform yöneticisi erişimi gerekli.");
+    }
+    private async Task EnsureOperationalActorAsync(Guid actor)
+    {
+        if (!await context.Users.AnyAsync(x => x.Id == actor && !x.IsTrustSuspended))
+            throw new ForbiddenException("Aktif ve askıya alınmamış hesap gerekli.");
     }
     private sealed record Target(Guid UserId, Guid? TenantId, Guid? CustomerId, string Evidence);
 }

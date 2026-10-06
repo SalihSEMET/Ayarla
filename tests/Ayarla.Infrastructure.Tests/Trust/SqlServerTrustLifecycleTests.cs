@@ -209,9 +209,11 @@ public sealed class SqlServerTrustLifecycleTests
             ProvinceId = 34, DistrictId = 1, NeighborhoodId = 2, Street = "Test Street", AddressDetail = "Test building", LocationVerificationToken = "proof" };
         var businessService = new BusinessService(identity, new GenericRepository<Ayarla.Domain.Entities.Shared.Tenant>(db), new GenericRepository<Business>(db),
             new UnitOfWork(db), Auth(db, fixture.Clock), new BoundLocation(nonce), db, security);
-        await businessService.RegisterBusinessAsync(request);
+        var response = await businessService.RegisterBusinessAsync(request);
         Assert.Equal(1, await db.ConsumedLocationProofs.CountAsync(x => x.ApplicationId == appId));
         var pending = await db.Businesses.SingleAsync(x => x.Name == "New Salon");
+        Assert.Equal(pending.TenantId, response.TenantId);
+        Assert.True(await db.AuthSessions.AnyAsync(x => x.UserId == pending.OwnerId && x.TenantId == pending.TenantId));
         Assert.Equal(BusinessVerificationStatus.PendingVerification, pending.VerificationStatus);
         await Assert.ThrowsAsync<ResourceNotFoundException>(() => new DiscoveryManager(db, fixture.Clock).GetBusinessDetailAsync(pending.Id));
         // Changing the applicant cannot replay the same protected nonce/application.
@@ -241,7 +243,7 @@ public sealed class SqlServerTrustLifecycleTests
     }
 
     [SqlServerFact]
-    public async Task Business_approval_requires_independent_evidence_and_supports_audited_rejection_appeal()
+    public async Task Business_decisions_reload_pretracked_rows_and_require_evidence_with_audited_appeal()
     {
         await using var fixture = await Fixture.CreateAsync();
         await using var db = fixture.Context(fixture.Tenant);

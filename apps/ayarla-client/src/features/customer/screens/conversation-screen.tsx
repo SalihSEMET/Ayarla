@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
@@ -17,8 +17,9 @@ import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import type { ChatMessage } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
+import { notificationInboxApi } from '@/services/api/notification-inbox-api';
 import { queryKeys } from '@/services/query/query-keys';
-import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
+import { isCurrentSessionQueryScope, useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { useChatRealtime } from '@/services/realtime/use-chat-realtime';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
@@ -43,6 +44,14 @@ export function ConversationScreen() {
     queryKey: queryKeys.chat.messages(queryScope, conversationId),
     refetchInterval: realtime.connected ? false : 10_000,
   });
+  useEffect(() => {
+    if (!conversationId || !messages.data || !isCurrentSessionQueryScope(queryScope)) return;
+    const controller = new AbortController();
+    void notificationInboxApi.readConversation(conversationId, controller.signal).then(() => {
+      if (isCurrentSessionQueryScope(queryScope)) void queryClient.invalidateQueries({ queryKey: queryKeys.inbox.all(queryScope) });
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [conversationId, messages.data, queryClient, queryScope]);
   const send = useMutation({
     mutationFn: async (messageBody: string) => {
       const clientMessageId = randomUUID();

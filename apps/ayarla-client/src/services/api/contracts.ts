@@ -432,6 +432,7 @@ export type AppointmentReminder = {
 };
 
 export type AppointmentReminderNotification = {
+  allowDevicePresentation?: boolean;
   reminderId: Guid;
   idempotencyKey: string;
   recipientUserId: Guid;

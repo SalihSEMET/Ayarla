@@ -56,6 +56,7 @@ public sealed class ExpoPushNotificationGateway : IUserPushNotificationGateway
         {
             var data = notification.Data.ToDictionary(pair => pair.Key, pair => pair.Value);
             data["idempotencyKey"] = notification.IdempotencyKey;
+            data["recipientUserId"] = notification.RecipientUserId.ToString();
             var messages = registrations.Select(registration => new
             {
                 to = registration.ExpoPushToken,

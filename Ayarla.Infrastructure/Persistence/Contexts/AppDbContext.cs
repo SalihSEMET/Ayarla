@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Ayarla.Infrastructure.Persistence.Contexts;
 
-public class AppDbContext : DbContext
+public partial class AppDbContext : DbContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options, ITenantService tenantService)
         : base(options)
@@ -47,6 +47,7 @@ public class AppDbContext : DbContext
         modelBuilder.HasDefaultSchema("dbo");
         ConfigurePlatformModel(modelBuilder);
         ConfigureOperationalModel(modelBuilder);
+        ConfigureNotificationModel(modelBuilder);
         ConfigureCommonRules(modelBuilder);
     }
 

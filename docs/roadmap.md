@@ -12,7 +12,11 @@ ve sonrasında büyümeye hazır hale getirmektir.
 - Davranış değişikliğinden önce veya aynı değişiklik içinde regression testi eklenir.
 - Veritabanı migration'ları özellik paketlerinden ayrılmaz, fakat başka özelliklerle
   aynı migration'a karıştırılmaz.
-- Her paket sonunda backend testleri ve ilgiliyse istemci `verify` komutu çalıştırılır.
+- 2026-10-06 kullanıcı kararı: ana adımlar tamamlanana kadar yerel testler ve
+  test içeren `verify` komutu çalıştırılmaz. Toplu testler kullanıcının sonraki
+  talimatıyla yapılır; GitHub CI testleri bu kısıtlamanın dışındadır.
+- Geliştirme sırasında derleme/statik kontroller test sonucu olarak sunulmaz;
+  tamamlanan kod ile çalıştırılmamış test doğrulaması ayrı kaydedilir.
 - Kritik paket tamamlanmadan ona bağımlı sonraki pakete geçilmez.
 - Sırlar, gerçek kullanıcı verileri ve üretim anahtarları repoya yazılmaz.
 - Tamamlanan maddeler `[x]`, sıradaki aktif madde `[~]`, bekleyenler `[ ]` olarak
@@ -204,38 +208,45 @@ Amaç: Aynı olayın iki kez gösterilmemesi ve önemli işletme olaylarının k
 
 ### 4.1 — Hızlı istemci düzeltmeleri
 
-- [ ] SignalR + push reminder için idempotency-key deduplication ekle.
-- [ ] Yerel notification verisine hedef `url` ekle.
-- [ ] Push kayıt hatasını görünür yap ve ağ geri geldiğinde tekrar dene.
-- [ ] Expo token değişimini dinle ve backend kaydını yenile.
+- [x] SignalR + push reminder için idempotency-key deduplication ekle.
+- [x] Yerel notification verisine hedef `url` ekle.
+- [x] Push kayıt hatasını görünür yap ve ağ geri geldiğinde tekrar dene.
+- [x] Expo token değişimini dinle ve backend kaydını yenile.
 
 ### 4.2 — Genel notification inbox
 
-- [ ] Appointment reminder'a özel liste yerine genel notification entity tasarla.
-- [ ] Okundu/okunmadı, tür, hedef URL, aktör ve oluşma zamanını sakla.
-- [ ] Kullanıcı bazlı sayfalama ve unread count endpoint'leri ekle.
+- [x] Appointment reminder'a özel liste yerine genel notification entity tasarla.
+- [x] Okundu/okunmadı, tür, hedef URL, aktör ve oluşma zamanını sakla.
+- [x] Kullanıcı bazlı sayfalama ve unread count endpoint'leri ekle.
 
 ### 4.3 — Transactional outbox
 
-- [ ] Domain olaylarını transaction içinde outbox'a yaz.
-- [ ] Appointment, queue ve chat üreticilerini sırayla geçir.
-- [ ] SignalR, Expo ve gelecekteki e-posta/SMS kanallarını ayır.
-- [ ] Kanal bazlı attempt, retry ve son hata durumunu sakla.
+- [x] Domain olaylarını transaction içinde outbox'a yaz.
+- [x] Appointment, queue ve chat üreticilerini sırayla geçir.
+- [x] SignalR, Expo ve gelecekteki e-posta/SMS kanallarını ayır.
+- [x] Kanal bazlı attempt, retry ve son hata durumunu sakla.
 
 ### 4.4 — Expo receipt worker
 
-- [ ] Push ticket ID'lerini sakla.
-- [ ] Receipt'leri gecikmeli job ile sorgula.
-- [ ] `DeviceNotRegistered` token'larını pasifleştir.
-- [ ] Geçici hatalara exponential backoff uygula.
-- [ ] Gerçek teslim durumunu reminder kaydından ayrı tut.
+- [x] Push ticket ID'lerini sakla.
+- [x] Receipt'leri gecikmeli job ile sorgula.
+- [x] `DeviceNotRegistered` token'larını pasifleştir.
+- [x] Geçici hatalara exponential backoff uygula.
+- [x] Gerçek teslim durumunu reminder kaydından ayrı tut.
 
 ### 4.5 — Olay kapsamı ve UI
 
-- [ ] Yeni randevuyu owner/employee'ye bildir.
-- [ ] Onay, red, iptal, reschedule ve no-show sonucunu müşteriye bildir.
-- [ ] Queue çağrısını kalıcı inbox'a yaz.
-- [ ] Offline chat push, unread badge ve bildirim tercihlerini ekle.
+- [x] Yeni randevuyu owner/employee'ye bildir.
+- [x] Onay, red, iptal, reschedule ve no-show sonucunu müşteriye bildir.
+- [x] Queue çağrısını kalıcı inbox'a yaz.
+- [x] Offline chat push, unread badge ve bildirim tercihlerini ekle.
+
+2026-10-06 geliştirme tamamlandı. `[x]` kodun tamamlanmasını gösterir; yerel test
+doğrulaması kullanıcı kararıyla ertelendi. Inbox migration'ı yerel SQL Server'a
+uygulandı. Receipt sağlayıcı kabulünü takip eder, fiziksel cihaz teslimini
+kanıtlamaz. Reschedule için kalıcı zaman değişimi üreticisi hazırdır; yeni bir
+rezervasyon değiştirme API/UI akışı bu bildirim paketinde eklenmedi. Ayrıntılar:
+[bildirim geliştirme ve devam notu](notification-reliability.md).
 
 ## 5. Ön yüz doğruluk ve erişilebilirlik paketi
 
@@ -485,7 +496,8 @@ izlenir; gerçek kayıt sonucu kullanıcı tarafından doğrulanmalıdır.
 Çalışan hizmeti ekleme/öneri onayında kültüre bağlı fiyat doğrulama hatası da
 ayrı [hizmet doğrulama düzeltmesi ve devam notunda](employee-service-validation-fix.md)
 izlenir; gerçek kullanıcı işleminin sonucu kullanıcı tarafından kontrol edilir.
-Sıradaki ana adım **4 — Bildirim güvenilirliği**dir; kullanıcı açıkça
-izin vermeden başlanmaz. Her ana adım ayrı `codex/` branch'inde ilerler, önemli
-alt işler İngilizce commit'lerle kaydedilir, `main` branch'ine gönderilir ve ana
-adım sonunda kontrol için durulur.
+**4 — Bildirim güvenilirliği** geliştirmesi 2026-10-06 tarihinde tamamlandı.
+Sıradaki **5 — Ön yüz doğruluk ve erişilebilirlik paketi** için kullanıcı izni
+bekleniyor. Yerel test duraklaması sürer; GitHub otomatik CI testleri açık kalır.
+Her ana adım ayrı `codex/` branch'inde ilerler, önemli alt işler İngilizce
+commit'lerle kaydedilir, `main` branch'ine gönderilir ve adım sonunda durulur.

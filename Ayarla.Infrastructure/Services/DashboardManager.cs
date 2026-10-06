@@ -28,6 +28,8 @@ public sealed class DashboardManager : IDashboardManager
     public async Task<List<TenantAppointmentDto>> GetAppointmentsAsync()
     {
         var tenantId = EnsureTenantContext();
+        var timeZoneId = await _context.Businesses.Where(business => business.TenantId == tenantId)
+            .Select(business => business.TimeZoneId).SingleAsync();
 
         var appointments = await _context.Appointments
             .IgnoreQueryFilters()
@@ -48,7 +50,8 @@ public sealed class DashboardManager : IDashboardManager
                 appointment,
                 nowUtc,
                 _lifecycleOptions,
-                _noShowOptions))
+                _noShowOptions,
+                timeZoneId))
             .ToList();
     }
 

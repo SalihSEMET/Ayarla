@@ -18,13 +18,13 @@ garantisi değildir. Yetersiz olursa checkpoint bırakılır ve kullanıcı uyar
 
 - [x] 5.1 Keşif filtreleri, hizmet aksiyonları, yenileniyor bilgisi.
 - [x] 5.2 Sohbet ad/önizleme/unread, eski mesaj sayfalama ve sanallaştırma.
-- [ ] 5.3 İşletme saat dilimi, gerçek tarih/saat seçici, Türkçe para parser'ı, adres iptali.
+- [x] 5.3 İşletme saat dilimi, gerçek tarih/saat seçici, Türkçe para parser'ı, adres iptali.
 - [ ] 5.4 Kontrast, seçim erişilebilirliği, bilinçli review, klavye ve responsive navigasyon.
 - [ ] 5.5 QR manuel giriş build sınırı ve ayarlara yönlendirme.
 
 ## Doğrulama
 
-5.1–5.2: TypeScript, ESLint ve solution derlemesi başarılı (0 uyarı/hata).
+5.1–5.3: TypeScript, ESLint ve solution derlemesi başarılı (0 uyarı/hata).
 Yerel davranış testi yok. Expo SDK 57 dokümantasyonu ve
 WCAG 2.2 kontrast ölçütleri geliştirmede referans alınır; canlı UI erişilebilirlik
 uyumluluğu test edilmeden sertifika/garanti iddiası yapılmaz.

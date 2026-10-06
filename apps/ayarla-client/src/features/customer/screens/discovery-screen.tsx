@@ -107,7 +107,7 @@ export function DiscoveryScreen() {
         <View style={styles.searchRow}>
           <View style={styles.searchField}>
             <AppTextField
-              label="İşletme veya hizmet ara"
+              label="İşletme, kategori veya mahalle ara"
               onChangeText={setDraftSearch}
               onSubmitEditing={submitSearch}
               placeholder="Kuaför, bakım, masaj…"
@@ -145,7 +145,7 @@ export function DiscoveryScreen() {
             />
           ) : null}
         </View>
-        {!coordinates ? <AppText muted variant="caption">Şu an açık filtresi için konumunu paylaşmalısın. Konum olmadan işletme adı, şehir veya ilçe yazarak arayabilirsin.</AppText> : null}
+        {!coordinates ? <AppText muted variant="caption">Şu an açık filtresi için konumunu paylaşmalısın. Konum olmadan işletme, kategori veya mahalle adıyla arayabilirsin.</AppText> : null}
         {locationError ? (
           <AppText style={{ color: theme.danger }} accessibilityRole="alert" variant="caption">
             {locationError}

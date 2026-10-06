@@ -5,6 +5,7 @@ namespace Ayarla.Application.DTOs.Queue;
 public sealed class QueueAvailabilityDto
 {
     public Guid BusinessId { get; set; }
+    public string TimeZoneId { get; set; } = "Europe/Istanbul";
     public Guid EmployeeServiceId { get; set; }
     public bool IsEnabled { get; set; }
     public bool CanJoin { get; set; }

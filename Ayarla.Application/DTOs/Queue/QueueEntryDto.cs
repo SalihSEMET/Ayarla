@@ -6,6 +6,7 @@ public sealed class QueueEntryDto
 {
     public Guid Id { get; set; }
     public Guid BusinessId { get; set; }
+    public string TimeZoneId { get; set; } = "Europe/Istanbul";
     public string BusinessName { get; set; } = string.Empty;
     public Guid EmployeeId { get; set; }
     public string EmployeeName { get; set; } = string.Empty;

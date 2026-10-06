@@ -194,6 +194,7 @@ export type UpsertQueuePolicyRequest = {
 };
 
 export type QueueAvailability = {
+  timeZoneId?: string;
   businessId: Guid;
   employeeServiceId: Guid;
   isEnabled: boolean;
@@ -210,6 +211,7 @@ export type QueueAvailability = {
 };
 
 export type QueueEntry = {
+  timeZoneId?: string;
   id: Guid;
   businessId: Guid;
   businessName: string;
@@ -236,6 +238,7 @@ export type QueueEntry = {
 };
 
 export type StaffQueueEntry = {
+  timeZoneId?: string;
   id: Guid;
   employeeId: Guid;
   employeeName: string;
@@ -350,6 +353,7 @@ export type AppointmentLifecycleTransitionRequest = {
 };
 
 export type CustomerAppointment = {
+  timeZoneId?: string;
   appointmentId: Guid;
   businessId: Guid;
   businessName: string;
@@ -447,6 +451,7 @@ export type AppointmentReminderNotification = {
 };
 
 export type EmployeeProfile = {
+  timeZoneId?: string;
   id: Guid;
   userId: Guid;
   firstName: string;
@@ -478,6 +483,7 @@ export type EmployeeService = {
 };
 
 export type TenantAppointment = {
+  timeZoneId?: string;
   id: Guid;
   customerName: string;
   employeeName: string;
@@ -501,6 +507,7 @@ export enum AttendanceAction {
 }
 
 export type AttendanceScanResult = {
+  timeZoneId?: string;
   shiftId: Guid;
   action: AttendanceAction;
   checkedInAtUtc: IsoDateTime;
@@ -508,6 +515,7 @@ export type AttendanceScanResult = {
 };
 
 export type AttendanceShift = {
+  timeZoneId?: string;
   shiftId: Guid;
   employeeId: Guid;
   employeeName: string;

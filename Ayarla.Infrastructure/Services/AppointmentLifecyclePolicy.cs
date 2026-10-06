@@ -30,9 +30,11 @@ internal static class AppointmentLifecyclePolicy
         Appointment appointment,
         DateTime evaluatedAtUtc,
         AppointmentLifecycleOptions lifecycleOptions,
-        AppointmentNoShowOptions noShowOptions) => new()
+        AppointmentNoShowOptions noShowOptions,
+        string timeZoneId = "Europe/Istanbul") => new()
     {
         Id = appointment.Id,
+        TimeZoneId = timeZoneId,
         CustomerName = appointment.Customer.FirstName + " " + appointment.Customer.LastName,
         EmployeeName = appointment.Employee.User.FirstName + " " +
             appointment.Employee.User.LastName,

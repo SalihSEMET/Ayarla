@@ -14,19 +14,19 @@ import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { radii, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { useBusinessDate } from '@/hooks/use-business-date';
 import { ApiError } from '@/services/api/api-client';
 import { AttendanceAction } from '@/services/api/contracts';
 import { employeeApi } from '@/services/api/employee-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
-import { formatDateTime, getLocalDateKey } from '@/utils/formatters';
-
-const today = getLocalDateKey();
+import { formatDateTime } from '@/utils/formatters';
 
 export function AttendanceScannerScreen() {
   const theme = useAppTheme();
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
+  const [today] = useBusinessDate();
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraActive, setCameraActive] = useState(false);
   const [manualToken, setManualToken] = useState('');
@@ -135,8 +135,8 @@ export function AttendanceScannerScreen() {
           />
           <AppText variant="bodyStrong">
             {scan.data.action === AttendanceAction.CheckIn
-              ? formatDateTime(scan.data.checkedInAtUtc)
-              : formatDateTime(scan.data.checkedOutAtUtc ?? scan.data.checkedInAtUtc)}
+              ? formatDateTime(scan.data.checkedInAtUtc, scan.data.timeZoneId)
+              : formatDateTime(scan.data.checkedOutAtUtc ?? scan.data.checkedInAtUtc, scan.data.timeZoneId)}
           </AppText>
         </AppCard>
       ) : null}
@@ -158,11 +158,11 @@ export function AttendanceScannerScreen() {
           <AppCard key={shift.shiftId} style={styles.shiftRow}>
             <View style={styles.grow}>
               <AppText variant="bodyStrong">
-                Giriş: {formatDateTime(shift.checkedInAtUtc)}
+                Giriş: {formatDateTime(shift.checkedInAtUtc, shift.timeZoneId)}
               </AppText>
               <AppText muted variant="caption">
                 {shift.checkedOutAtUtc
-                  ? `Çıkış: ${formatDateTime(shift.checkedOutAtUtc)}`
+                  ? `Çıkış: ${formatDateTime(shift.checkedOutAtUtc, shift.timeZoneId)}`
                   : 'Mesai devam ediyor'}
               </AppText>
             </View>

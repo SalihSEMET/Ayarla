@@ -206,7 +206,9 @@ public sealed class AppointmentLifecycleManager : IAppointmentLifecycleManager
             appointment,
             _timeProvider.GetUtcNow().UtcDateTime,
             _lifecycleOptions,
-            _noShowOptions);
+            _noShowOptions,
+            await _context.Businesses.Where(business => business.TenantId == tenantId)
+                .Select(business => business.TimeZoneId).SingleAsync(cancellationToken));
     }
 
     private async Task NotifyCustomerBestEffortAsync(

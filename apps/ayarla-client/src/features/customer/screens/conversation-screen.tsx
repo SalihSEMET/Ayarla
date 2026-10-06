@@ -82,8 +82,8 @@ export function ConversationScreen() {
         : customerApi.sendMessage(conversationId, clientMessageId, messageBody);
     },
     onSuccess: (message) => {
+      if (!isCurrentSessionQueryScope(queryScope)) return;
       if (message) {
-        if (!isCurrentSessionQueryScope(queryScope)) return;
         appendChatMessage(queryClient, queryScope, conversationId, message);
       }
       nearNewest.current = true;
@@ -190,7 +190,7 @@ export function ConversationScreen() {
       <AppCard style={styles.composer}>
         <AppTextField
           label="Mesajın"
-          maxLength={4000}
+          maxLength={2000}
           multiline
           onChangeText={setBody}
           onSubmitEditing={submit}

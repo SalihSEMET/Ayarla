@@ -26,6 +26,7 @@ import {
 } from '@/services/query/queue-query-freshness';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatDateTime } from '@/utils/formatters';
+import { isValidDateKey } from '@/utils/input-values';
 
 type QueueOperation = {
   action: 'call' | 'complete' | 'start' | 'recall' | 'no-show' | 'return';
@@ -38,7 +39,7 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
   const entriesQueryKey = queryKeys.queue.staffEntries.byDate(queryScope, date ?? 'today');
   const entries = useQuery({
     ...queueForegroundFreshness,
-    enabled: !date || /^\d{4}-\d{2}-\d{2}$/.test(date),
+    enabled: !date || isValidDateKey(date),
     queryFn: ({ signal }) => queueApi.getStaffEntries(date, signal),
     queryKey: entriesQueryKey,
   });
@@ -140,12 +141,12 @@ export function QueueOperationsPanel({ date }: { date?: string }) {
                     </AppText>
                     {entry.calledExpiresAtUtc && entry.status === QueueEntryStatus.Called ? (
                       <AppText muted variant="caption">
-                        Çağrıya geliş için son zaman: {formatDateTime(entry.calledExpiresAtUtc)}
+                        Çağrıya geliş için son zaman: {formatDateTime(entry.calledExpiresAtUtc, entry.timeZoneId)}
                       </AppText>
                     ) : null}
                     {entry.windowEndsAtUtc ? (
                       <AppText muted variant="caption">
-                        Sıra döneminin bitişi: {formatDateTime(entry.windowEndsAtUtc)}
+                        Sıra döneminin bitişi: {formatDateTime(entry.windowEndsAtUtc, entry.timeZoneId)}
                       </AppText>
                     ) : null}
                   </View>

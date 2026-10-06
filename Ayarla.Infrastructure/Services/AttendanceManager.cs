@@ -123,6 +123,8 @@ public sealed class AttendanceManager : IAttendanceManager
         return new AttendanceScanResultDto
         {
             ShiftId = shift.Id,
+            TimeZoneId = await _context.Businesses.Where(business => business.TenantId == tenantId)
+                .Select(business => business.TimeZoneId).SingleAsync(),
             Action = action,
             CheckedInAtUtc = new DateTimeOffset(shift.CheckedInAtUtc),
             CheckedOutAtUtc = shift.CheckedOutAtUtc.HasValue
@@ -176,6 +178,8 @@ public sealed class AttendanceManager : IAttendanceManager
                 (!shift.CheckedOutAtUtc.HasValue || shift.CheckedOutAtUtc.Value >= startUtc));
         }
 
+        var timeZoneId = await _context.Businesses.Where(business => business.TenantId == tenantId)
+            .Select(business => business.TimeZoneId).SingleAsync();
         var shifts = await query
             .OrderByDescending(shift => shift.CheckedInAtUtc)
             .Select(shift => new
@@ -191,6 +195,7 @@ public sealed class AttendanceManager : IAttendanceManager
             .Select(shift => new AttendanceShiftDto
             {
                 ShiftId = shift.ShiftId,
+                TimeZoneId = timeZoneId,
                 EmployeeId = shift.EmployeeId,
                 EmployeeName = shift.EmployeeName,
                 CheckedInAtUtc = new DateTimeOffset(shift.CheckedInAtUtc),

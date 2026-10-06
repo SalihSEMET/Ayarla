@@ -106,7 +106,7 @@ public sealed class ChatManager : IChatManager
                             message.ConversationId == conversation.Id)
                         .OrderByDescending(message => message.SentAtUtc)
                         .ThenByDescending(message => message.Id)
-                        .Select(message => message.Body.Substring(0, Math.Min(message.Body.Length, 160)))
+                        .Select(message => message.Body.Length > 160 ? message.Body.Substring(0, 160) : message.Body)
                         .FirstOrDefault(),
                     UnreadCount = _context.UserNotifications
                         .Count(notification => notification.IsActive &&

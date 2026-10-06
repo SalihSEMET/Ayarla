@@ -116,8 +116,8 @@ export function JoinQueueScreen() {
           )}
           {availability.data.windowStartsAtUtc && availability.data.windowEndsAtUtc ? (
             <AppText muted variant="caption">
-              Katılım dönemi: {formatDateTime(availability.data.windowStartsAtUtc)} –{' '}
-              {formatDateTime(availability.data.windowEndsAtUtc)}
+              Katılım dönemi: {formatDateTime(availability.data.windowStartsAtUtc, availability.data.timeZoneId)} –{' '}
+              {formatDateTime(availability.data.windowEndsAtUtc, availability.data.timeZoneId)}
             </AppText>
           ) : null}
           {!availability.data.canJoin ? (

@@ -207,6 +207,7 @@ public sealed class AppointmentManager : IAppointmentManager
                 AppointmentId = appointment.Id,
                 BusinessId = business.Id,
                 BusinessName = business.Name,
+                TimeZoneId = business.TimeZoneId,
                 EmployeeId = appointment.EmployeeId,
                 EmployeeName = appointment.Employee.User.FirstName + " " +
                     appointment.Employee.User.LastName,

@@ -20,7 +20,7 @@ Started 2026-10-06 on `codex/step-06-identity-business-trust` from `f1d36ac`.
 
 ## Email provider decision
 
-The user selected a dedicated personal Gmail account and generated an application password. The password was not shared in chat and must stay in local User Secrets/hosting secret configuration. Gmail SMTP delivery is implemented but paused by default; the user must enter the password in their own terminal using `tools/configure-gmail.ps1`. No real email was sent. The development sink remains forbidden in production. See [setup and operation](account-email-setup.md).
+The user selected a dedicated personal Gmail account and generated an application password. Local Development email configuration is now saved in User Secrets, outside the repository; no credential or actual sender address is included in this document. Gmail SMTP delivery is implemented but remains explicitly paused. Rotate the application password whenever exposed and before production use. No real email was sent. The development sink remains forbidden in production. See [setup and operation](account-email-setup.md).
 
 ## Security references
 
@@ -96,7 +96,7 @@ The user independently turned Smart App Control off after the security tradeoff 
 
 ### Remaining work / resume instructions
 
-1. The user must run the setup helper locally with the selected Gmail sender and enter the 16-character application password privately. Do not ask for/read/print it in chat. Delivery must stay paused during the current no-local-tests phase.
+1. Local Gmail setup is complete (see the later configuration checkpoint below). Do not ask for the password again or print/list secrets. Delivery must stay paused during the current no-local-tests phase. Production secret rotation and live delivery remain separate decisions.
 2. Add the remaining SQL account-security regression specifications (one-use token races, reset/revoke/refresh races, lockout and MFA replay/recovery), without local execution.
 3. Continue **6.3 consent-based employee invitations**, **6.4 application-bound single-use location proof + business publication review gate**, and **6.5 moderation/admin decisions/report/block/appeal/audit UI**. These have not been implemented. The existing step-6 authorization covers these slices; step 7 still needs separate permission.
 4. Keep working on `codex/step-06-identity-business-trust`, use English conventional commits, perform permitted compilation/type/lint/source checks only. All local behavioral tests and actual SMTP checks are deferred. Do not start API/client unless the user asks.
@@ -105,3 +105,11 @@ The user independently turned Smart App Control off after the security tradeoff 
 Checks for this continuation: solution compilation with warnings-as-errors (0 warnings/errors), static PowerShell AST parsing without running the setup helper, migration SQL/source/snapshot review and Git whitespace check. No local dotnet/Jest tests, test DB, HTTP/UI scenario, SMTP connection, real email or server start was performed. No client code changed in this slice.
 
 Current status: **step 6 incomplete; Windows blocker resolved, account schema applied and paused Gmail transport prepared; main intentionally unchanged**.
+
+## 2026-10-06 local Gmail configuration checkpoint
+
+After the user explicitly requested local configuration, the existing setup helper ran with hidden password input. It saved only the six account-email settings through .NET User Secrets, preserving unrelated application settings. No password was placed in command-line arguments, repository files or process output. The sender account and password must not be copied into this document or future commits.
+
+A read-only local configuration check returned only booleans: Gmail provider, selected sender, 16-character application-password presence and local client URL are configured; **delivery is disabled**. This verifies saved configuration only, not Google authentication or email delivery. No SMTP connection, real email, local test, server start, execution-policy change or certificate change was performed. Remember that Development User Secrets are not encrypted at rest.
+
+The user was advised to revoke/replace an exposed application password; do not claim that rotation has happened. Local configuration is no longer a pending setup task. Continue the remaining consent/invitation, business trust and moderation slices under the existing step-6 authorization. Keep main unchanged until the full step is complete, and continue to defer local behavioral tests.

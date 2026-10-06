@@ -507,8 +507,8 @@ tarihinde tamamlandı. **6 — Kimlik, işletme güveni ve moderasyon** için ku
 2026-10-06 tarihinde izin verdi. Hesap güvenliği/e-posta geliştirme altyapısı ayrı
 branch'te ilerledi. Kullanıcının Windows güvenlik ayarı değişikliğinden sonra EF
 engeli kalktı; hesap güvenliği migration'ı yedek alınarak yerel `Ayarla` DB'sine
-uygulandı. Gmail SMTP sağlayıcısı hazırlandı; şifre kullanıcı tarafından yerel
-gizli yapılandırmaya girilecek ve e-posta gönderimi kapalı kalacak. Bu adım henüz
+uygulandı. Gmail SMTP sağlayıcısı hazırlandı; yerel gizli yapılandırma kaydedildi
+ve e-posta gönderimi kapalı kaldı. Bu adım henüz
 bitmedi ve `main`e birleştirilmedi. [Devam kaydı](step-06-identity-trust.md)
 çözülen engeli, [e-posta kurulumunu](account-email-setup.md) ve tamamlanmamış
 davet/işletme onayı/moderasyon işlerini içerir.

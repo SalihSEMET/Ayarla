@@ -11,6 +11,7 @@ namespace Ayarla.Infrastructure.Services;
 public sealed partial class AccountSecurityService
 {
     private const string ResetCodePurpose = "password-reset-code";
+    private const string ResetChallengePurpose = "password-reset-challenge";
     private const int ResetCodeLifetimeMinutes = 10;
     private const int ResetGrantLifetimeMinutes = 10;
     private const int MaximumCodeAttempts = 5;
@@ -33,10 +34,11 @@ public sealed partial class AccountSecurityService
     public async Task<PasswordResetCodeRequestDto> RequestPasswordResetCodeAsync(string emailAddress, CancellationToken ct)
     {
         var started = clock.GetTimestamp();
-        // A random challenge is returned even for absent/ineligible accounts. Do not disclose delivery status.
+        // Real and dummy IDs have equal-size protected payloads and fresh randomized ciphertexts.
+        // Do not return/reuse raw IDs: repeat requests could disclose that an account exists.
         var response = new PasswordResetCodeRequestDto(
             "Bu e-posta ile kayıtlı uygun bir hesap varsa sıfırlama kodu gönderilecek. Gelen kutunu ve spam klasörünü kontrol et.",
-            Guid.NewGuid(), RecoveryResendSeconds);
+            ProtectChallenge(Guid.NewGuid()), RecoveryResendSeconds);
         try
         {
             var normalized = emailAddress.Trim().ToUpperInvariant();
@@ -49,7 +51,8 @@ public sealed partial class AccountSecurityService
                     x.CreatedAt > Now.AddSeconds(-RecoveryResendSeconds))
                 .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct);
             if (recent is not null)
-                return response; // Never reuse a response ID: that would disclose that an account exists.
+                return recent.ConsumedAtUtc is null && recent.ExpiresAtUtc > Now && recent.SecurityRevision == user.SecurityRevision
+                    ? response with { ChallengeId = ProtectChallenge(recent.Id) } : response;
 
             // Resending invalidates old codes AND any reset-only grant obtained from them.
             await context.AccountSecurityTokens.Where(x => x.UserId == user.Id &&
@@ -58,8 +61,7 @@ public sealed partial class AccountSecurityService
                     .SetProperty(x => x.ProtectedChallengeKey, (string?)null), ct);
             var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
             var key = RandomNumberGenerator.GetBytes(32);
-            // Same random UUID format for eligible and absent accounts.
-            var record = AccountSecurityToken.CreatePasswordResetChallenge(response.ChallengeId);
+            var record = AccountSecurityToken.CreatePasswordResetChallenge(Guid.NewGuid());
             record.UserId = user.Id;
             record.SecurityRevision = user.SecurityRevision;
             record.CreatedAt = Now;
@@ -75,7 +77,7 @@ public sealed partial class AccountSecurityService
             email.Enqueue(user.Email, ResetCodePurpose, code);
             await context.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
-            return response with { ChallengeId = record.Id };
+            return response with { ChallengeId = ProtectChallenge(record.Id) };
         }
         finally { await PadRecoveryResponseAsync(started, ct); }
     }
@@ -85,10 +87,11 @@ public sealed partial class AccountSecurityService
         var started = clock.GetTimestamp();
         try
         {
-            if (request.ChallengeId == Guid.Empty || request.Code.Length != 6 || request.Code.Any(c => c is < '0' or > '9'))
+            if (request.Code.Length != 6 || request.Code.Any(c => c is < '0' or > '9'))
                 throw new RequestValidationException(InvalidResetCode);
+            var challengeId = ReadChallenge(request.ChallengeId);
             var candidate = await context.AccountSecurityTokens.AsNoTracking()
-                .SingleOrDefaultAsync(x => x.Id == request.ChallengeId && x.Purpose == ResetCodePurpose, ct)
+                .SingleOrDefaultAsync(x => x.Id == challengeId && x.Purpose == ResetCodePurpose, ct)
                 ?? throw new RequestValidationException(InvalidResetCode);
             await using var tx = await context.Database.BeginTransactionAsync(ct);
             var user = await LockUserAsync(candidate.UserId, ct);
@@ -128,6 +131,20 @@ public sealed partial class AccountSecurityService
 
     private static byte[] CodeMac(byte[] key, AccountSecurityToken record, string code) =>
         HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"{ResetCodePurpose}:{record.UserId:N}:{record.Id:N}:{code}"));
+
+    private string ProtectChallenge(Guid id) => protector.Protect(ResetChallengePurpose, id.ToString("N"));
+
+    private Guid ReadChallenge(string challenge)
+    {
+        try
+        {
+            if (Guid.TryParseExact(protector.Unprotect(ResetChallengePurpose, challenge), "N", out var id) && id != Guid.Empty)
+                return id;
+        }
+        catch (Exception exception) when (exception is CryptographicException or FormatException or ArgumentException)
+        { /* Do not expose protection errors or distinguish absent from expired challenges. */ }
+        throw new RequestValidationException(InvalidResetCode);
+    }
 
     private bool MatchesCode(AccountSecurityToken record, string code)
     {

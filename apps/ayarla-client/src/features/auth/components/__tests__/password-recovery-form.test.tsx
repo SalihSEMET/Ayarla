@@ -11,7 +11,7 @@ jest.mock('@/services/api/account-security-api', () => ({
   accountSecurityApi: { forgot: jest.fn(), verifyResetCode: jest.fn(), resetPassword: jest.fn() },
 }));
 const api = jest.mocked(accountSecurityApi);
-const challengeId = 'da7a0b8b-6b0b-4fe6-8d29-000000000001';
+const challengeId = 'opaque-protected-challenge-fixture'.padEnd(128, 'x');
 const token = 'a'.repeat(64);
 
 beforeEach(() => {

@@ -5,12 +5,29 @@ using Ayarla.Application.Interfaces.Services;
 using MailKit.Net.Smtp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
+using System.Security.Cryptography;
 
 namespace Ayarla.Architecture.Tests;
 
 // Specifications for CI/final verification; not run locally during the development-only phase.
 public sealed class AccountEmailContractTests
 {
+    [Fact]
+    public void Protected_challenge_aliases_are_randomized_and_purpose_bound()
+    {
+        var protector = new SecuritySecretProtector(new EphemeralDataProtectionProvider());
+        var id = Guid.NewGuid().ToString("N");
+        var first = protector.Protect("password-reset-challenge", id);
+        var second = protector.Protect("password-reset-challenge", id);
+        var dummy = protector.Protect("password-reset-challenge", Guid.NewGuid().ToString("N"));
+        Assert.NotEqual(first, second);
+        Assert.Equal(first.Length, dummy.Length);
+        Assert.Equal(id, protector.Unprotect("password-reset-challenge", first));
+        Assert.DoesNotContain(id, first);
+        Assert.Throws<CryptographicException>(() => protector.Unprotect("other-purpose", first));
+    }
+
     [Fact]
     public void Recovery_mail_contains_a_code_but_no_login_token_or_tracking_resource()
     {

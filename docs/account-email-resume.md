@@ -28,9 +28,12 @@ kapalı. Bu Google kimlik doğrulaması değildir. User Secrets'i topluca listel
 - Eski/yeni kod ve reset grantleri yeniden gönderimde iptal edilir. Şifre sıfırlama
   oturumları/linkleri iptal eder, kayıtlı e-postayı doğrular, güvenlik maili hazırlar.
   Aktif MFA korunur; otomatik login veya yeni zorunlu MFA yoktur.
-- Generic forgot yanıtı bilinmeyen/limitli hesapları ifşa etmez. Başarılı ve dummy
-  challenge'lar aynı UUID formatını kullanır; cooldown'da ID tekrar kullanılmaz.
-  İlk ekran kaybolursa cooldown sonrası yeni kod gerekir; kodu istenen ekranda kullan.
+- Generic forgot yanıtı bilinmeyen/limitli hesapları ifşa etmez. Challenge yanıtı
+  gerçek/dummy UUID'nin eşit boyutlu, her seferinde farklı Data Protection şifreli
+  alias'ıdır; ham ID gösterilmez. Cooldown'da geçerli kod aynı kayda yeni alias ile
+  bağlanır; yeni mail gönderilmez ve deneme sayısı sıfırlanmaz. Böylece ekran
+  yenilense bile aynı maildeki kod kullanılabilir. Tüketilmiş/süresi dolmuş kod için
+  cooldown sonrası yenisi gerekir. Alias yalnız reset-code proof purpose'ında açılır.
 - Üç aşamalı ön yüz, resend sayacı, parola tekrarı, hata/başarı ve abort temizliği.
   Reset grant yalnız bellekte; doğrulama linki token'ı URL'den alınarak bellekte tutulur.
 - HTML + düz metin mail içerikleri; escaped HTML, dış resim/tracking/script yok.
@@ -50,10 +53,16 @@ kapalı. Bu Google kimlik doğrulaması değildir. User Secrets'i topluca listel
   Restore testi yapılmadı; geri yükleme başarısı iddia edilmez.
 - Migration gerçek `Ayarla` / `localhost\SQLEXPRESS` geliştirme DB'sine uygulandı.
   Salt-okunur migration kaydı ve iki kolon metaverisi doğrulandı.
-- Regresyon spesifikasyonları: 6 SQL, 7 ayar/şablon, 3 istemci akışı. Yerelde
+- Regresyon spesifikasyonları: 6 SQL, 8 ayar/şablon/koruma, 3 istemci akışı. Yerelde
   **çalıştırılmadılar**. Otomatik CI açık; sonucu görülmeden başarı iddia etme.
 - Derleme/tip/lint/PowerShell AST/EF model/whitespace nihai sonuçlarını bu turn'ün
   araç çıktıları ve teslim mesajından doğrula; kod yazılması test başarısı değildir.
+
+Nihai statik kayıt: Release solution build **0 warning / 0 error**, TypeScript
+`--noEmit`, istemci kaynak lint'i `--max-warnings 0`, PowerShell AST ve Git whitespace
+başarılı. EF model kontrolünde bekleyen model değişikliği yok. Alias düzeltmesi
+model alanlarını değiştirmez; migration aynı kalır. Hiçbir yerel test/SMTP/UI
+çalıştırılmadı; otomatik CI sonucu görülmedi.
 
 ## Sıradaki gerekli kullanıcı işlemi
 

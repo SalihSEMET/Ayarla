@@ -66,16 +66,18 @@ public sealed class SqlServerTrustLifecycleTests
         Assert.Equal(real.Message, absent.Message);
         Assert.Equal(real.ResendAfterSeconds, absent.ResendAfterSeconds);
         Assert.NotEqual(real.ChallengeId, repeat.ChallengeId);
-        Assert.Equal('4', real.ChallengeId.ToString("N")[12]);
-        Assert.Equal('4', absent.ChallengeId.ToString("N")[12]);
+        Assert.Equal(real.ChallengeId.Length, absent.ChallengeId.Length);
         var record = await db.AccountSecurityTokens.SingleAsync(x => x.Purpose == "password-reset-code");
-        Assert.Equal(real.ChallengeId, record.Id);
+        Assert.Equal(record.Id, Guid.ParseExact(new TestProtector().Unprotect("password-reset-challenge", real.ChallengeId), "N"));
         Assert.Equal(64, record.TokenHash.Length);
         Assert.NotEqual(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(queue.Token!))), record.TokenHash);
         Assert.NotNull(record.ProtectedChallengeKey);
         Assert.Equal("password-reset-code", Assert.Single(queue.Messages).Template);
         Assert.Equal(6, queue.Token!.Length);
         Assert.Equal(0, (await db.Users.SingleAsync(x => x.Id == fixture.Customer)).SecurityRevision);
+        // Reloading/re-requesting during cooldown can use the existing code without sending another mail.
+        var grant = await security.VerifyPasswordResetCodeAsync(new() { ChallengeId = repeat.ChallengeId, Code = queue.Token! }, default);
+        Assert.Equal(64, grant.Token.Length);
     }
 
     [SqlServerFact]
@@ -83,7 +85,7 @@ public sealed class SqlServerTrustLifecycleTests
     {
         await using var fixture = await Fixture.CreateAsync();
         var queue = new CapturingEmail();
-        Guid challengeId;
+        string challengeId;
         await using (var db = fixture.Context())
             challengeId = (await Security(db, fixture.Clock, queue).RequestPasswordResetCodeAsync("customer@example.test", default)).ChallengeId;
         var code = queue.Token!;
@@ -100,7 +102,7 @@ public sealed class SqlServerTrustLifecycleTests
         Assert.Single(await Task.WhenAll(Verify(), Verify()), x => x);
         await using var check = fixture.Context();
         Assert.Single(await check.AccountSecurityTokens.Where(x => x.Purpose == "reset-password").ToListAsync());
-        var challenge = await check.AccountSecurityTokens.SingleAsync(x => x.Id == challengeId);
+        var challenge = await check.AccountSecurityTokens.SingleAsync(x => x.Purpose == "password-reset-code");
         Assert.NotNull(challenge.ConsumedAtUtc);
         Assert.Null(challenge.ProtectedChallengeKey);
     }
@@ -121,7 +123,7 @@ public sealed class SqlServerTrustLifecycleTests
                 .VerifyPasswordResetCodeAsync(new() { ChallengeId = response.ChallengeId, Code = wrong }, default));
         }
         await using var check = fixture.Context();
-        var record = await check.AccountSecurityTokens.SingleAsync(x => x.Id == response.ChallengeId);
+        var record = await check.AccountSecurityTokens.SingleAsync(x => x.Purpose == "password-reset-code");
         Assert.Equal(5, record.FailedAttemptCount);
         Assert.NotNull(record.ConsumedAtUtc);
         Assert.Null(record.ProtectedChallengeKey);
@@ -474,8 +476,10 @@ public sealed class SqlServerTrustLifecycleTests
     }
     private sealed class TestProtector : ISecuritySecretProtector
     {
-        public string Protect(string purpose, string value) => purpose + ":" + value;
-        public string Unprotect(string purpose, string value) => value[(purpose.Length + 1)..];
+        public string Protect(string purpose, string value) => purpose + ":" +
+            (purpose == "password-reset-challenge" ? Guid.NewGuid().ToString("N") + ":" : string.Empty) + value;
+        public string Unprotect(string purpose, string value) => value[(purpose.Length + 1 +
+            (purpose == "password-reset-challenge" ? 33 : 0))..];
     }
     private sealed class BoundLocation(Guid nonce) : IBusinessLocationVerificationService
     {

@@ -1,5 +1,17 @@
 # Adım 6 — Kesinti sonrası devam kaydı
 
+## Son owner veri/konsol düzeltmesi — 2026-10-07
+
+Güncel devam kaydı: [Owner HTTP tenant ve web erişilebilirlik düzeltmesi](owner-data-tenant-fix.md).
+Kullanıcı bu prompt'a özel test izni verdi. Request context'in JWT validation
+sırasında erken oluşturulması giderildi; SVG ve gizli ekran odak uyarıları düzeltildi.
+276 backend, 89 ilgili istemci ve 4 gerçek web DOM testi başarılı. Düzeltme ayrı
+`codex/fix-owner-data-tenant-context` branch'inden İngilizce commit'lerle main'e
+teslim edilir, sunucular kullanıcı kontrolü için 5165/8081'de tekrar açılır.
+Gmail kapalı kalır. Sonraki adımlar için test yasağı sürer; 7. adım hâlâ başlamadı.
+Aşağıdaki önceki kayıtlar tarihsel durumdur. Yeni gelişmeden önce son Git ve
+sunucu durumunu tekrar kontrol et; portların açık kalacağını varsayma.
+
 ## Son kullanıcı değişikliği — Geçici owner girişi, 2026-10-06
 
 Kullanıcı işletme hesabında e-posta/şifreyle kullanımı istedi. E-posta ve yeni MFA

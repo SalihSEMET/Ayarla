@@ -4,7 +4,7 @@ Gmail is the selected first provider for Ayarla account verification, password r
 
 ## Local configuration (no mail sent)
 
-Create a dedicated Gmail account, enable two-step verification and generate an application password named `Ayarla SMTP`. Never share the account password, application password, recovery codes or contents of User Secrets in chat, tickets, screenshots or Git.
+Create a dedicated Gmail account, enable two-step verification and generate an application password named `Ayarla SMTP`. Never share the account password, application password, recovery codes or contents of User Secrets in chat, tickets, screenshots or Git. Revoke any application password previously shared in chat before enabling this integration.
 
 In your own PowerShell terminal, run the saved helper from the repository directory:
 
@@ -12,7 +12,29 @@ In your own PowerShell terminal, run the saved helper from the repository direct
 .\tools\configure-gmail.ps1 -SenderAddress 'your-project-account@gmail.com'
 ```
 
-The helper asks for the application password with hidden input. It passes only the email settings through the secret-manager process's standard input, preserves unrelated secrets and leaves `AccountEmail:DeliveryEnabled=false`. It does not start the application or make any SMTP connection. The sender address is also local configuration, not a hardcoded repository value. Spaces between Google's password groups are removed. Do not use `dotnet user-secrets list` in a shared/logged terminal; that prints all credentials.
+The helper asks for the application password with hidden input. It passes only the email settings through the secret-manager process's standard input, preserves unrelated secrets and, without opt-in flags, leaves `AccountEmail:DeliveryEnabled=false`. It does not start the application or make any SMTP connection. The sender address is also local configuration, not a hardcoded repository value. Spaces between Google's password groups are removed. Do not use `dotnet user-secrets list` in a shared/logged terminal; that prints all credentials.
+
+## Enable the user-authorized live workflow safely
+
+After revoking the old Google application password and creating a replacement, run this in your own local terminal:
+
+```powershell
+.\tools\configure-gmail.ps1 -SenderAddress 'your-project-account@gmail.com' -ApplicationPasswordRotated -EnableDelivery
+```
+
+Type the NEW application password into the hidden prompt; never send it through chat. The explicit flags save both `DeliveryEnabled=true` and `Gmail:ApplicationPasswordRotationAcknowledged=true` for the next Development API start. The acknowledgement is the operator's statement, **not a Google password-revocation check**. The helper makes no SMTP connection, sends no email, and does not start a server. Starting the API afterward will allow its worker to send valid pending messages, including earlier still-valid account notifications/invitations. Expired messages are discarded, not resent. Re-run the helper without `-EnableDelivery` to pause delivery again. Do not use the old `AccountEmail__DeliveryEnabled=false` startup override when deliberately running the newly enabled workflow.
+
+Live Gmail startup fails closed if password-rotation acknowledgement is absent. This protects this project's known exposed-credential handoff; it is not proof that credentials are safe or that Google will authenticate them. Live delivery/inbox acceptance remains unverified until a separately authorized SMTP/manual acceptance check.
+
+## Account user journeys
+
+- New customer and new-owner registration stage a 24-hour, single-use verification link and protected outbox message alongside the account/session save. Existing accounts are not marked verified automatically. Existing users can request a verification message from **Hesap güvenliği**. The link opens a confirmation screen; fetching it never consumes it automatically (mail scanners must not verify an account).
+- **Şifremi unuttum** requests a six-digit cryptographic code. Enter the code on the same screen that requested it; the challenge ID is kept only in that screen's memory. The code expires after 10 minutes, has five persisted failed attempts, and a 120-second per-account resend cooldown. SMTP budgets/backoff are independent. A new request after the cooldown invalidates the previous code and reset-only grant.
+- Unknown, ineligible or throttled accounts receive the same generic request response and a fresh random UUID. A cooldown request must not reuse a real challenge ID, which would reveal that an email has an account. Early/repeated requests do not promise a new email; keep the original screen/code or wait for the resend window. Reloading/closing that screen loses its challenge; wait for the cooldown and request a fresh code.
+- A valid code is exchanged once, under a user SQL lock, for a 256-bit, 10-minute reset-only capability. It is never a login/refresh/MFA token, URL query or persisted client credential. The new password must be entered twice and follow the existing 10–200-character password rule. Reset invalidates old sessions and outstanding account links/codes, verifies the registered mailbox, and queues a security notification. Previously enabled MFA remains enabled; recovery does not bypass it or automatically log in.
+- Code hashes use HMAC-SHA256 with a protected random per-challenge key, bound to purpose, user and challenge. Neither the numeric code nor its unkeyed hash is stored in the token table. Protected outbox content is necessary to deliver the message and expires after 10 minutes. Retention clears expired/consumed challenge keys; delivery remains bounded by the existing attempt limits.
+- Plain text and escaped HTML bodies are delivered as alternatives, with no external images, tracking pixels or scripts. Old link-based recovery URLs remain consumable until their original expiry, but new forgot-password requests send codes.
+- The previous Development-only owner email/password access preference is preserved. This follow-up does not impose new MFA enrollment or start step 7.
 
 .NET User Secrets live outside the repository but **are not encrypted at rest**. They are a Development convenience, not a production vault. Use your hosting platform's secret store for deployment, protect the machine/user profile, and revoke the app password from Google if it is exposed. Do not disable PowerShell's system execution policy to run this helper; inspect a policy error and choose an approved setup method instead.
 
@@ -23,11 +45,12 @@ Set these with hosting configuration; password values must come from the hosting
 | Key | Value / requirement |
 | --- | --- |
 | `AccountEmail:Provider` | `Gmail` (the local sink is rejected outside Development) |
-| `AccountEmail:DeliveryEnabled` | `false` until live delivery is explicitly authorized |
+| `AccountEmail:DeliveryEnabled` | `false` by default; opt in after live delivery authorization and credential replacement |
 | `AccountEmail:ClientBaseUrl` | Public client HTTPS origin/base path, no credentials/query/fragment |
 | `AccountEmail:Gmail:SenderAddress` | The dedicated Gmail address |
 | `AccountEmail:Gmail:SenderName` | `Ayarla` |
 | `AccountEmail:Gmail:AppPassword` | Application password from the secret store, never the normal account password |
+| `AccountEmail:Gmail:ApplicationPasswordRotationAcknowledged` | `true` only after the operator revokes exposed credentials and saves a replacement; required for live Gmail |
 | `AccountEmail:AttemptsPerMinute` | Default `5`, supported `1–30` |
 | `AccountEmail:AttemptsPer24Hours` | Default `400`, supported `1–450` |
 
@@ -38,7 +61,7 @@ Persist and protect the ASP.NET Data Protection key ring when deploying or movin
 ## Delivery and failure semantics
 
 - Default delivery is **paused**. A paused dispatcher does not claim messages or consume retries. A separate retention job still discards expired protected payloads and old attempt metadata while the API is running; it never sends mail and leaves active delivery leases alone. Recovery links can still expire while paused; request a fresh link after enabling delivery. Reconfiguring with the helper always pauses delivery again.
-- Once separately authorized, enabling `AccountEmail:DeliveryEnabled=true` and restarting the API lets the worker send actual pending account messages. It is not merely a connectivity check and must not be done during the current no-local-tests phase.
+- Once separately authorized, the opt-in helper and subsequent API start let the worker send actual pending account messages. This is not merely a connectivity check. The 2026-10-07 user request authorizes the real email feature, **not agent-run SMTP tests**. At the current checkpoint the user has not replaced the exposed password, so live delivery is still paused and the servers are off.
 - The shared SQL delivery-state row serializes claims and rolling 60-second/24-hour attempt budgets across workers/restarts. Every claimed Gmail attempt consumes budget, including an authentication failure; deferral does not. The log contains only timestamps/IDs and is pruned after 48 hours. Local limits are not a guarantee against Google's own abuse or quota controls.
 - A 2-minute per-message lease, 20-second delivery timeout, maximum 8 attempts and bounded exponential retry avoid runaway requests. Authentication rejection pauses the provider for 1 hour; SMTP enhanced quota status `5.4.5` pauses it for 24 hours. Transient SMTP rejections (including `4.4.5`, busy server) pause it for 15 minutes; other permanent provider rejections pause it for 1 hour. Permanent recipient rejections stop that queued message. Logs contain IDs and fixed classifications only, never SMTP responses, recipients, links or credentials.
 - Expired, accepted and permanently failed messages lose their protected content. The outbox retains non-sensitive attempt/status metadata.
@@ -46,8 +69,8 @@ Persist and protect the ASP.NET Data Protection key ring when deploying or movin
 - Monitor the dedicated sender inbox manually for delivery-status messages, keep addresses clean and inspect safe outbox status codes operationally. Never automatically follow a recovery link from a bounce. Do not grant Ayarla IMAP/inbox-reading access just to monitor bounces. Durable bounce/suppression automation requires a later approved provider/webhook integration; it is not implemented or claimed here.
 - Personal Gmail can hit its sending limit above 500 emails/day; consider a purpose-built transactional provider before traffic grows. TLS protects the Google connection, not end-to-end recipient delivery. Message content and recipient addresses are necessarily disclosed to Google when live delivery is authorized.
 
-## Verification boundary
+## Verification boundary — 2026-10-07 follow-up
 
-Compile and source review are permitted. No SMTP connection, real email, local behavioral test, test database or UI scenario was run for this integration. Added regression specifications are deferred locally under the user's rule; automatic GitHub CI remains unchanged.
+Compile and source review are permitted. Backend compilation, client TypeScript/lint, static PowerShell parsing and migration/schema inspection are used for this follow-up. The two-column additive migration is applied to the real local Development database after a COPY_ONLY checksum backup. No SMTP connection, real email, local behavioral test, test database, HTTP/UI scenario or server start is performed for this integration. Six SQL recovery specifications, seven configuration/template cases and three client journey specifications are added but deferred locally under the user's rule; automatic GitHub CI remains unchanged. Do not describe these as passing tests. Credential replacement and explicitly enabling local delivery remain the user handoff; static checks cannot establish Google authentication or recipient inbox delivery.
 
 Sources: [Google application passwords](https://support.google.com/accounts/answer/185833), [Google SMTP settings](https://knowledge.workspace.google.com/admin/gmail/send-email-from-a-printer-scanner-or-app), [Google SMTP errors](https://knowledge.workspace.google.com/admin/support/troubleshooting/gmail-smtp-errors-and-codes), [personal Gmail limits](https://support.google.com/mail/answer/22839), [Microsoft User Secrets](https://learn.microsoft.com/en-us/aspnet/core/security/app-secrets?view=aspnetcore-10.0), [MailKit](https://github.com/jstedfast/MailKit).

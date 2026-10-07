@@ -1,5 +1,17 @@
 # Adım 6 — Kesinti sonrası devam kaydı
 
+## E-posta canlı akış takibi — 2026-10-07
+
+Kullanıcı 7. adımdan önce gerçek doğrulama e-postaları ve kodla şifre kurtarma
+akışını istedi. Güncel kayıt: [account-email-resume.md](account-email-resume.md).
+Kod ve ekleyici geliştirme migration'ı hazır; canlı aktivasyon için paylaşılmış
+Gmail uygulama şifresinin kullanıcı tarafından iptal edilip yeni şifrenin gizli
+yerel girişle kaydedilmesi beklenir. Kullanıcı henüz değiştirmediğini doğruladı.
+Gönderim ve sunucular kapalı; yerel test yasağı sürüyor. İngilizce commit'ler ayrı
+`codex/complete-account-email-flows` branch'inde checkpoint edilir; aktivasyon
+tamamlanmadan e-posta işi/main teslimi bitmiş sayılmaz. 7. adım başlamadı.
+Aşağıdaki kayıtlar önceki teslimlerin tarihsel durumunu anlatır.
+
 ## Son owner veri/konsol düzeltmesi — 2026-10-07
 
 Güncel devam kaydı: [Owner HTTP tenant ve web erişilebilirlik düzeltmesi](owner-data-tenant-fix.md).

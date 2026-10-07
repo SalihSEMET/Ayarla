@@ -26,6 +26,18 @@ Type the NEW application password into the hidden prompt; never send it through 
 
 Live Gmail startup fails closed if password-rotation acknowledgement is absent. This protects this project's known exposed-credential handoff; it is not proof that credentials are safe or that Google will authenticate them. Live delivery/inbox acceptance remains unverified until a separately authorized SMTP/manual acceptance check.
 
+### Diagnose a save/profile mismatch without sharing credentials
+
+The setup helper now reads this profile's API secret store after `dotnet user-secrets set` and compares all seven saved email settings in memory before reporting success. The secret is never printed. A zero subprocess exit code alone no longer counts as a verified save. The subprocess runs in the API project directory, and the store path follows .NET's environment-first profile resolution.
+
+If the reported result and the API's settings disagree, run this **in the same PowerShell window that performed setup**:
+
+```powershell
+& 'C:\Users\semet\Software\Ayarla\tools\configure-gmail.ps1' -CheckOnly
+```
+
+This mode takes no password, changes no settings and makes no SMTP/server connection. Its output contains only the secret-store path, dotnet executable path and boolean Gmail configuration statuses. Do not send `secrets.json`, `dotnet user-secrets list`, a password or screenshots of other terminal contents. Compare the safe status output to the API process's profile before deciding whether setup must be repeated; an unexplained mismatch must not silently enable an older saved password.
+
 ## Account user journeys
 
 - New customer and new-owner registration stage a 24-hour, single-use verification link and protected outbox message alongside the account/session save. Existing accounts are not marked verified automatically. Existing users can request a verification message from **Hesap güvenliği**. The link opens a confirmation screen; fetching it never consumes it automatically (mail scanners must not verify an account).
@@ -60,8 +72,8 @@ Persist and protect the ASP.NET Data Protection key ring when deploying or movin
 
 ## Delivery and failure semantics
 
-- Default delivery is **paused**. A paused dispatcher does not claim messages or consume retries. A separate retention job still discards expired protected payloads and old attempt metadata while the API is running; it never sends mail and leaves active delivery leases alone. Recovery links can still expire while paused; request a fresh link after enabling delivery. Reconfiguring with the helper always pauses delivery again.
-- Once separately authorized, the opt-in helper and subsequent API start let the worker send actual pending account messages. This is not merely a connectivity check. The 2026-10-07 user request authorizes the real email feature, **not agent-run SMTP tests**. At the current checkpoint the user has not replaced the exposed password, so live delivery is still paused and the servers are off.
+- Default delivery is **paused**. A paused dispatcher does not claim messages or consume retries. A separate retention job still discards expired protected payloads and old attempt metadata while the API is running; it never sends mail and leaves active delivery leases alone. Recovery links can still expire while paused; request a fresh link after enabling delivery. Reconfiguring without `-EnableDelivery` pauses delivery again; `-CheckOnly` never changes it.
+- Once separately authorized, the opt-in helper and subsequent API start let the worker send actual pending account messages. This is not merely a connectivity check. The 2026-10-07 user request authorizes the real email feature, **not agent-run SMTP tests**. At the current checkpoint the user reports successful enabled setup, but the API profile still shows the older paused configuration without rotation acknowledgement. Compare `-CheckOnly` output from the user's setup terminal before activation or main handoff. Servers remain off.
 - The shared SQL delivery-state row serializes claims and rolling 60-second/24-hour attempt budgets across workers/restarts. Every claimed Gmail attempt consumes budget, including an authentication failure; deferral does not. The log contains only timestamps/IDs and is pruned after 48 hours. Local limits are not a guarantee against Google's own abuse or quota controls.
 - A 2-minute per-message lease, 20-second delivery timeout, maximum 8 attempts and bounded exponential retry avoid runaway requests. Authentication rejection pauses the provider for 1 hour; SMTP enhanced quota status `5.4.5` pauses it for 24 hours. Transient SMTP rejections (including `4.4.5`, busy server) pause it for 15 minutes; other permanent provider rejections pause it for 1 hour. Permanent recipient rejections stop that queued message. Logs contain IDs and fixed classifications only, never SMTP responses, recipients, links or credentials.
 - Expired, accepted and permanently failed messages lose their protected content. The outbox retains non-sensitive attempt/status metadata.

@@ -9,11 +9,29 @@ testi, SMTP denemesi, gerçek e-posta ve HTTP/UI senaryosu çalıştırma. Derle
 tip/lint kontrolü, kaynak incelemesi ve gerçek geliştirme şeması uygulaması izinli.
 7. adım başlamadı; sunucular kapalı tutulur.
 
-Kullanıcı açıkça **eski, sohbette paylaşılmış Gmail uygulama şifresini henüz
-değiştirmediğini** bildirdi. Yeni şifreyi sohbette isteme/yazdırma; mevcut şifreyi
-kullanarak canlı gönderimi açma. Yerel ayarların yalnız boolean denetimi: Gmail
-provider, sender, 16 karakterlik parola ve localhost client URL mevcut; gönderim
-kapalı. Bu Google kimlik doğrulaması değildir. User Secrets'i topluca listeleme.
+Kullanıcı ilk olarak eski, sohbette paylaşılmış Gmail uygulama şifresini henüz
+değiştirmediğini bildirdi; ardından gizli yerel girişi tamamladığını ve aracın
+`Gmail settings saved. Delivery is ENABLED for the next API start.` sonucunu
+verdiğini söyledi. Buna rağmen agent'ın gerçek Windows profilinde okuduğu API
+User Secrets dosyası 2026-10-06 tarihli: Gmail provider, sender, 16 karakterlik
+parola ve localhost client URL mevcut; gönderim kapalı, rotation beyanı yok.
+Kullanıcının terminali ile API'nin ayar hedefi arasındaki uyuşmazlık henüz açıklanmadı.
+Bu eski kaydı sessizce etkinleştirme; yeni şifreyi sohbette isteme/yazdırma.
+Google kimlik doğrulaması yapılmadı. User Secrets'i topluca listeleme.
+
+## Yerel kayıt uyuşmazlığı — sıradaki kontrol
+
+- Ayar aracı artık başarı mesajından önce API'nin bu profilde okuyacağı dosyayı
+  geri okuyup yazılan yedi ayarı (parola dahil) bellekte karşılaştırır. Eşleşme yoksa
+  başarı bildirmez; hiçbir ayarın/parolanın gerçek değerini hata metnine koymaz.
+- `.NET` environment-first User Secrets yol çözümlemesi kullanılır; alt süreç
+  proje klasöründe başlar. Gizli stdin ve mevcut ayarları koruma yaklaşımı sürer.
+- Yeni `tools/configure-gmail.ps1 -CheckOnly` modu salt-okunurdur: parola istemez,
+  hiçbir ayarı değiştirmez, SMTP'ye bağlanmaz ve sunucu açmaz. Yalnız dosya yolu,
+  dotnet yolu ve boolean durumları gösterir; JSON/parola/e-posta göstermez.
+- Kullanıcıdan **başarı mesajını gördüğü aynı PowerShell penceresinde** `-CheckOnly`
+  çıktısı istenir. Profil/yol farkı kanıtlanmadan neden uydurma veya parola tekrar
+  girilmesini isteme. Hedef uyuşmazlığı çözülmeden main teslimi bekler.
 
 ## Geliştirilen kod
 
@@ -66,11 +84,12 @@ model alanlarını değiştirmez; migration aynı kalır. Hiçbir yerel test/SMT
 
 ## Sıradaki gerekli kullanıcı işlemi
 
-1. Google hesabında paylaşılmış uygulama şifresini iptal et ve yeni şifre oluştur.
-2. Kendi yerel terminalinde `tools/configure-gmail.ps1` aracını mevcut sender adresiyle
-   `-ApplicationPasswordRotated -EnableDelivery` seçerek çalıştır; yeni şifreyi
-   **gizli girişe** yaz. Gerçek sender/parola bu belgeye veya Git'e konmaz.
-3. Yalnız kaydedilmiş ayarları, sırları göstermeden boolean olarak kontrol et.
+1. Önce yukarıdaki salt-okunur `-CheckOnly` çıktısıyla kayıt hedefini karşılaştır.
+2. Doğru hedef belirlenince gerekiyorsa kullanıcı kendi terminalinde eski şifrenin
+   iptal edildiğini ve replacement kullanıldığını teyit ederek mevcut sender ile
+   `-ApplicationPasswordRotated -EnableDelivery` çalıştırır. Yeni şifre yalnız
+   **gizli girişe** yazılır. Gerçek sender/parola bu belgeye veya Git'e konmaz.
+3. Geri okuma doğrulaması ve sırları göstermeyen boolean kontrolü tamamlanır.
    SMTP/gerçek mail testi için ayrıca açık izin gerekir. Kullanıcı istemeden sunucu açma.
    API açıldığında süresi dolmamış önceki outbox e-postaları da gönderilebilir.
 4. Aktivasyon tamamlandıktan sonra işin branch/main teslimini non-force yap,

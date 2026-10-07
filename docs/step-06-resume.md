@@ -4,9 +4,12 @@
 
 Kullanıcı 7. adımdan önce gerçek doğrulama e-postaları ve kodla şifre kurtarma
 akışını istedi. Güncel kayıt: [account-email-resume.md](account-email-resume.md).
-Kod ve ekleyici geliştirme migration'ı hazır; canlı aktivasyon için paylaşılmış
-Gmail uygulama şifresinin kullanıcı tarafından iptal edilip yeni şifrenin gizli
-yerel girişle kaydedilmesi beklenir. Kullanıcı henüz değiştirmediğini doğruladı.
+Kod ve ekleyici geliştirme migration'ı hazır. Kullanıcı gizli Gmail ayar girişini
+tamamladığını ve canlı gönderim başarı mesajını gördüğünü bildirdi; ancak API'nin
+profilinde okunan dosyada gönderim hâlâ kapalı, rotation beyanı yok. Yeni salt-okunur
+`tools/configure-gmail.ps1 -CheckOnly` çıktısıyla aynı kullanıcı terminalindeki hedef
+karşılaştırılacak. Ayar aracı başarı mesajından önce kayıt geri okuması yapar.
+Bu uyuşmazlık çözülmeden mevcut şifreyi sessizce etkinleştirme.
 Gönderim ve sunucular kapalı; yerel test yasağı sürüyor. İngilizce commit'ler ayrı
 `codex/complete-account-email-flows` branch'inde checkpoint edilir; aktivasyon
 tamamlanmadan e-posta işi/main teslimi bitmiş sayılmaz. 7. adım başlamadı.

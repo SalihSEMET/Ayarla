@@ -91,6 +91,9 @@ public class AuthService : IAuthService
         await _identityRepository.AddUserAsync(user, cancellationToken);
         await _identityRepository.AddRoleAssignmentAsync(customerRole, cancellationToken);
 
+        // The account, first session, verification token and outbox use the same SaveChanges.
+        _accountSecurity?.QueueInitialEmailVerification(user);
+
         return await CreateSessionInternalAsync(
             user,
             [customerRole],

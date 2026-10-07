@@ -1,5 +1,22 @@
 # Adım 6 — Kesinti sonrası devam kaydı
 
+## E-posta canlı akış takibi — 2026-10-07
+
+Kullanıcı 7. adımdan önce gerçek doğrulama e-postaları ve kodla şifre kurtarma
+akışını istedi. Güncel kayıt: [account-email-resume.md](account-email-resume.md).
+E-posta geliştirmesi ve ekleyici migration tamamlandı. Kullanıcı gizli Gmail
+girişinden sonra kendi terminalindeki `-CheckOnly` çıktısını paylaştı; gönderim ve
+rotation beyanı dahil tüm durumlar True. Agent aynı görünen yolda eski kapalı
+ayarlar okuyor; farkın kök nedeni kesinleştirilmedi. Kullanıcı çıktısı yerel kurulum
+kaydı olarak kabul edildi; gizli ayarlar agent tarafından yeniden yazılmadı.
+Sonraki API sürecinin etkin ayarını ayrıca belirle, eski şifreyi sessizce açma.
+İngilizce commit'ler ayrı `codex/complete-account-email-flows` branch'inde;
+geliştirme paketi non-force push/merge ile main'e teslim edilir, uzak SHA doğrulanır
+ve durulur. Gerçek teslim SHA'sını Git çıktısından oku. Sunucular kapalıdır;
+SMTP/alıcı kutusu veya yerel davranış testi yapılmadı, test yasağı sürüyor.
+7. adım başlamadı; kullanıcı ayrı izin verene kadar bekle.
+Aşağıdaki kayıtlar önceki teslimlerin tarihsel durumunu anlatır.
+
 ## Son owner veri/konsol düzeltmesi — 2026-10-07
 
 Güncel devam kaydı: [Owner HTTP tenant ve web erişilebilirlik düzeltmesi](owner-data-tenant-fix.md).

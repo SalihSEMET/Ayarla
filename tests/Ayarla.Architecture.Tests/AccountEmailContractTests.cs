@@ -5,6 +5,8 @@ using Ayarla.Application.Interfaces.Services;
 using MailKit.Net.Smtp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
+using System.Security.Cryptography;
 
 namespace Ayarla.Architecture.Tests;
 
@@ -12,7 +14,61 @@ namespace Ayarla.Architecture.Tests;
 public sealed class AccountEmailContractTests
 {
     [Fact]
+    public void Protected_challenge_aliases_are_randomized_and_purpose_bound()
+    {
+        var protector = new SecuritySecretProtector(new EphemeralDataProtectionProvider());
+        var id = Guid.NewGuid().ToString("N");
+        var first = protector.Protect("password-reset-challenge", id);
+        var second = protector.Protect("password-reset-challenge", id);
+        var dummy = protector.Protect("password-reset-challenge", Guid.NewGuid().ToString("N"));
+        Assert.NotEqual(first, second);
+        Assert.Equal(first.Length, dummy.Length);
+        Assert.Equal(id, protector.Unprotect("password-reset-challenge", first));
+        Assert.DoesNotContain(id, first);
+        Assert.Throws<CryptographicException>(() => protector.Unprotect("other-purpose", first));
+    }
+
+    [Fact]
+    public void Recovery_mail_contains_a_code_but_no_login_token_or_tracking_resource()
+    {
+        var message = AccountEmailTemplates.Create("recipient@example.test", "password-reset-code", "012345", "https://example.com");
+        Assert.Contains("012345", message.Body);
+        Assert.Contains("10 dakika", message.Body);
+        Assert.Contains("012345", message.HtmlBody);
+        Assert.DoesNotContain("token=", message.HtmlBody);
+        Assert.DoesNotContain("<img", message.HtmlBody);
+        Assert.DoesNotContain("<script", message.HtmlBody);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("12345")]
+    [InlineData("1234567")]
+    [InlineData("12a456")]
+    public void Code_email_rejects_missing_or_malformed_codes(string? code) =>
+        Assert.Throws<ArgumentException>(() => AccountEmailTemplates.Create("recipient@example.test", "password-reset-code", code, "https://example.com"));
+
+    [Fact]
+    public void Verification_mail_uses_the_configured_origin_and_escapes_html()
+    {
+        var message = AccountEmailTemplates.Create("recipient@example.test", "verify-email", "<&\"", "https://example.com");
+        Assert.Contains("https://example.com/account-link?purpose=verify-email", message.Body);
+        Assert.Contains("&amp;token=", message.HtmlBody);
+        Assert.DoesNotContain("<&\"", message.HtmlBody);
+        Assert.Contains("24 saat", message.Body);
+    }
+    [Fact]
     public void Default_delivery_is_paused() => Assert.False(new AccountEmailOptions().DeliveryEnabled);
+
+    [Fact]
+    public void Live_gmail_delivery_requires_password_rotation_acknowledgement()
+    {
+        var options = GmailOptions();
+        options.DeliveryEnabled = true;
+        Assert.Throws<InvalidOperationException>(() => options.Validate(isDevelopment: true));
+        options.Gmail.ApplicationPasswordRotationAcknowledged = true;
+        options.Validate(isDevelopment: true); // Configuration validation only; no SMTP connection.
+    }
 
     [Fact]
     public void Development_sink_is_never_accepted_in_production()

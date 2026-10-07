@@ -261,7 +261,7 @@ export function RegisterBusinessScreen() {
 
   return (
     <AuthShell
-      description="İşletmeni pazar yerine ekle ve operasyon alanını oluşturmaya başla."
+      description="İşletmeni pazar yerine ekle ve operasyon alanını oluşturmaya başla. Yeni hesap için e-posta doğrulama bağlantısı gönderilir; mevcut hesabının güvenlik ayarları korunur."
       footer={
         <View style={styles.footerRow}>
           <AppText muted variant="caption">

@@ -12,7 +12,7 @@ using OtpNet;
 
 namespace Ayarla.Infrastructure.Services;
 
-public sealed class AccountSecurityService(AppDbContext context, TimeProvider clock,
+public sealed partial class AccountSecurityService(AppDbContext context, TimeProvider clock,
     ISecuritySecretProtector protector, IAccountEmailQueue email,
     BusinessOwnerAccessOptions? businessOwnerAccessOptions = null) : IAccountSecurityService
 {
@@ -85,6 +85,8 @@ public sealed class AccountSecurityService(AppDbContext context, TimeProvider cl
 
     public async Task RequestTokenAsync(string emailAddress, string purpose, CancellationToken ct)
     {
+        if (purpose is not ("verify-email" or "reset-password"))
+            throw new ArgumentException("Unsupported account token purpose.", nameof(purpose));
         // Asynchronous outbox + a minimum response duration reduce enumeration timing differences.
         var started = clock.GetTimestamp();
         try
@@ -98,7 +100,8 @@ public sealed class AccountSecurityService(AppDbContext context, TimeProvider cl
             if (await context.AccountSecurityTokens.AnyAsync(x => x.UserId == user.Id &&
                     x.Purpose == purpose && x.CreatedAt > Now.AddMinutes(-2), ct)) return;
             await context.AccountSecurityTokens.Where(x => x.UserId == user.Id && x.Purpose == purpose && x.ConsumedAtUtc == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ConsumedAtUtc, Now), ct);
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ConsumedAtUtc, Now)
+                    .SetProperty(x => x.ProtectedChallengeKey, (string?)null), ct);
             var token = NewToken();
             context.AccountSecurityTokens.Add(new()
             {
@@ -118,6 +121,10 @@ public sealed class AccountSecurityService(AppDbContext context, TimeProvider cl
 
     public async Task ConsumeTokenAsync(string token, string purpose, string? newPassword, CancellationToken ct)
     {
+        if (purpose is not ("verify-email" or "reset-password"))
+            throw new ArgumentException("Unsupported account token purpose.", nameof(purpose));
+        if (purpose == "reset-password" && (newPassword is null || newPassword.Length is < 10 or > 200))
+            throw new RequestValidationException("Parola 10–200 karakter olmalı.");
         var hash = Hash(token);
         var candidate = await context.AccountSecurityTokens.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TokenHash == hash && x.Purpose == purpose, ct)
@@ -125,13 +132,16 @@ public sealed class AccountSecurityService(AppDbContext context, TimeProvider cl
         await using var tx = await context.Database.BeginTransactionAsync(ct);
         var user = await LockUserAsync(candidate.UserId, ct);
         var record = await context.AccountSecurityTokens.SingleAsync(x => x.Id == candidate.Id, ct);
+        await context.Entry(record).ReloadAsync(ct);
         if (record.ConsumedAtUtc is not null || record.ExpiresAtUtc <= Now || record.SecurityRevision != user.SecurityRevision)
             throw new RequestValidationException("Bağlantı geçersiz veya süresi dolmuş.");
         record.ConsumedAtUtc = Now;
+        record.ProtectedChallengeKey = null;
         if (purpose == "verify-email") user.EmailVerifiedAtUtc = Now;
         else
         {
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword!);
+            user.EmailVerifiedAtUtc ??= Now; // Recovery also proves possession of the registered mailbox.
             user.FailedLoginCount = 0;
             user.LockedUntilUtc = null;
             await InvalidateAllAsync(user, ct, record.Id);
@@ -209,7 +219,8 @@ public sealed class AccountSecurityService(AppDbContext context, TimeProvider cl
                 .SetProperty(x => x.RevocationReason, "Security state changed"), ct);
         await context.AccountSecurityTokens.Where(x => x.UserId == user.Id && x.Purpose != "mfa-recovery" &&
                 x.ConsumedAtUtc == null && (consumedTokenId == null || x.Id != consumedTokenId))
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ConsumedAtUtc, Now), ct);
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ConsumedAtUtc, Now)
+                .SetProperty(x => x.ProtectedChallengeKey, (string?)null), ct);
     }
 
     public async Task<MfaEnrollmentDto> BeginMfaAsync(Guid userId, MfaProofDto proof, CancellationToken ct)

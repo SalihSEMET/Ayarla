@@ -109,6 +109,7 @@ public class BusinessService : IBusinessService
             var customerRole = UserRoleAssignment.Create(user.Id, UserRole.Customer);
             await _identityRepository.AddUserAsync(user);
             await _identityRepository.AddRoleAssignmentAsync(customerRole);
+            security.QueueInitialEmailVerification(user);
         }
         var ownerRole = UserRoleAssignment.Create(user.Id, UserRole.BusinessOwner, tenant.Id);
         var business = new Business

@@ -22,6 +22,7 @@ public class IdentitySessionTests
     private sealed class NoTenant : ITenantService { public Guid? GetTenantId() => null; }
     private sealed class PasswordGuardSecurity : IAccountSecurityService
     {
+        public void QueueInitialEmailVerification(AppUser user) { }
         public Task<bool> VerifyLoginAsync(AppUser user, string password, string? mfaCode, CancellationToken ct)
         {
             if (!BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))

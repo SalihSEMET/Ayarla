@@ -22,6 +22,17 @@ public sealed class ResetPasswordDto
     public string NewPassword { get; init; } = string.Empty;
 }
 
+public sealed class VerifyPasswordResetCodeDto
+{
+    [Required, StringLength(2000, MinimumLength = 40)]
+    public string ChallengeId { get; init; } = string.Empty;
+    [Required, RegularExpression(@"\A[0-9]{6}\z")]
+    public string Code { get; init; } = string.Empty;
+}
+
+public sealed record PasswordResetCodeRequestDto(string Message, string ChallengeId, int ResendAfterSeconds);
+public sealed record PasswordResetGrantDto(string Token, int ExpiresInSeconds);
+
 public sealed class ChangePasswordDto
 {
     [Required, StringLength(200)]

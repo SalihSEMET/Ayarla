@@ -52,6 +52,9 @@ Branch: `codex/fix-owner-data-tenant-context`.
 - TypeScript ve kaynak/config ESLint: başarılı. `git diff --check`: başarılı.
 - Test host'larında SMTP/push/background worker kapalı, data protection geçici.
   Test DB temizliği yalnız sabit prefix + tam GUID doğrulamasından sonra yapılır.
+  Fixture kurulum hatalarında da cleanup çalışır; ilk kurulum denemelerinden kalan
+  dört sentetik DB tam ad/zaman kontrolünden sonra silindi. Son metaveri sorgusu:
+  kalan `Ayarla_OwnerHttp_<guid>` DB sayısı 0.
   Gerçek `Ayarla` verileri ve kullanıcı hesapları değiştirilmedi.
 - HTTP SQL regresyonları CI SQL job'ına; web DOM koşusu client test/verify komutuna
   eklendi. GitHub CI sonucu ayrı değerlendirilir; yerel başarı uzak CI başarısı demek değildir.

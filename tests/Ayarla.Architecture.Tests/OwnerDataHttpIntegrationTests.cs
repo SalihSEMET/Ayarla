@@ -44,6 +44,20 @@ public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        try
+        {
+            await InitializeDatabaseAndHostAsync();
+        }
+        catch
+        {
+            // xUnit does not call async disposal when fixture initialization fails.
+            await DisposeAsync();
+            throw;
+        }
+    }
+
+    private async Task InitializeDatabaseAndHostAsync()
+    {
         await using var db = CreateContext();
         await db.Database.MigrateAsync();
         _first = Tenant.Create("First test business", "first-test");
@@ -238,7 +252,18 @@ public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
     public async Task DisposeAsync()
     {
         _client?.Dispose();
-        if (_factory is not null) await _factory.DisposeAsync();
+        try
+        {
+            if (_factory is not null) await _factory.DisposeAsync();
+        }
+        finally
+        {
+            await DeleteTestDatabaseAsync();
+        }
+    }
+
+    private async Task DeleteTestDatabaseAsync()
+    {
         var catalog = new SqlConnectionStringBuilder(_connectionString).InitialCatalog;
         if (!catalog.StartsWith(DatabasePrefix, StringComparison.Ordinal) ||
             !Guid.TryParseExact(catalog[DatabasePrefix.Length..], "N", out _))

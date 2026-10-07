@@ -111,7 +111,8 @@ public class AuthorizationMetadataTests
     {
         Assert.NotEmpty(typeof(AccountSecurityController).GetCustomAttributes(typeof(AuthorizeAttribute), true));
         AssertRateLimited(typeof(AccountSecurityController));
-        foreach (var name in new[] { nameof(AccountSecurityController.Forgot), nameof(AccountSecurityController.Reset), nameof(AccountSecurityController.Verify) })
+        foreach (var name in new[] { nameof(AccountSecurityController.Forgot), nameof(AccountSecurityController.VerifyResetCode),
+                     nameof(AccountSecurityController.Reset), nameof(AccountSecurityController.Verify) })
             AssertAnonymous(typeof(AccountSecurityController).GetMethod(name)!);
         foreach (var name in new[] { nameof(AccountSecurityController.Account), nameof(AccountSecurityController.Sessions),
                      nameof(AccountSecurityController.Change), nameof(AccountSecurityController.Revoke),

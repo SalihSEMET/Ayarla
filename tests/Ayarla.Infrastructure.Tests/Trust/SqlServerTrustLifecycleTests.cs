@@ -18,6 +18,8 @@ using Ayarla.Infrastructure.Persistence.Repositories;
 using Ayarla.Infrastructure.Services;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
+using System.Text;
 using NetTopologySuite.Geometries;
 using OtpNet;
 
@@ -28,6 +30,159 @@ public sealed class SqlServerTrustLifecycleTests
 {
     private const string Password = "StrongPassword123!";
     private static readonly DateTimeOffset Start = new(2030, 1, 2, 9, 0, 0, TimeSpan.Zero);
+
+    [SqlServerFact]
+    public async Task Registration_stages_verification_with_the_account_and_first_session()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var queue = new CapturingEmail();
+        await using var db = fixture.Context();
+        var auth = new AuthService(new IdentityRepository(db), new TestJwt(fixture.Clock), new RefreshTokenProvider(),
+            new JwtOptions { AccessTokenExpiryMinutes = 15, RefreshTokenExpiryDays = 30 }, fixture.Clock,
+            new NoPush(), Security(db, fixture.Clock, queue));
+        var response = await auth.RegisterAsync(new RegisterDto
+        {
+            FirstName = "Email", LastName = "Registration", Email = "registration@example.test", Password = Password
+        });
+        var record = await db.AccountSecurityTokens.SingleAsync(x => x.UserId == response.UserId);
+        Assert.Equal("verify-email", record.Purpose);
+        Assert.Equal(Start.UtcDateTime.AddHours(24), record.ExpiresAtUtc);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(queue.Token!))), record.TokenHash);
+        Assert.False(response.EmailVerified);
+        Assert.Single(await db.AuthSessions.Where(x => x.UserId == response.UserId).ToListAsync());
+        Assert.Equal("verify-email", Assert.Single(queue.Messages).Template);
+    }
+
+    [SqlServerFact]
+    public async Task Recovery_request_is_generic_and_cooldown_does_not_reveal_or_duplicate_a_challenge()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var queue = new CapturingEmail();
+        await using var db = fixture.Context();
+        var security = Security(db, fixture.Clock, queue);
+        var real = await security.RequestPasswordResetCodeAsync("customer@example.test", default);
+        var absent = await security.RequestPasswordResetCodeAsync("absent@example.test", default);
+        var repeat = await security.RequestPasswordResetCodeAsync("customer@example.test", default);
+        Assert.Equal(real.Message, absent.Message);
+        Assert.Equal(real.ResendAfterSeconds, absent.ResendAfterSeconds);
+        Assert.NotEqual(real.ChallengeId, repeat.ChallengeId);
+        Assert.Equal('4', real.ChallengeId.ToString("N")[12]);
+        Assert.Equal('4', absent.ChallengeId.ToString("N")[12]);
+        var record = await db.AccountSecurityTokens.SingleAsync(x => x.Purpose == "password-reset-code");
+        Assert.Equal(real.ChallengeId, record.Id);
+        Assert.Equal(64, record.TokenHash.Length);
+        Assert.NotEqual(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(queue.Token!))), record.TokenHash);
+        Assert.NotNull(record.ProtectedChallengeKey);
+        Assert.Equal("password-reset-code", Assert.Single(queue.Messages).Template);
+        Assert.Equal(6, queue.Token!.Length);
+        Assert.Equal(0, (await db.Users.SingleAsync(x => x.Id == fixture.Customer)).SecurityRevision);
+    }
+
+    [SqlServerFact]
+    public async Task Concurrent_valid_code_requests_issue_only_one_reset_grant()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var queue = new CapturingEmail();
+        Guid challengeId;
+        await using (var db = fixture.Context())
+            challengeId = (await Security(db, fixture.Clock, queue).RequestPasswordResetCodeAsync("customer@example.test", default)).ChallengeId;
+        var code = queue.Token!;
+        async Task<bool> Verify()
+        {
+            await using var db = fixture.Context();
+            try
+            {
+                await Security(db, fixture.Clock).VerifyPasswordResetCodeAsync(new() { ChallengeId = challengeId, Code = code }, default);
+                return true;
+            }
+            catch (RequestValidationException) { return false; }
+        }
+        Assert.Single(await Task.WhenAll(Verify(), Verify()), x => x);
+        await using var check = fixture.Context();
+        Assert.Single(await check.AccountSecurityTokens.Where(x => x.Purpose == "reset-password").ToListAsync());
+        var challenge = await check.AccountSecurityTokens.SingleAsync(x => x.Id == challengeId);
+        Assert.NotNull(challenge.ConsumedAtUtc);
+        Assert.Null(challenge.ProtectedChallengeKey);
+    }
+
+    [SqlServerFact]
+    public async Task Five_wrong_codes_persist_attempts_without_locking_or_changing_the_account()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var queue = new CapturingEmail();
+        await using var db = fixture.Context();
+        var response = await Security(db, fixture.Clock, queue).RequestPasswordResetCodeAsync("customer@example.test", default);
+        var correct = queue.Token!;
+        var wrong = (correct[0] == '0' ? "1" : "0") + correct[1..];
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await using var attemptDb = fixture.Context();
+            await Assert.ThrowsAsync<RequestValidationException>(() => Security(attemptDb, fixture.Clock)
+                .VerifyPasswordResetCodeAsync(new() { ChallengeId = response.ChallengeId, Code = wrong }, default));
+        }
+        await using var check = fixture.Context();
+        var record = await check.AccountSecurityTokens.SingleAsync(x => x.Id == response.ChallengeId);
+        Assert.Equal(5, record.FailedAttemptCount);
+        Assert.NotNull(record.ConsumedAtUtc);
+        Assert.Null(record.ProtectedChallengeKey);
+        await Assert.ThrowsAsync<RequestValidationException>(() => Security(check, fixture.Clock)
+            .VerifyPasswordResetCodeAsync(new() { ChallengeId = response.ChallengeId, Code = correct }, default));
+        var user = await check.Users.SingleAsync(x => x.Id == fixture.Customer);
+        Assert.Equal(0, user.SecurityRevision);
+        Assert.Null(user.LockedUntilUtc);
+        Assert.True(BCrypt.Net.BCrypt.Verify(Password, user.PasswordHash));
+    }
+
+    [SqlServerFact]
+    public async Task Code_exchanges_once_for_a_reset_only_grant_and_reset_preserves_mfa()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var queue = new CapturingEmail();
+        await using var db = fixture.Context();
+        var security = Security(db, fixture.Clock, queue);
+        var owner = await db.Users.SingleAsync(x => x.Id == fixture.Owner);
+        var mfa = owner.ProtectedMfaSecret;
+        var session = await Auth(db, fixture.Clock).CreateSessionAsync(owner.Id, fixture.Tenant);
+        var request = await security.RequestPasswordResetCodeAsync(owner.Email, default);
+        var grant = await security.VerifyPasswordResetCodeAsync(new() { ChallengeId = request.ChallengeId, Code = queue.Token! }, default);
+        Assert.Equal(64, grant.Token.Length);
+        Assert.Equal(600, grant.ExpiresInSeconds);
+        Assert.Equal(0, owner.SecurityRevision); // Code verification is not a password/account mutation.
+        await using var replayDb = fixture.Context();
+        await Assert.ThrowsAsync<RequestValidationException>(() => Security(replayDb, fixture.Clock)
+            .VerifyPasswordResetCodeAsync(new() { ChallengeId = request.ChallengeId, Code = queue.Token! }, default));
+        await Assert.ThrowsAsync<RequestValidationException>(() => security.ConsumeTokenAsync(grant.Token, "verify-email", null, default));
+        await security.ConsumeTokenAsync(grant.Token, "reset-password", "NewEmailPassword123!", default);
+        Assert.Equal(mfa, owner.ProtectedMfaSecret);
+        Assert.Equal(1, owner.SecurityRevision);
+        Assert.True(BCrypt.Net.BCrypt.Verify("NewEmailPassword123!", owner.PasswordHash));
+        await Assert.ThrowsAsync<AuthenticationFailedException>(() => Auth(replayDb, fixture.Clock).RefreshAsync(session.RefreshToken, Guid.NewGuid()));
+        await Assert.ThrowsAsync<RequestValidationException>(() => Security(replayDb, fixture.Clock)
+            .ConsumeTokenAsync(grant.Token, "reset-password", "AnotherPassword123!", default));
+        Assert.Contains(queue.Messages, x => x.Template == "password-changed");
+    }
+
+    [SqlServerFact]
+    public async Task Resend_invalidates_old_codes_and_reset_grants_then_expired_codes_fail()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var queue = new CapturingEmail();
+        await using var db = fixture.Context();
+        var security = Security(db, fixture.Clock, queue);
+        var first = await security.RequestPasswordResetCodeAsync("customer@example.test", default);
+        var firstCode = queue.Token!;
+        var grant = await security.VerifyPasswordResetCodeAsync(new() { ChallengeId = first.ChallengeId, Code = firstCode }, default);
+        fixture.Clock.Advance(TimeSpan.FromSeconds(121));
+        var second = await security.RequestPasswordResetCodeAsync("customer@example.test", default);
+        await using var check = fixture.Context();
+        await Assert.ThrowsAsync<RequestValidationException>(() => Security(check, fixture.Clock)
+            .ConsumeTokenAsync(grant.Token, "reset-password", "AnotherPassword123!", default));
+        await Assert.ThrowsAsync<RequestValidationException>(() => Security(check, fixture.Clock)
+            .VerifyPasswordResetCodeAsync(new() { ChallengeId = first.ChallengeId, Code = firstCode }, default));
+        fixture.Clock.Advance(TimeSpan.FromMinutes(11));
+        await Assert.ThrowsAsync<RequestValidationException>(() => Security(check, fixture.Clock)
+            .VerifyPasswordResetCodeAsync(new() { ChallengeId = second.ChallengeId, Code = queue.Token! }, default));
+    }
 
     [SqlServerFact]
     public async Task Verification_link_can_be_consumed_only_once_under_concurrent_requests()
@@ -310,7 +465,12 @@ public sealed class SqlServerTrustLifecycleTests
     private sealed class CapturingEmail : IAccountEmailQueue
     {
         public string? Token { get; private set; }
-        public void Enqueue(string email, string template, string? token = null) { if (token is not null) Token = token; }
+        public List<(string Recipient, string Template, string? Token)> Messages { get; } = [];
+        public void Enqueue(string email, string template, string? token = null)
+        {
+            Messages.Add((email, template, token));
+            if (token is not null) Token = token;
+        }
     }
     private sealed class TestProtector : ISecuritySecretProtector
     {

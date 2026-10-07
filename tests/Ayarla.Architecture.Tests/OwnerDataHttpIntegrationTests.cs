@@ -2,7 +2,6 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Security.Claims;
 using Ayarla.Application.DTOs.Auth;
 using Ayarla.Application.Interfaces;
 using Ayarla.Domain.Entities.Shared;
@@ -53,17 +52,29 @@ public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
         var otherOwner = NewUser("second-owner");
         var firstStaff = NewUser("first-staff");
         var otherStaff = NewUser("second-staff");
+        var firstEmployee = Employee.Create(_first.Id, firstStaff.Id, "First specialist");
+        var customer = NewUser("customer");
         _otherEmployee = Employee.Create(_second.Id, otherStaff.Id, "Second specialist");
         db.AddRange(_first, _second, _owner, otherOwner, firstStaff, otherStaff,
-            NewUser("customer"),
+            customer,
             UserRoleAssignment.Create(_owner.Id, UserRole.BusinessOwner, _first.Id),
             UserRoleAssignment.Create(otherOwner.Id, UserRole.BusinessOwner, _second.Id),
             UserRoleAssignment.Create(firstStaff.Id, UserRole.Employee, _first.Id),
             UserRoleAssignment.Create(otherStaff.Id, UserRole.Employee, _second.Id),
-            Employee.Create(_first.Id, firstStaff.Id, "First specialist"), _otherEmployee,
+            firstEmployee, _otherEmployee,
             NewBusiness(_first, _owner), NewBusiness(_second, otherOwner));
-        var customer = db.ChangeTracker.Entries<AppUser>().Single(x => x.Entity.Email == "customer@ayarla.test").Entity;
         db.Add(UserRoleAssignment.Create(customer.Id, UserRole.Customer));
+        foreach (var (employee, price) in new[] { (firstEmployee, 900m), (_otherEmployee, 2200m) })
+        {
+            var service = EmployeeService.CreateApproved(employee.TenantId, employee.Id, "HTTP test service", 30, 0, price);
+            var start = new DateTime(2026, 9, 25, 8, 0, 0, DateTimeKind.Utc);
+            var appointment = Appointment.Create(employee.TenantId, customer.Id, employee.Id, service.Id,
+                start, start.AddMinutes(30), start.AddMinutes(30), price, null, start.AddDays(-1), start.AddHours(-1));
+            appointment.TransitionTo(AppointmentLifecycleAction.Approve, AppointmentActorType.BusinessOwner,
+                employee.TenantId == _first.Id ? _owner.Id : otherOwner.Id,
+                AppointmentStatusReason.Approved, null, start.AddHours(-2));
+            db.AddRange(service, appointment);
+        }
         await db.SaveChangesAsync();
         _factory = new TestApiFactory(_connectionString);
         _client = _factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -94,6 +105,7 @@ public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
         Assert.Equal(_first.Name, profile.GetProperty("businessName").GetString());
         var staff = await _client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/employee");
         Assert.Equal("first-staff", Assert.Single(staff.EnumerateArray()).GetProperty("firstName").GetString());
+        await AssertReportsAsync(900m, "first-staff");
     }
 
     [SqlHttpFact]
@@ -112,6 +124,8 @@ public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
             var staff = await _client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/employee");
             Assert.Equal(auth.TenantId == _first.Id ? "first-staff" : "second-staff",
                 Assert.Single(staff.EnumerateArray()).GetProperty("firstName").GetString());
+            await AssertReportsAsync(auth.TenantId == _first.Id ? 900m : 2200m,
+                auth.TenantId == _first.Id ? "first-staff" : "second-staff");
         }
         SetToken(first.AccessToken);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"/api/employee/{_otherEmployee.Id}")).StatusCode);
@@ -126,6 +140,8 @@ public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
         foreach (var path in OwnerPaths)
             Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync(path)).StatusCode);
         var owner = await LoginAsync("first-owner", _first.Id);
+        SetToken(MembershipToken(owner, _first.Id, DateTimeOffset.UtcNow.AddHours(-1)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/business/profile")).StatusCode);
         // A signed token alone must not manufacture membership. Keep the active session claims.
         foreach (var tenant in new Guid?[] { _second.Id, null })
         {
@@ -177,12 +193,28 @@ public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
 
     private void SetToken(string token) => _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-    private string MembershipToken(AuthResponseDto auth, Guid? tenant)
+    private async Task AssertReportsAsync(decimal price, string staff)
+    {
+        var stats = await _client.GetFromJsonAsync<System.Text.Json.JsonElement>(OwnerPaths[2]);
+        Assert.Equal(1, stats.GetProperty("totalAppointments").GetInt32());
+        Assert.Equal(price, stats.GetProperty("totalRevenue").GetDecimal());
+        var performance = await _client.GetFromJsonAsync<System.Text.Json.JsonElement>(OwnerPaths[3]);
+        var item = Assert.Single(performance.EnumerateArray());
+        Assert.Equal(staff + " HTTP test", item.GetProperty("employeeName").GetString());
+        Assert.Equal(price, item.GetProperty("revenueGenerated").GetDecimal());
+        var appointments = await _client.GetFromJsonAsync<System.Text.Json.JsonElement>(OwnerPaths[4]);
+        var appointment = Assert.Single(appointments.EnumerateArray());
+        Assert.Equal(staff + " HTTP test", appointment.GetProperty("employeeName").GetString());
+        Assert.Equal(price, appointment.GetProperty("totalPrice").GetDecimal());
+        Assert.Equal("HTTP test service", appointment.GetProperty("serviceName").GetString());
+    }
+
+    private string MembershipToken(AuthResponseDto auth, Guid? tenant, DateTimeOffset? issuedAt = null)
     {
         var token = new JwtSecurityTokenHandler().ReadJwtToken(auth.AccessToken);
         var family = Guid.Parse(token.Claims.Single(c => c.Type == "session_family").Value);
         var options = _factory!.Services.GetRequiredService<JwtOptions>();
-        return new JwtProvider(options, TimeProvider.System).GenerateAccessToken(auth.UserId,
+        return new JwtProvider(options, issuedAt is { } time ? new FixedTime(time) : TimeProvider.System).GenerateAccessToken(auth.UserId,
             auth.Email, [UserRole.BusinessOwner], tenant, family, 0, false).Token;
     }
 
@@ -216,6 +248,7 @@ public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
     }
 
     private sealed class EmptyTenant : ITenantService { public Guid? GetTenantId() => null; }
+    private sealed class FixedTime(DateTimeOffset time) : TimeProvider { public override DateTimeOffset GetUtcNow() => time; }
 
     private sealed class TestApiFactory(string connection) : WebApplicationFactory<Program>
     {

@@ -4,15 +4,17 @@
 
 Kullanıcı 7. adımdan önce gerçek doğrulama e-postaları ve kodla şifre kurtarma
 akışını istedi. Güncel kayıt: [account-email-resume.md](account-email-resume.md).
-Kod ve ekleyici geliştirme migration'ı hazır. Kullanıcı gizli Gmail ayar girişini
-tamamladığını ve canlı gönderim başarı mesajını gördüğünü bildirdi; ancak API'nin
-profilinde okunan dosyada gönderim hâlâ kapalı, rotation beyanı yok. Yeni salt-okunur
-`tools/configure-gmail.ps1 -CheckOnly` çıktısıyla aynı kullanıcı terminalindeki hedef
-karşılaştırılacak. Ayar aracı başarı mesajından önce kayıt geri okuması yapar.
-Bu uyuşmazlık çözülmeden mevcut şifreyi sessizce etkinleştirme.
-Gönderim ve sunucular kapalı; yerel test yasağı sürüyor. İngilizce commit'ler ayrı
-`codex/complete-account-email-flows` branch'inde checkpoint edilir; aktivasyon
-tamamlanmadan e-posta işi/main teslimi bitmiş sayılmaz. 7. adım başlamadı.
+E-posta geliştirmesi ve ekleyici migration tamamlandı. Kullanıcı gizli Gmail
+girişinden sonra kendi terminalindeki `-CheckOnly` çıktısını paylaştı; gönderim ve
+rotation beyanı dahil tüm durumlar True. Agent aynı görünen yolda eski kapalı
+ayarlar okuyor; farkın kök nedeni kesinleştirilmedi. Kullanıcı çıktısı yerel kurulum
+kaydı olarak kabul edildi; gizli ayarlar agent tarafından yeniden yazılmadı.
+Sonraki API sürecinin etkin ayarını ayrıca belirle, eski şifreyi sessizce açma.
+İngilizce commit'ler ayrı `codex/complete-account-email-flows` branch'inde;
+geliştirme paketi non-force push/merge ile main'e teslim edilir, uzak SHA doğrulanır
+ve durulur. Gerçek teslim SHA'sını Git çıktısından oku. Sunucular kapalıdır;
+SMTP/alıcı kutusu veya yerel davranış testi yapılmadı, test yasağı sürüyor.
+7. adım başlamadı; kullanıcı ayrı izin verene kadar bekle.
 Aşağıdaki kayıtlar önceki teslimlerin tarihsel durumunu anlatır.
 
 ## Son owner veri/konsol düzeltmesi — 2026-10-07

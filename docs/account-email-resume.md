@@ -9,17 +9,24 @@ testi, SMTP denemesi, gerçek e-posta ve HTTP/UI senaryosu çalıştırma. Derle
 tip/lint kontrolü, kaynak incelemesi ve gerçek geliştirme şeması uygulaması izinli.
 7. adım başlamadı; sunucular kapalı tutulur.
 
-Kullanıcı ilk olarak eski, sohbette paylaşılmış Gmail uygulama şifresini henüz
-değiştirmediğini bildirdi; ardından gizli yerel girişi tamamladığını ve aracın
-`Gmail settings saved. Delivery is ENABLED for the next API start.` sonucunu
-verdiğini söyledi. Buna rağmen agent'ın gerçek Windows profilinde okuduğu API
-User Secrets dosyası 2026-10-06 tarihli: Gmail provider, sender, 16 karakterlik
-parola ve localhost client URL mevcut; gönderim kapalı, rotation beyanı yok.
-Kullanıcının terminali ile API'nin ayar hedefi arasındaki uyuşmazlık henüz açıklanmadı.
-Bu eski kaydı sessizce etkinleştirme; yeni şifreyi sohbette isteme/yazdırma.
-Google kimlik doğrulaması yapılmadı. User Secrets'i topluca listeleme.
+**E-posta geliştirme paketi tamamlandı; kullanıcı yerel kurulumu doğruladı.**
+Kullanıcı gizli ayar girişinden sonra kendi PowerShell penceresinde güncel
+`-CheckOnly` çıktısını paylaştı: GmailProvider, SenderConfigured,
+ApplicationPasswordFormatValid, DeliveryEnabled ve RotationAcknowledged **True**.
+Depo kimliği `ayarla-webapi-development`, dotnet hedefi standart Windows kurulumudur.
+Bu çıktı kullanıcı tarafındaki yerel kurulumun kanıtıdır; şifre paylaşılmadı.
+RotationAcknowledged kullanıcı beyanıdır, Google'dan iptal kontrolü değildir.
 
-## Yerel kayıt uyuşmazlığı — sıradaki kontrol
+Agent'ın komutları aynı görünen dosya yolunda hâlâ eski, kapalı ayarları okuyor.
+Bu iki okuma arasındaki farkın nedeni doğrulanmadı; profil/izolasyon/cache gibi
+bir kök neden kesinmiş gibi sunulmaz. Kullanıcının salt-okunur çıktısı kurulum
+teslim kaydı olarak kabul edildi; kod main'e teslim edilir. **Agent gizli ayarları
+yeniden yazmadı, eski şifreyi etkinleştirmedi, SMTP'ye bağlanmadı.** Sonraki API
+başlangıcında o sürecin etkin ayarları tekrar kontrol edilir; agent eski/kapalı
+kaydı görürse sessizce açma veya mailin çalıştığını iddia etme. User Secrets'i
+topluca listeleme, yeni şifreyi sohbette isteme/yazdırma.
+
+## Yerel kayıt doğrulaması ve güvenli tanılama
 
 - Ayar aracı artık başarı mesajından önce API'nin bu profilde okuyacağı dosyayı
   geri okuyup yazılan yedi ayarı (parola dahil) bellekte karşılaştırır. Eşleşme yoksa
@@ -29,9 +36,12 @@ Google kimlik doğrulaması yapılmadı. User Secrets'i topluca listeleme.
 - Yeni `tools/configure-gmail.ps1 -CheckOnly` modu salt-okunurdur: parola istemez,
   hiçbir ayarı değiştirmez, SMTP'ye bağlanmaz ve sunucu açmaz. Yalnız dosya yolu,
   dotnet yolu ve boolean durumları gösterir; JSON/parola/e-posta göstermez.
-- Kullanıcıdan **başarı mesajını gördüğü aynı PowerShell penceresinde** `-CheckOnly`
-  çıktısı istenir. Profil/yol farkı kanıtlanmadan neden uydurma veya parola tekrar
-  girilmesini isteme. Hedef uyuşmazlığı çözülmeden main teslimi bekler.
+- Kullanıcı **başarı mesajını gördüğü aynı PowerShell penceresinde** `-CheckOnly`
+  çalıştırdı ve yukarıdaki True çıktılarını paylaştı. Sırf agent'ın okuması farklı
+  diye tekrar parola isteme. Profil/yol farkı kanıtlanmadan neden uydurma.
+- Helper syntax/whitespace kontrolü başarılı; `-CheckOnly` yalnız mevcut ayarları
+  okumak için kullanıldı. Yeni yazma/geri okuma dalı gerçek parola ile agent tarafından
+  çalıştırılmadı; SMTP veya davranış testi yapılmış sayılmaz.
 
 ## Geliştirilen kod
 
@@ -82,20 +92,20 @@ başarılı. EF model kontrolünde bekleyen model değişikliği yok. Alias düz
 model alanlarını değiştirmez; migration aynı kalır. Hiçbir yerel test/SMTP/UI
 çalıştırılmadı; otomatik CI sonucu görülmedi.
 
-## Sıradaki gerekli kullanıcı işlemi
+## Kapanış ve sonraki kullanıcı talimatı
 
-1. Önce yukarıdaki salt-okunur `-CheckOnly` çıktısıyla kayıt hedefini karşılaştır.
-2. Doğru hedef belirlenince gerekiyorsa kullanıcı kendi terminalinde eski şifrenin
-   iptal edildiğini ve replacement kullanıldığını teyit ederek mevcut sender ile
-   `-ApplicationPasswordRotated -EnableDelivery` çalıştırır. Yeni şifre yalnız
-   **gizli girişe** yazılır. Gerçek sender/parola bu belgeye veya Git'e konmaz.
-3. Geri okuma doğrulaması ve sırları göstermeyen boolean kontrolü tamamlanır.
-   SMTP/gerçek mail testi için ayrıca açık izin gerekir. Kullanıcı istemeden sunucu açma.
-   API açıldığında süresi dolmamış önceki outbox e-postaları da gönderilebilir.
-4. Aktivasyon tamamlandıktan sonra işin branch/main teslimini non-force yap,
-   uzak SHA'yı doğrula ve dur. Öncesinde anlamlı İngilizce commit'ler ve branch
-   checkpoint'i saklanır; **main'e teslimi/canlı e-posta işini tamamlanmış sayma**.
-5. 7. adıma kullanıcıdan ayrı izin almadan geçme. Önceki Development owner
-   yalnız e-posta/şifre giriş tercihi korunuyor; yeni MFA zorunluluğu ekleme.
+1. Kod, migration ve kullanıcı tarafındaki kurulum kaydı tamamlandı. İngilizce
+   commit'ler ve feature branch saklanır; non-force branch push + main merge/push
+   yapılır, uzak SHA doğrulanır. Gerçek teslim SHA'sı son Git çıktısından okunur.
+2. Ardından dur. 7. adıma kullanıcıdan ayrı izin almadan geçme. Sunucular kapalıdır;
+   kullanıcı açılmasını istemeden başlatma. Development owner yalnız e-posta/şifre
+   giriş tercihi korunur; yeni MFA zorunluluğu ekleme.
+3. Gerçek Google kimlik doğrulaması, SMTP kabulü ve alıcı posta kutusuna ulaşma
+   **doğrulanmadı**. SMTP/gerçek mail testi veya HTTP/UI senaryosu için ayrıca izin
+   gerekir; yerel test yasağı sürüyor. Kod teslimini geçen mail testi gibi sunma.
+4. Kullanıcı API açılmasını isterse o süreçte etkin ayarların hangi durumu okuduğunu
+   sırları göstermeden belirle. Kullanıcının doğru ayarları üzerine eski değer yazma.
+   Canlı gönderim açık API başlayınca süresi dolmamış eski outbox e-postaları da
+   gönderilebilir; üretime hazır veya inbox garantisi iddiası yoktur.
 
 Ayrıntılı kurulum/operasyon: [account-email-setup.md](account-email-setup.md).

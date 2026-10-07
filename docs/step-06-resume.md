@@ -1,5 +1,16 @@
 # Adım 6 — Kesinti sonrası devam kaydı
 
+## Son operasyon — Veritabanı sıfırlama ve manuel kontrol, 2026-10-07
+
+Kullanıcı tüm Ayarla veritabanını drop edip sunucuları açmayı istedi. Kurtarma
+yedeği alındı; yalnız `localhost\SQLEXPRESS` / Ayarla silinip 19 migration ile
+boş yeniden kuruldu. API 5165 ve ön yüz 8081 portlarında kullanıcı kontrolü için
+açıldı. Eski hesaplar silindi; yeniden kayıt gerekir. Agent HTTP/UI/SMTP testi
+yapmadı. E-posta ayar okuma farkı sürüyor, eski credential sessizce etkinleştirilmedi.
+Güncel kurtarma/başlangıç/port kaydı: [development-database-reset.md](development-database-reset.md).
+Bu operasyon kaydı aşağıdaki tarihsel "sunucular kapalı" ifadelerinin önündedir.
+7. adım için ayrı izin beklenir; bu kullanıcı talimatı ana adım geliştirmesi değildir.
+
 ## E-posta canlı akış takibi — 2026-10-07
 
 Kullanıcı 7. adımdan önce gerçek doğrulama e-postaları ve kodla şifre kurtarma

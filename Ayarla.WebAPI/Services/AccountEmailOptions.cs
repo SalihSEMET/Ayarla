@@ -30,6 +30,8 @@ public sealed class AccountEmailOptions
             throw new InvalidOperationException("AccountEmail:ClientBaseUrl requires HTTPS (loopback HTTP in Development only) and no query, fragment or credentials.");
 
         if (Provider != GmailProvider) return;
+        if (DeliveryEnabled && !Gmail.ApplicationPasswordRotationAcknowledged)
+            throw new InvalidOperationException("Before enabling Gmail delivery, revoke the previously exposed application password and acknowledge saving a replacement through the local setup helper.");
         // Do not allow display names, multiple senders, header control characters or another host.
         Gmail.SenderAddress = Gmail.SenderAddress.Trim();
         if (!TryMailbox(Gmail.SenderAddress, out _) ||
@@ -56,4 +58,5 @@ public sealed class GmailAccountEmailOptions
     public string SenderAddress { get; set; } = string.Empty;
     public string SenderName { get; set; } = "Ayarla";
     public string AppPassword { get; set; } = string.Empty;
+    public bool ApplicationPasswordRotationAcknowledged { get; set; }
 }

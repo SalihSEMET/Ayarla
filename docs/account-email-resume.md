@@ -7,7 +7,9 @@ kurtarma akışı istendi. İş `codex/complete-account-email-flows` branch'inde
 Önceki hata prompt'una verilen test izni bu yeni işe taşınmıyor. Yerel davranış
 testi, SMTP denemesi, gerçek e-posta ve HTTP/UI senaryosu çalıştırma. Derleme,
 tip/lint kontrolü, kaynak incelemesi ve gerçek geliştirme şeması uygulaması izinli.
-7. adım başlamadı; sunucular kapalı tutulur.
+7. adım başlamadı. E-posta geliştirme kapanışında sunucular kapalıydı; sonraki
+kullanıcı talimatıyla DB sıfırlandı ve manuel kontrol için sunucular açıldı.
+Güncel operasyon: [development-database-reset.md](development-database-reset.md).
 
 **E-posta geliştirme paketi tamamlandı; kullanıcı yerel kurulumu doğruladı.**
 Kullanıcı gizli ayar girişinden sonra kendi PowerShell penceresinde güncel
@@ -97,8 +99,9 @@ model alanlarını değiştirmez; migration aynı kalır. Hiçbir yerel test/SMT
 1. Kod, migration ve kullanıcı tarafındaki kurulum kaydı tamamlandı. İngilizce
    commit'ler ve feature branch saklanır; non-force branch push + main merge/push
    yapılır, uzak SHA doğrulanır. Gerçek teslim SHA'sı son Git çıktısından okunur.
-2. Ardından dur. 7. adıma kullanıcıdan ayrı izin almadan geçme. Sunucular kapalıdır;
-   kullanıcı açılmasını istemeden başlatma. Development owner yalnız e-posta/şifre
+2. Ardından dur. 7. adıma kullanıcıdan ayrı izin almadan geçme. Sunucu durumunu
+   yukarıdaki son operasyon kaydından ve port kontrolünden oku; kullanıcı istemeden
+   başlatma/kapatma. Development owner yalnız e-posta/şifre
    giriş tercihi korunur; yeni MFA zorunluluğu ekleme.
 3. Gerçek Google kimlik doğrulaması, SMTP kabulü ve alıcı posta kutusuna ulaşma
    **doğrulanmadı**. SMTP/gerçek mail testi veya HTTP/UI senaryosu için ayrıca izin

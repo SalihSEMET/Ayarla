@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ayarla.WebAPI.Services;
 
-public sealed record AccountEmailMessage(string Recipient, string Subject, string Body);
+public sealed record AccountEmailMessage(string Recipient, string Subject, string Body, string? HtmlBody = null);
 
 public interface IAccountEmailTransport
 {
@@ -31,23 +31,13 @@ public sealed class AccountEmailQueue(AppDbContext context, ISecuritySecretProte
 {
     public void Enqueue(string recipient, string template, string? token = null)
     {
-        var baseUrl = options.ClientBaseUrl; // Validated once at startup, shared with the transport.
-        var link = $"{baseUrl.TrimEnd('/')}/account-link?purpose={Uri.EscapeDataString(template)}&token={Uri.EscapeDataString(token ?? string.Empty)}";
-        var message = template switch
-        {
-            "employee-invitation" => new AccountEmailMessage(recipient, "Ayarla çalışan daveti", $"İşletme davetini Ayarla hesabına giriş yaparak incele: {baseUrl.TrimEnd('/')}/trust-center?invitationToken={Uri.EscapeDataString(token ?? string.Empty)}\nDavet 24 saat geçerlidir. Kabul etmeden üyelik oluşturulmaz."),
-            "verify-email" => new AccountEmailMessage(recipient, "Ayarla e-posta doğrulaması", $"E-posta adresini doğrula: {link}\nBağlantı 24 saat içinde kullanılmalıdır."),
-            "reset-password" => new AccountEmailMessage(recipient, "Ayarla parola sıfırlama", $"Parolanı sıfırla: {link}\nBağlantı 30 dakika içinde kullanılmalıdır. Bu isteği sen yapmadıysan yok say."),
-            "password-changed" => new AccountEmailMessage(recipient, "Ayarla parolan değişti", "Hesap parolan değiştirildi ve önceki oturumlar kapatıldı. Bu işlem sana ait değilse hesabını kurtar ve destek ekibine ulaş."),
-            "mfa-changed" => new AccountEmailMessage(recipient, "Ayarla güvenlik yöntemin değişti", "Doğrulayıcı uygulama kuruldu ve eski oturumlar kapatıldı. Bu işlem sana ait değilse destek ekibine ulaş."),
-            _ => throw new ArgumentException("Unknown account email template.", nameof(template))
-        };
+        var message = AccountEmailTemplates.Create(recipient, template, token, options.ClientBaseUrl);
         var now = clock.GetUtcNow().UtcDateTime;
         context.AccountEmailOutbox.Add(new()
         {
             ProtectedPayload = protector.Protect("email-outbox", JsonSerializer.Serialize(message)),
             Template = template, CreatedAt = now, NextAttemptAtUtc = now,
-            ExpiresAtUtc = now.AddMinutes(template == "reset-password" ? 30 : 1440)
+            ExpiresAtUtc = now.AddMinutes(template == "password-reset-code" ? 10 : template == "reset-password" ? 30 : 1440)
         });
     }
 }
@@ -119,5 +109,8 @@ public sealed class AccountEmailRetentionJob(AppDbContext context, TimeProvider 
                 !x.PermanentlyFailed && (x.LeaseExpiresAtUtc == null || x.LeaseExpiresAtUtc < now))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.PermanentlyFailed, true)
                 .SetProperty(x => x.ProtectedPayload, string.Empty).SetProperty(x => x.LastErrorCode, "expired"), ct);
+        await context.AccountSecurityTokens.Where(x => x.ProtectedChallengeKey != null &&
+                (x.ConsumedAtUtc != null || x.ExpiresAtUtc <= now))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ProtectedChallengeKey, (string?)null), ct);
     }
 }

@@ -4,6 +4,7 @@ namespace Ayarla.Application.Interfaces.Services;
 
 public interface IAccountSecurityService
 {
+    void QueueInitialEmailVerification(AppUser user);
     Task<bool> VerifyLoginAsync(AppUser user, string password, string? mfaCode, CancellationToken ct);
     Task EnsureSessionAsync(AuthSession session, AppUser user, CancellationToken ct);
     Task RevokeFamilyAsync(Guid userId, Guid familyId, CancellationToken ct);

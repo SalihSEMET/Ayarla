@@ -22,6 +22,7 @@ public partial class AppDbContext
         token.ToTable("AccountSecurityTokens", "dbo");
         token.Property(x => x.Purpose).HasMaxLength(30);
         token.Property(x => x.TokenHash).HasMaxLength(64);
+        token.Property(x => x.ProtectedChallengeKey).HasMaxLength(2000);
         token.Property(x => x.RowVersion).IsRowVersion();
         token.HasIndex(x => x.TokenHash).IsUnique();
         token.HasIndex(x => new { x.UserId, x.Purpose, x.CreatedAt });

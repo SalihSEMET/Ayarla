@@ -22,9 +22,12 @@ public sealed class AccountSecurityController(AccountSecurityService service) : 
     [AllowAnonymous, HttpPost("forgot-password")]
     public async Task<IActionResult> Forgot(ForgotPasswordDto request, CancellationToken ct)
     {
-        await service.RequestTokenAsync(request.Email, "reset-password", ct);
-        return Ok(new { message = "Hesap uygunsa e-posta gönderilecek. Gelen kutunu kontrol et." });
+        return Ok(await service.RequestPasswordResetCodeAsync(request.Email, ct));
     }
+
+    [AllowAnonymous, HttpPost("verify-password-reset-code")]
+    public async Task<IActionResult> VerifyResetCode(VerifyPasswordResetCodeDto request, CancellationToken ct) =>
+        Ok(await service.VerifyPasswordResetCodeAsync(request, ct));
 
     [AllowAnonymous, HttpPost("reset-password")]
     public async Task<IActionResult> Reset(ResetPasswordDto request, CancellationToken ct)

@@ -28,7 +28,7 @@ public sealed partial class GmailAccountEmailTransport(AccountEmailOptions optio
         mime.From.Add(new MailboxAddress(options.Gmail.SenderName, sender));
         mime.To.Add(recipient!);
         mime.Subject = message.Subject;
-        mime.Body = new TextPart("plain") { Text = message.Body };
+        mime.Body = new BodyBuilder { TextBody = message.Body, HtmlBody = message.HtmlBody }.ToMessageBody();
         // Stable over retries; SMTP still cannot guarantee exactly-once delivery.
         mime.MessageId = $"{messageId:N}@{sender[(sender.LastIndexOf('@') + 1)..]}";
         using var client = new SmtpClient { Timeout = 15000 };

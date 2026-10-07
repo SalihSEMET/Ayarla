@@ -1,11 +1,13 @@
 import { Tabs } from 'expo-router';
 
+import { navigationScreenLayout } from '@/components/ui/navigation-screen-layout';
 import { useAppTheme } from '@/hooks/use-app-theme';
 
 export default function AdminTabsLayout() {
   const theme = useAppTheme();
   return (
     <Tabs
+      screenLayout={navigationScreenLayout}
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: theme.background },

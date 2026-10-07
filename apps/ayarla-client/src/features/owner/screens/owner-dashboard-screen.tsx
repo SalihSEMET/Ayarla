@@ -168,6 +168,12 @@ export function OwnerDashboardScreen() {
       <View style={styles.section}>
         <SectionHeading title="Çalışan performansı" />
         {performance.isPending ? <LoadingState label="Performans yükleniyor…" /> : null}
+        {performance.isError ? (
+          <ErrorState
+            message={performance.error instanceof ApiError ? performance.error.message : undefined}
+            onRetry={() => void performance.refetch()}
+          />
+        ) : null}
         {performance.data?.length === 0 ? (
           <AppText muted>Bu aralıkta çalışan performansı oluşmadı.</AppText>
         ) : null}

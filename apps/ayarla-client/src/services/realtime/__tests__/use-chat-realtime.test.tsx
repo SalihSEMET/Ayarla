@@ -142,8 +142,12 @@ describe('useChatRealtime', () => {
     expect(recoveryComplete).toBe(true);
     expect(result.current?.connected).toBe(true);
 
+    const registeredHandlers = new Map(handlers);
     removeHandlers?.();
-    expect(connection.off).toHaveBeenCalledTimes(2);
+    expect(connection.off).toHaveBeenCalledTimes(3);
+    for (const event of ['MessageReceived', 'MessageAcknowledged', 'ConversationChanged']) {
+      expect(connection.off).toHaveBeenCalledWith(event, registeredHandlers.get(event));
+    }
     await unmount();
     queryClient.clear();
   });

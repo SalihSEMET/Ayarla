@@ -257,7 +257,11 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     tokenContext.Fail("Session security claims are required.");
                     return;
                 }
-                var db = tokenContext.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                // Authentication has not installed Principal into HttpContext.User yet.
+                // Keep platform/session lookups out of the request's tenant-scoped context,
+                // so controllers capture the authenticated tenant after this event succeeds.
+                await using var validationScope = tokenContext.HttpContext.RequestServices.CreateAsyncScope();
+                var db = validationScope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var ct = tokenContext.HttpContext.RequestAborted;
                 var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == userId, ct);
                 var now = TimeProvider.System.GetUtcNow().UtcDateTime;
@@ -482,3 +486,6 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.Run();
+
+// Expose the real HTTP pipeline to integration tests without replacing authentication.
+public partial class Program { }

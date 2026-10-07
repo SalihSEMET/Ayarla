@@ -69,7 +69,7 @@ export function RegisterCustomerScreen() {
 
   return (
     <AuthShell
-      description="Yakınındaki işletmeleri keşfet ve randevularını tek yerde yönet."
+      description="Yakınındaki işletmeleri keşfet ve randevularını tek yerde yönet. Kayıttan sonra e-postana gönderilen bağlantıyla adresini doğrulayabilirsin."
       footer={
         <View style={styles.footerColumn}>
           <View style={styles.footerRow}>

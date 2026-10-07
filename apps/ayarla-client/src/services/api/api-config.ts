@@ -51,7 +51,7 @@ export const apiConfig = {
     configuredUrl: process.env.EXPO_PUBLIC_API_URL,
     development: __DEV__,
     platform: Platform.OS,
-    webHostname: typeof window === 'undefined' ? undefined : window.location.hostname,
+    webHostname: Platform.OS === 'web' && typeof window !== 'undefined' ? window.location?.hostname : undefined,
   }),
 } as const;
 

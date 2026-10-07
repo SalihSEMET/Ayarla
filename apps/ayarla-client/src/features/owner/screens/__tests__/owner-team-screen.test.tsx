@@ -10,6 +10,8 @@ import { OwnerTeamScreen } from '../owner-team-screen';
 
 const mockScope = { mode: 'owner', sessionEpoch: 1, tenantId: 'tenant-a', userId: 'user-a' } as const;
 
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+
 jest.mock('@/services/query/use-session-query-scope', () => ({
   useSessionQueryScope: () => mockScope,
 }));

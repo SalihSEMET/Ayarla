@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 export type PortalTabIconName = 'discover' | 'calendar' | 'messages' | 'account' | 'team' | 'qr' | 'settings' | 'services' | 'dashboard';
@@ -15,5 +16,5 @@ export function PortalTabIcon({ name, color, size = 24 }: { name: PortalTabIconN
     team: <><Circle cx="9" cy="7" r="3" /><Path d="M2 21v-3a7 7 0 0 1 14 0v3M16 4a3 3 0 0 1 0 6M19 14a6 6 0 0 1 3 5v2" /></>,
   };
   return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8}
-    strokeLinecap="round" strokeLinejoin="round" accessible={false} aria-hidden>{paths[name]}</Svg>;
+    strokeLinecap="round" strokeLinejoin="round" accessible={Platform.OS === 'web' ? undefined : false} aria-hidden>{paths[name]}</Svg>;
 }

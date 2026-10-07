@@ -8,6 +8,7 @@ import { NotificationInboxBridge } from '@/components/session/notification-inbox
 import { PushRegistrationBridge } from '@/components/session/push-registration-bridge';
 import { RealtimeNotificationBridge } from '@/components/session/realtime-notification-bridge';
 import { SessionBootstrap } from '@/components/session/session-bootstrap';
+import { navigationScreenLayout } from '@/components/ui/navigation-screen-layout';
 import { AppProviders } from '@/providers/app-providers';
 
 export const unstable_settings = {
@@ -23,7 +24,7 @@ export default function RootLayout() {
         <NotificationInboxBridge />
         <StatusBar style="auto" />
         <NotificationInboxBadge />
-        <Stack screenOptions={{ headerShown: false }} />
+        <Stack screenLayout={navigationScreenLayout} screenOptions={{ headerShown: false }} />
       </SessionBootstrap>
     </AppProviders>
   );

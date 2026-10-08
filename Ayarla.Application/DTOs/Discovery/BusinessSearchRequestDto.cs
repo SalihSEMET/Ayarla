@@ -9,6 +9,10 @@ public sealed class BusinessSearchRequestDto
 
     [StringLength(100)]
     public string? Category { get; set; }
+    [StringLength(40)]
+    public string? CategoryId { get; set; }
+    [Range(0, 5)]
+    public double? MinimumRating { get; set; }
 
     [StringLength(100)]
     public string? City { get; set; }

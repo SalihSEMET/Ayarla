@@ -15,6 +15,7 @@ public class EmployeeService : BaseEntity, ITenantOwned
     public Guid EmployeeId { get; private set; }
     public Employee Employee { get; private set; } = null!;
     public string ServiceName { get; private set; } = string.Empty;
+    public string Description { get; set; } = "";
     public int ProposedDurationInMinutes { get; private set; }
     public int ProposedBufferInMinutes { get; private set; }
     public int? DurationInMinutes { get; private set; }

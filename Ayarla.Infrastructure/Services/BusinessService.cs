@@ -47,6 +47,8 @@ public class BusinessService : IBusinessService
 
     public async Task<AuthResponseDto> RegisterBusinessAsync(RegisterBusinessDto request)
     {
+        if (!Ayarla.Domain.Marketplace.MarketplaceCatalog.IsCategory(request.Category))
+            throw new RequestValidationException("Select a category from the marketplace catalog.");
         var context = _context ?? throw new InvalidOperationException("Transactional business registration is required.");
         var security = _security ?? throw new InvalidOperationException("Account security is required.");
         var verifiedLocation = _locationVerification.ReadApplicationBoundLocation(
@@ -118,7 +120,8 @@ public class BusinessService : IBusinessService
             Tenant = tenant,
             OwnerId = user.Id,
             Name = request.BusinessName.Trim(),
-            Category = request.Category.Trim(),
+            CategoryId = Ayarla.Domain.Marketplace.MarketplaceCatalog.ResolveCategory(request.Category),
+            Category = Ayarla.Domain.Marketplace.MarketplaceCatalog.Categories.First(x => x.Id == Ayarla.Domain.Marketplace.MarketplaceCatalog.ResolveCategory(request.Category)).Label,
             Location = new Point(
                 verifiedLocation.Longitude,
                 verifiedLocation.Latitude) { SRID = 4326 },

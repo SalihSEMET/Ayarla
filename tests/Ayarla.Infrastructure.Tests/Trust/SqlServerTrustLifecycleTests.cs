@@ -429,7 +429,7 @@ public sealed class SqlServerTrustLifecycleTests
         var identity = new IdentityRepository(db);
         var security = Security(db, fixture.Clock);
         var request = new RegisterBusinessDto { ApplicationId = appId, OwnerFirstName = "New", OwnerLastName = "Owner",
-            OwnerEmail = "new-owner@example.test", OwnerPassword = Password, BusinessName = "New Salon", Category = "Salon",
+            OwnerEmail = "new-owner@example.test", OwnerPassword = Password, BusinessName = "New Salon", Category = "hair",
             ProvinceId = 34, DistrictId = 1, NeighborhoodId = 2, Street = "Test Street", AddressDetail = "Test building", LocationVerificationToken = "proof" };
         var businessService = new BusinessService(identity, new GenericRepository<Ayarla.Domain.Entities.Shared.Tenant>(db), new GenericRepository<Business>(db),
             new UnitOfWork(db), Auth(db, fixture.Clock), new BoundLocation(nonce), db, security);

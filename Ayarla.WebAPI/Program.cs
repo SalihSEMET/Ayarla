@@ -155,6 +155,8 @@ builder.Services.AddScoped<IEmployeeServiceManager, EmployeeServiceManager>();
 builder.Services.AddScoped<IEmployeeScheduleManager, EmployeeScheduleManager>();
 builder.Services.AddScoped<IBusinessOperationsManager, BusinessOperationsManager>();
 builder.Services.AddScoped<IDiscoveryManager, DiscoveryManager>();
+builder.Services.AddScoped<IMarketplaceManager, MarketplaceManager>();
+builder.Services.AddScoped<SlotWaitlistJob>();
 builder.Services.AddScoped<AppointmentManager>();
 builder.Services.AddScoped<IAppointmentManager>(sp => sp.GetRequiredService<AppointmentManager>());
 builder.Services.AddScoped<IAppointmentOperationsManager>(sp => sp.GetRequiredService<AppointmentManager>());
@@ -302,6 +304,9 @@ builder.Services.AddAyarlaAuthorization(businessOwnerAccessOptions);
 
 builder.Services.AddRateLimiter(options =>
 {
+    options.AddPolicy(RateLimitPolicies.MediaUpload, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.Identity?.Name ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { AutoReplenishment = true, PermitLimit = 10, QueueLimit = 0, Window = TimeSpan.FromMinutes(1) }));
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.OnRejected = async (context, cancellationToken) =>
     {
@@ -461,6 +466,8 @@ app.MapHangfireDashboard(
 using (var scope = app.Services.CreateScope())
 {
     var recurringJobs = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
+    recurringJobs.AddOrUpdate<SlotWaitlistJob>("slot-waitlist", service => service.ProcessAsync(CancellationToken.None),
+        "* * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
     recurringJobs.AddOrUpdate<AccountEmailRetentionJob>(
         "account-email-retention", service => service.ProcessAsync(CancellationToken.None),
         "* * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });

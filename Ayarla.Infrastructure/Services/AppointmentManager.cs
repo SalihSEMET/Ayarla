@@ -443,7 +443,7 @@ public sealed partial class AppointmentManager : IAppointmentManager, IAppointme
 
         var business = await _context.Businesses
             .AsNoTracking()
-            .Where(business => business.Id == businessId && business.VerificationStatus == BusinessVerificationStatus.Verified && business.Owner.IsActive && !business.Owner.IsTrustSuspended)
+            .Where(business => business.Id == businessId && business.VerificationStatus == BusinessVerificationStatus.Verified && business.Tenant.IsActive && business.Owner.IsActive && !business.Owner.IsTrustSuspended)
             .Select(business => new
             {
                 business.Id,

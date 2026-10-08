@@ -71,6 +71,10 @@ public sealed class SqlServerMarketplaceExperienceTests
                 Assert.Single((await manager.GetLibraryAsync(customer.Id, default)).Waitlist);
                 await manager.CancelWaitlistAsync(customer.Id, wait, default);
                 Assert.Empty((await manager.GetLibraryAsync(customer.Id, default)).Waitlist);
+                await db.Tenants.Where(x => x.Id == tenant.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false));
+                Assert.Empty((await manager.GetLibraryAsync(customer.Id, default)).Favorites);
+                await Assert.ThrowsAsync<ResourceNotFoundException>(() => new AppointmentManager(db, new Clock(), new AppointmentLifecycleOptions())
+                    .GetAvailableTimeSlotsAsync(business.Id, employee.Id, service.Id, date));
             }
         }
         finally

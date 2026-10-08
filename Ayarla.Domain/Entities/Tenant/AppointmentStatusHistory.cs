@@ -122,6 +122,7 @@ public sealed class AppointmentStatusHistory : ITenantOwned
         {
             AppointmentStatusReason.Created =>
                 fromStatus is null && toStatus == AppointmentStatus.Pending,
+            AppointmentStatusReason.Rescheduled => fromStatus == AppointmentStatus.Approved && toStatus == AppointmentStatus.Pending,
             AppointmentStatusReason.Approved => toStatus == AppointmentStatus.Approved,
             AppointmentStatusReason.RejectedByBusiness or
             AppointmentStatusReason.CanceledByCustomer or

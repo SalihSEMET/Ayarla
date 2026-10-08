@@ -26,7 +26,7 @@ public partial class AppDbContext
 
         foreach (var history in histories)
         {
-            if (history.Reason == AppointmentStatusReason.LegacyImport) continue;
+            if (history.Reason is AppointmentStatusReason.LegacyImport or AppointmentStatusReason.Rescheduled) continue;
             var appointment = Appointments.Local.FirstOrDefault(x => x.Id == history.AppointmentId) ??
                 await Appointments.IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.Id == history.AppointmentId, cancellationToken);
             var business = Businesses.Local.FirstOrDefault(x => x.TenantId == appointment.TenantId) ??
@@ -37,7 +37,9 @@ public partial class AppDbContext
             var key = history.Reason switch
             {
                 AppointmentStatusReason.Created => $"appointment-created-{appointment.Id:N}",
-                AppointmentStatusReason.Approved => $"appointment-approved-{appointment.Id:N}",
+                AppointmentStatusReason.Approved => appointment.LastRescheduleRequestId.HasValue
+                    ? $"appointment-approved-{appointment.Id:N}-{appointment.LastRescheduleRequestId:N}"
+                    : $"appointment-approved-{appointment.Id:N}",
                 AppointmentStatusReason.RejectedByBusiness => $"appointment-rejected-{appointment.Id:N}",
                 AppointmentStatusReason.ApprovalExpired => $"appointment-expired-{appointment.Id:N}",
                 AppointmentStatusReason.ManualNoShow or AppointmentStatusReason.AutomaticNoShow => $"appointment-no-show-{appointment.Id:N}",
@@ -66,13 +68,21 @@ public partial class AppDbContext
                         "appointment-request", title, "Sana atanan randevu talebi güncellendi.", "/employee", key, data, history.ChangedAtUtc, null, cancellationToken);
             }
         }
-        // This step does not introduce a booking-rescheduling workflow. Any persisted
-        // time changes already participate in the same notification transaction here.
         foreach (var appointment in moved)
+        {
             await EnqueueNotificationAsync(appointment.CustomerId, appointment.TenantId, null, "appointments", "appointment-rescheduled",
                 "Randevu saatin değişti", "Randevu saatinin güncel halini randevularından kontrol et.", "/customer/appointments",
-                $"appointment-rescheduled-{appointment.Id:N}-{appointment.StartAtUtc.Ticks}",
+                $"appointment-rescheduled-{appointment.Id:N}-{appointment.LastRescheduleRequestId:N}",
                 JsonSerializer.Serialize(new { appointmentId = appointment.Id }), appointment.UpdatedAt ?? DateTime.UtcNow, null, cancellationToken);
+            var owner = await Businesses.AsNoTracking().Where(x => x.TenantId == appointment.TenantId).Select(x => x.OwnerId).SingleAsync(cancellationToken);
+            var employeeUser = await Employees.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == appointment.TenantId && x.Id == appointment.EmployeeId)
+                .Select(x => x.UserId).SingleAsync(cancellationToken);
+            foreach (var recipient in new[] { owner, employeeUser }.Distinct().Where(x => x != appointment.CustomerId))
+                await EnqueueNotificationAsync(recipient, appointment.TenantId, null, "appointments", "appointment-rescheduled",
+                    "Randevu saati değişti", "Güncel randevu saatini takvimden kontrol et.", recipient == owner ? "/owner/calendar" : "/employee",
+                    $"appointment-rescheduled-{appointment.Id:N}-{appointment.LastRescheduleRequestId:N}",
+                    JsonSerializer.Serialize(new { appointmentId = appointment.Id }), appointment.UpdatedAt ?? DateTime.UtcNow, null, cancellationToken);
+        }
         foreach (var call in calls)
             await EnqueueNotificationAsync(call.CustomerId, call.TenantId, null, "queue", "queue-called", "Sıran geldi",
                 $"{call.QueueNumber} numaralı sıran çağrıldı. İşletmeye başvur.", "/customer/appointments",

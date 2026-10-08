@@ -76,6 +76,9 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
 
         await EmployeeBookingLock.AcquireAsync(_context, tenantId, employeeId);
         var schedule = await GetScheduleAsync(id);
+        await _context.Entry(schedule).ReloadAsync();
+        if (!schedule.IsActive) throw new ConflictException("The schedule changed. Reload it before editing.");
+        await ProtectAppointmentsAsync(schedule, request);
         await EnsureScheduleDoesNotOverlapAsync(
             request.EmployeeId,
             request.WorkDate,
@@ -100,10 +103,37 @@ public sealed class EmployeeScheduleManager : IEmployeeScheduleManager
         var employeeId = await GetScheduleEmployeeIdAsync(id);
         await EmployeeBookingLock.AcquireAsync(_context, tenantId, employeeId);
         var schedule = await GetScheduleAsync(id);
+        await _context.Entry(schedule).ReloadAsync();
+        if (!schedule.IsActive) throw new ConflictException("The schedule changed. Reload it before deleting.");
+        await ProtectAppointmentsAsync(schedule, null);
         schedule.IsActive = false;
         schedule.UpdatedAt = _timeProvider.GetUtcNow().UtcDateTime;
         await _context.SaveChangesAsync();
         await transaction.CommitAsync();
+    }
+
+    private async Task ProtectAppointmentsAsync(EmployeeSchedule existing, CreateEmployeeScheduleDto? replacement)
+    {
+        var zoneId = await _context.Businesses.Where(x => x.TenantId == existing.TenantId).Select(x => x.TimeZoneId).SingleAsync();
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+        var start = BusinessOperationsManager.LocalUtc(existing.WorkDate, TimeOnly.MinValue, zone);
+        var end = BusinessOperationsManager.LocalUtc(existing.WorkDate.AddDays(1), TimeOnly.MinValue, zone);
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var bookings = await _context.Appointments.AsNoTracking().WhereActiveLifecycle().Where(x => x.EmployeeId == existing.EmployeeId &&
+            x.StartAtUtc < end && x.ReservedUntilUtc > start && x.ReservedUntilUtc > now).ToListAsync();
+        if (bookings.Count == 0) return;
+        var schedules = await _context.EmployeeSchedules.AsNoTracking().Where(x => x.EmployeeId == existing.EmployeeId &&
+            x.WorkDate == existing.WorkDate && x.Id != existing.Id).ToListAsync();
+        if (replacement is not null && replacement.WorkDate == existing.WorkDate)
+            schedules.Add(EmployeeSchedule.Create(existing.TenantId, existing.EmployeeId, replacement.WorkDate, replacement.StartsAt, replacement.EndsAt));
+        var ranges = schedules.OrderBy(x => x.StartsAt).Select(x => (Start: BusinessOperationsManager.LocalUtc(x.WorkDate, x.StartsAt, zone),
+            End: BusinessOperationsManager.LocalUtc(x.WorkDate, x.EndsAt, zone))).ToList();
+        var merged = new List<(DateTime Start, DateTime End)>();
+        foreach (var range in ranges)
+            if (merged.Count > 0 && range.Start <= merged[^1].End) merged[^1] = (merged[^1].Start, range.End > merged[^1].End ? range.End : merged[^1].End);
+            else merged.Add(range);
+        if (bookings.Any(x => !merged.Any(r => r.Start <= x.StartAtUtc && r.End >= x.ReservedUntilUtc)))
+            throw new ConflictException("This change would uncover an active appointment. Move or cancel it explicitly first.");
     }
 
     private async Task EnsureScheduleDoesNotOverlapAsync(

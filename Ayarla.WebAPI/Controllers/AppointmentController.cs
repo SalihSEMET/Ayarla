@@ -54,6 +54,24 @@ public class AppointmentController : ControllerBase
     }
 
     [Authorize(Policy = AuthorizationPolicies.Customer)]
+    [HttpPut("{appointmentId:guid}/reschedule")]
+    public async Task<IActionResult> Reschedule(Guid appointmentId, RescheduleAppointmentDto request,
+        [FromServices] IAppointmentOperationsManager operations, CancellationToken ct)
+    { await operations.RescheduleAsync(User.GetRequiredUserId(), appointmentId, true, request, ct); return NoContent(); }
+
+    [Authorize(Policy = AuthorizationPolicies.Customer)]
+    [HttpGet("{appointmentId:guid}/reschedule-slots")]
+    public async Task<IActionResult> RescheduleSlots(Guid appointmentId, DateOnly date,
+        [FromServices] IAppointmentOperationsManager operations, CancellationToken ct) =>
+        Ok(await operations.GetRescheduleSlotsAsync(User.GetRequiredUserId(), appointmentId, true, date, ct));
+
+    [Authorize(Policy = AuthorizationPolicies.Customer)]
+    [HttpGet("{appointmentId:guid}/calendar-file")]
+    public async Task<IActionResult> ExportCalendar(Guid appointmentId,
+        [FromServices] IAppointmentOperationsManager operations, CancellationToken ct) =>
+        Ok(await operations.ExportCalendarAsync(User.GetRequiredUserId(), appointmentId, true, ct));
+
+    [Authorize(Policy = AuthorizationPolicies.Customer)]
     [HttpPost("book")]
     public async Task<IActionResult> BookAppointment([FromBody] CreateAppointmentDto request)
     {

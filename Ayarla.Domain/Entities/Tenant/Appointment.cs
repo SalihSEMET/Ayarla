@@ -32,6 +32,33 @@ public class Appointment : BaseEntity, ITenantOwned
     public decimal TotalPrice { get; private set; }
     public string? CustomerNote { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
+    public Guid? LastRescheduleRequestId { get; private set; }
+
+    public AppointmentStatusHistory? Reschedule(DateTime start, DateTime end, DateTime reservedUntil, DateTime deadline,
+        Guid requestId, bool byCustomer, DateTime nowUtc, Guid actor, string reason)
+    {
+        if (!IsActive || Status is not (AppointmentStatus.Pending or AppointmentStatus.Approved) || nowUtc >= StartAtUtc)
+            throw new InvalidOperationException("Only future pending or approved appointments can be moved.");
+        if (start.Kind != DateTimeKind.Utc || end.Kind != DateTimeKind.Utc || reservedUntil.Kind != DateTimeKind.Utc ||
+            deadline.Kind != DateTimeKind.Utc || nowUtc.Kind != DateTimeKind.Utc || start <= nowUtc || end <= start ||
+            reservedUntil < end || deadline < nowUtc || deadline > start || requestId == Guid.Empty || actor == Guid.Empty ||
+            string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 3 or > 500)
+            throw new ArgumentException("Invalid reschedule window.");
+        StartAtUtc = start; EndAtUtc = end; ReservedUntilUtc = reservedUntil; ApprovalDeadlineAtUtc = deadline;
+        LastRescheduleRequestId = requestId;
+        // Customer-selected moves require a fresh business decision; staff moves retain the prior status.
+        AppointmentStatusHistory? history = null;
+        if (byCustomer && Status == AppointmentStatus.Approved)
+        {
+            history = AppointmentStatusHistory.Create(TenantId, Id, Status, AppointmentStatus.Pending,
+                AppointmentActorType.Customer, actor, AppointmentStatusReason.Rescheduled, reason.Trim(), nowUtc);
+            Histories.Add(history);
+            Status = AppointmentStatus.Pending; StatusChangedAtUtc = nowUtc;
+            StatusReason = AppointmentStatusReason.Rescheduled; StatusReasonNote = reason.Trim();
+        }
+        UpdatedAt = nowUtc;
+        return history;
+    }
     public ICollection<Review> Reviews { get; private set; } = new List<Review>();
     public ICollection<AppointmentReminder> Reminders { get; private set; } = new List<AppointmentReminder>();
     public ICollection<AppointmentStatusHistory> Histories { get; private set; } =

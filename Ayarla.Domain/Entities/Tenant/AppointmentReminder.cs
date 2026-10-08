@@ -19,6 +19,8 @@ public sealed class AppointmentReminder : BaseEntity, ITenantOwned
     public AppUser RecipientUser { get; private set; } = null!;
     public AppointmentReminderType Type { get; private set; }
     public DateTime DueAtUtc { get; private set; }
+    public DateTime AppointmentStartAtUtc { get; private set; }
+    public Guid ScheduleRevision { get; private set; }
     public string? BackgroundJobId { get; private set; }
     public ReminderDeliveryStatus Status { get; private set; } = ReminderDeliveryStatus.Pending;
     public int AttemptCount { get; private set; }
@@ -33,7 +35,8 @@ public sealed class AppointmentReminder : BaseEntity, ITenantOwned
         Guid recipientUserId,
         AppointmentReminderType type,
         DateTime dueAtUtc,
-        DateTime appointmentStartAtUtc)
+        DateTime appointmentStartAtUtc,
+        Guid scheduleRevision = default)
     {
         if (tenantId == Guid.Empty || appointmentId == Guid.Empty || recipientUserId == Guid.Empty)
         {
@@ -60,7 +63,9 @@ public sealed class AppointmentReminder : BaseEntity, ITenantOwned
             AppointmentId = appointmentId,
             RecipientUserId = recipientUserId,
             Type = type,
-            DueAtUtc = dueAtUtc
+            DueAtUtc = dueAtUtc,
+            AppointmentStartAtUtc = appointmentStartAtUtc,
+            ScheduleRevision = scheduleRevision
         };
     }
 

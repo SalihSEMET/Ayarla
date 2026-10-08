@@ -77,15 +77,26 @@ public sealed class AppointmentLifecycleManager : IAppointmentLifecycleManager
                     item.IsActive,
                 cancellationToken)
             ?? throw new ResourceNotFoundException("Appointment not found.");
+        var mayReadPrice = true; // Existing owner/assigned-employee access is unchanged.
         if (!isOwner && appointment.Employee.UserId != actorUserId)
         {
-            await PersistRejectedTransitionAuditAsync(
-                tenantId,
-                actorUserId,
-                appointment.Id,
-                "employee_assignment_mismatch",
-                "Appointment lifecycle access was rejected because the employee is not assigned to the appointment.");
-            throw new ForbiddenException("Employees can manage only their assigned appointments.");
+            // Delegated calendar managers/receptionists may act across the selected tenant;
+            // this is checked in the database, never trusted from a client-supplied role.
+            try
+            {
+                var access = await BusinessOperationsAccess.RequireAsync(_context, actorUserId, BusinessPermission.ManageCalendar, cancellationToken);
+                mayReadPrice = (access.Permissions & BusinessPermission.ViewFinance) != 0;
+            }
+            catch (ForbiddenException)
+            {
+                await PersistRejectedTransitionAuditAsync(
+                    tenantId,
+                    actorUserId,
+                    appointment.Id,
+                    "employee_assignment_mismatch",
+                    "Appointment lifecycle access was rejected because the employee is not assigned to the appointment.");
+                throw new ForbiddenException("Employees can manage only their assigned appointments.");
+            }
         }
 
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
@@ -202,13 +213,15 @@ public sealed class AppointmentLifecycleManager : IAppointmentLifecycleManager
                 cancellationToken);
         }
 
-        return AppointmentLifecyclePolicy.ToStaffDto(
+        var response = AppointmentLifecyclePolicy.ToStaffDto(
             appointment,
             _timeProvider.GetUtcNow().UtcDateTime,
             _lifecycleOptions,
             _noShowOptions,
             await _context.Businesses.Where(business => business.TenantId == tenantId)
                 .Select(business => business.TimeZoneId).SingleAsync(cancellationToken));
+        if (!mayReadPrice) response.TotalPrice = null;
+        return response;
     }
 
     private async Task NotifyCustomerBestEffortAsync(

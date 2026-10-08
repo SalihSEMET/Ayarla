@@ -13,7 +13,7 @@ using EmployeeServiceEntity = Ayarla.Domain.Entities.Tenant.EmployeeService;
 
 namespace Ayarla.Infrastructure.Services;
 
-public sealed class AppointmentManager : IAppointmentManager
+public sealed partial class AppointmentManager : IAppointmentManager, IAppointmentOperationsManager
 {
     private static readonly AppointmentStatus[] BlockingStatuses =
     [
@@ -26,15 +26,18 @@ public sealed class AppointmentManager : IAppointmentManager
     private readonly AppDbContext _context;
     private readonly TimeProvider _timeProvider;
     private readonly AppointmentLifecycleOptions _lifecycleOptions;
+    private readonly AppointmentNoShowOptions _noShowOptions;
 
     public AppointmentManager(
         AppDbContext context,
         TimeProvider timeProvider,
-        AppointmentLifecycleOptions lifecycleOptions)
+        AppointmentLifecycleOptions lifecycleOptions,
+        AppointmentNoShowOptions? noShowOptions = null)
     {
         _context = context;
         _timeProvider = timeProvider;
         _lifecycleOptions = lifecycleOptions;
+        _noShowOptions = noShowOptions ?? new AppointmentNoShowOptions();
     }
 
     public async Task<List<AvailableAppointmentSlotDto>> GetAvailableTimeSlotsAsync(
@@ -63,7 +66,10 @@ public sealed class AppointmentManager : IAppointmentManager
             .ToList();
     }
 
-    public async Task<Guid> CreateAppointmentAsync(Guid customerId, CreateAppointmentDto request)
+    public Task<Guid> CreateAppointmentAsync(Guid customerId, CreateAppointmentDto request) =>
+        CreateAppointmentCoreAsync(customerId, request, null);
+
+    private async Task<Guid> CreateAppointmentCoreAsync(Guid customerId, CreateAppointmentDto request, Guid? staffActor)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (customerId == Guid.Empty || request.BookingRequestId == Guid.Empty ||
@@ -100,6 +106,12 @@ public sealed class AppointmentManager : IAppointmentManager
         }
 
         await BusinessBookingLock.AcquireByIdAsync(_context, request.BusinessId);
+        Ayarla.Application.DTOs.Business.StaffOperationsAccessDto? staffAccess = null;
+        if (staffActor.HasValue)
+        {
+            staffAccess = await BusinessOperationsAccess.RequireAsync(_context, staffActor.Value, BusinessPermission.ManageCalendar, default);
+            if (staffAccess.BusinessId != request.BusinessId) throw new ForbiddenException("Business scope mismatch.");
+        }
         var business = await GetBusinessReferenceAsync(request.BusinessId);
         await EmployeeBookingLock.AcquireAsync(
             _context,
@@ -166,6 +178,15 @@ public sealed class AppointmentManager : IAppointmentManager
                 : startAtUtc,
             request.BookingRequestId);
         _context.Appointments.Add(appointment);
+        if (staffActor.HasValue)
+        {
+            var history = appointment.TransitionTo(AppointmentLifecycleAction.Approve,
+                staffAccess!.IsOwner ? AppointmentActorType.BusinessOwner : AppointmentActorType.Employee,
+                staffActor.Value, AppointmentStatusReason.Approved, null, nowUtc);
+            _context.AppointmentStatusHistories.Add(history);
+            _context.TrustAuditEvents.Add(new TrustAuditEvent { ActorUserId = staffActor.Value, TenantId = business.TenantId,
+                TargetId = appointment.Id, Action = "walk-in-created", Reason = "Staff created an approved appointment for a registered customer.", CreatedAt = nowUtc });
+        }
         var reminders = new[]
             {
                 (AppointmentReminderType.OneDayBefore, startAtUtc.AddDays(-1)),
@@ -228,7 +249,11 @@ public sealed class AppointmentManager : IAppointmentManager
                     appointment.Status == AppointmentStatus.Approved) &&
                     nowUtc < appointment.StartAtUtc.AddMinutes(-cutoffMinutes),
                 CanReview = appointment.Status == AppointmentStatus.Completed &&
-                    !appointment.Reviews.Any(review => review.CustomerId == customerId)
+                    !appointment.Reviews.Any(review => review.CustomerId == customerId),
+                Version = Convert.ToBase64String(appointment.RowVersion),
+                CanReschedule = (appointment.Status == AppointmentStatus.Pending || appointment.Status == AppointmentStatus.Approved) &&
+                    nowUtc < appointment.StartAtUtc.AddMinutes(-cutoffMinutes) &&
+                    (appointment.Status != AppointmentStatus.Pending || nowUtc < appointment.ApprovalDeadlineAtUtc)
             }).ToListAsync();
 
         foreach (var appointment in appointments)
@@ -334,7 +359,8 @@ public sealed class AppointmentManager : IAppointmentManager
         EmployeeServiceEntity service,
         DateOnly date,
         TimeZoneInfo timeZone,
-        IReadOnlyCollection<BusinessOpeningHour> businessOpeningHours)
+        IReadOnlyCollection<BusinessOpeningHour> businessOpeningHours,
+        Guid? excludedAppointmentId = null)
     {
         var schedules = await _context.EmployeeSchedules
             .IgnoreQueryFilters()
@@ -359,6 +385,7 @@ public sealed class AppointmentManager : IAppointmentManager
             .Where(appointment =>
                 appointment.TenantId == tenantId &&
                 appointment.EmployeeId == employeeId &&
+                appointment.Id != excludedAppointmentId &&
                 appointment.StartAtUtc < dayEndUtc &&
                 appointment.ReservedUntilUtc > dayStartUtc &&
                 BlockingStatuses.Contains(appointment.Status) &&
@@ -369,6 +396,9 @@ public sealed class AppointmentManager : IAppointmentManager
             .ToListAsync();
 
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var exceptions = await _context.AvailabilityExceptions.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.IsActive && x.TenantId == tenantId && (x.EmployeeId == null || x.EmployeeId == employeeId) &&
+                x.StartsAtUtc < dayEndUtc && x.EndsAtUtc > dayStartUtc).ToListAsync();
         return schedules
             .SelectMany(schedule => AvailabilityCalculator.Calculate(
                 ConvertLocalToUtc(date, schedule.StartsAt, timeZone),
@@ -377,6 +407,7 @@ public sealed class AppointmentManager : IAppointmentManager
                 service.BufferInMinutes!.Value,
                 existingBookings))
             .Where(slot => slot.StartAtUtc > nowUtc)
+            .Where(slot => !exceptions.Any(x => x.Overlaps(slot.StartAtUtc, slot.ReservedUntilUtc)))
             .Where(slot => BusinessHoursEvaluator.IsOpenThroughout(
                 businessOpeningHours,
                 new DateTimeOffset(slot.StartAtUtc),
@@ -399,6 +430,7 @@ public sealed class AppointmentManager : IAppointmentManager
                 service.EmployeeId == employeeId &&
                 service.Id == serviceId &&
                 service.IsActive &&
+                service.Employee.IsActive && service.Employee.User.IsActive && !service.Employee.User.IsTrustSuspended &&
                 service.ApprovalStatus == ServiceApprovalStatus.Approved)
         ?? throw new ResourceNotFoundException("An active, approved service was not found.");
 

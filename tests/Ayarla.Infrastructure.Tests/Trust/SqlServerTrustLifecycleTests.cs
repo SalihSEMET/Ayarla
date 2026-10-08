@@ -214,6 +214,13 @@ public sealed class SqlServerTrustLifecycleTests
     [SqlServerFact]
     public async Task Reset_racing_refresh_never_leaves_a_valid_old_revision_session()
     {
+        // Repeat with fresh databases: the previous lock-order inversion was timing-dependent.
+        for (var iteration = 0; iteration < 4; iteration++)
+            await ResetRacingRefreshOnceAsync();
+    }
+
+    private static async Task ResetRacingRefreshOnceAsync()
+    {
         await using var fixture = await Fixture.CreateAsync();
         string refreshToken;
         var queue = new CapturingEmail();
@@ -242,6 +249,66 @@ public sealed class SqlServerTrustLifecycleTests
         Assert.Equal(1, userAfter.SecurityRevision);
         foreach (var session in await check.AuthSessions.Where(x => x.UserId == fixture.Customer).ToListAsync())
             await Assert.ThrowsAsync<AuthenticationFailedException>(() => Security(check, fixture.Clock).EnsureSessionAsync(session, userAfter, default));
+    }
+
+    [SqlServerFact]
+    public async Task Security_locked_refresh_replays_the_same_attempt_and_commits_reuse_revocation()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var db = fixture.Context();
+        var auth = Auth(db, fixture.Clock);
+        var original = await auth.CreateSessionAsync(fixture.Customer, null);
+        var attempt = Guid.NewGuid();
+        var rotated = await auth.RefreshAsync(original.RefreshToken, attempt);
+        var replayed = await auth.RefreshAsync(original.RefreshToken, attempt);
+        Assert.True(rotated.RefreshToken == replayed.RefreshToken);
+        await Assert.ThrowsAsync<AuthenticationFailedException>(() => auth.RefreshAsync(original.RefreshToken, Guid.NewGuid()));
+        await using var check = fixture.Context();
+        var sessions = await check.AuthSessions.Where(x => x.UserId == fixture.Customer).ToListAsync();
+        Assert.Equal(2, sessions.Count);
+        Assert.All(sessions, session => Assert.NotNull(session.RevokedAtUtc));
+    }
+
+    [SqlServerFact]
+    public async Task Concurrent_same_attempt_refresh_under_security_lock_is_idempotent()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        string original;
+        await using (var db = fixture.Context())
+            original = (await Auth(db, fixture.Clock).CreateSessionAsync(fixture.Customer, null)).RefreshToken;
+        var attempt = Guid.NewGuid();
+        async Task<AuthResponseDto> Refresh()
+        {
+            await using var db = fixture.Context();
+            return await Auth(db, fixture.Clock).RefreshAsync(original, attempt);
+        }
+        var responses = await Task.WhenAll(Refresh(), Refresh());
+        Assert.True(responses[0].RefreshToken == responses[1].RefreshToken);
+        await using var check = fixture.Context();
+        Assert.Equal(2, await check.AuthSessions.CountAsync(x => x.UserId == fixture.Customer));
+        Assert.Equal(1, await check.AuthSessions.CountAsync(x => x.UserId == fixture.Customer && x.RevokedAtUtc == null));
+    }
+
+    [SqlServerFact]
+    public async Task Pretracked_session_and_user_are_reloaded_before_a_security_locked_refresh()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        string original;
+        Guid family;
+        await using (var db = fixture.Context())
+        {
+            var session = await Auth(db, fixture.Clock).CreateSessionAsync(fixture.Customer, null);
+            original = session.RefreshToken;
+            family = (await db.AuthSessions.SingleAsync(x => x.UserId == fixture.Customer)).FamilyId;
+        }
+        await using var stale = fixture.Context();
+        await stale.Users.SingleAsync(x => x.Id == fixture.Customer);
+        await stale.AuthSessions.SingleAsync(x => x.UserId == fixture.Customer);
+        await using (var other = fixture.Context()) await Security(other, fixture.Clock).RevokeFamilyAsync(fixture.Customer, family, default);
+        await Assert.ThrowsAsync<AuthenticationFailedException>(() => Auth(stale, fixture.Clock).RefreshAsync(original, Guid.NewGuid()));
+        await using var check = fixture.Context();
+        var stored = Assert.Single(await check.AuthSessions.Where(x => x.UserId == fixture.Customer).ToListAsync());
+        Assert.NotNull(stored.RevokedAtUtc);
     }
 
     [SqlServerFact]

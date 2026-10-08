@@ -30,6 +30,7 @@ public class IdentitySessionTests
             return Task.FromResult(false);
         }
         public Task EnsureSessionAsync(AuthSession session, AppUser user, CancellationToken ct) => throw new NotSupportedException();
+        public Task<T> ExecuteSessionRefreshAsync<T>(AuthSession session, Func<CancellationToken, Task<T>> refresh, CancellationToken ct) => refresh(ct);
         public Task RevokeFamilyAsync(Guid userId, Guid familyId, CancellationToken ct) => throw new NotSupportedException();
         public Task<AuthSession> GetActiveFamilyAsync(Guid userId, Guid familyId, CancellationToken ct) => throw new NotSupportedException();
     }

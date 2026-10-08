@@ -12,6 +12,13 @@ public sealed class PublicBusinessDetailDto
     public string AddressDetail { get; set; } = string.Empty;
     public string TimeZoneId { get; set; } = string.Empty;
     public string? LogoUrl { get; set; }
+    public string CategoryId { get; set; } = "other";
+    public string Description { get; set; } = "";
+    public string? Phone { get; set; }
+    public string? WebsiteUrl { get; set; }
+    public string? InstagramUrl { get; set; }
+    public string[] Amenities { get; set; } = [];
+    public IReadOnlyList<MediaItemDto> Media { get; set; } = [];
     public double Latitude { get; set; }
     public double Longitude { get; set; }
     public double AverageRating { get; set; }

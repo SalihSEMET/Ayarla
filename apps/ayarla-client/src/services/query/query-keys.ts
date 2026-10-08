@@ -65,6 +65,11 @@ const adminRoot = (scope: SessionQueryScope) =>
   [...sessionScope(scope), 'admin'] as const;
 
 export const queryKeys = {
+  marketplace: {
+    all: (scope: SessionQueryScope) => [...sessionScope(scope), 'marketplace'] as const,
+    library: (scope: SessionQueryScope) => [...sessionScope(scope), 'marketplace', 'library'] as const,
+    profile: (scope: SessionQueryScope) => [...sessionScope(scope), 'marketplace', 'profile'] as const,
+  },
   operations: {
     all: (scope: SessionQueryScope) => [...sessionScope(scope), 'operations'] as const,
     resource: (scope: SessionQueryScope, name: string, ...filters: (string | number | null)[]) =>

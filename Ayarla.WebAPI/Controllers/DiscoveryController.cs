@@ -13,6 +13,8 @@ namespace Ayarla.WebAPI.Controllers;
 [EnableRateLimiting(RateLimitPolicies.Discovery)]
 public class DiscoveryController : ControllerBase
 {
+    [HttpGet("catalog")]
+    public IActionResult Catalog() => Ok(new { categories = Ayarla.Domain.Marketplace.MarketplaceCatalog.Categories, amenities = Ayarla.Domain.Marketplace.MarketplaceCatalog.Amenities });
     private readonly IDiscoveryManager _discoveryManager;
 
     public DiscoveryController(IDiscoveryManager discoveryManager)

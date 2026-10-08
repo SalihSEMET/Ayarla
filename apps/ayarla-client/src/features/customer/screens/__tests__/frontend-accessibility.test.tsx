@@ -9,7 +9,10 @@ import { CreateReviewScreen } from '../create-review-screen';
 import { DiscoveryScreen } from '../discovery-screen';
 
 const mockScope = { mode: 'customer', sessionEpoch: 1, tenantId: null, userId: 'customer-a' } as const;
-jest.mock('@/services/query/use-session-query-scope', () => ({ useSessionQueryScope: () => mockScope }));
+jest.mock('@/services/query/use-session-query-scope', () => ({ useSessionQueryScope: () => mockScope, useOptionalSessionQueryScope: () => mockScope, isCurrentSessionQueryScope: () => true }));
+jest.mock('@/features/marketplace/components/profile-extras', () => ({ ProfileExtras: () => null }));
+jest.mock('@/features/marketplace/components/business-map', () => ({ BusinessMap: () => null }));
+jest.mock('@/services/api/marketplace-api', () => ({ marketplaceApi: { catalog: async () => ({ categories: [], amenities: [] }) }, mediaUrl: () => undefined }));
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ appointmentId: 'appointment-a', businessId: 'business-a' }),
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
@@ -57,11 +60,12 @@ describe('critical customer accessibility contracts', () => {
     await waitFor(() => expect(api.createReview).toHaveBeenCalledWith({ appointmentId: 'appointment-a', businessId: 'business-a', rating: 3, comment: undefined }));
   });
 
-  it('disables and explains open-now without location and never sends that filter', async () => {
+  it('explains open-now without city/location and never applies that filter', async () => {
     api.searchBusinesses.mockResolvedValue({ items: [], page: 1, pageSize: 12, totalCount: 0, totalPages: 0 });
     const view = await mount(<DiscoveryScreen />);
-    expect(view.getByRole('button', { name: 'Şu an açık' })).toBeDisabled();
-    expect(view.getByText(/Şu an açık filtresi için konumunu paylaşmalısın/)).toBeTruthy();
+    await fireEvent.press(view.getByRole('checkbox', { name: 'Şu an açık (şehir veya konum gerekli)' }));
+    expect(view.getByText(/filtresi için şehir yaz veya konumunu kullan/)).toBeTruthy();
+    await fireEvent.press(view.getByRole('button', { name: 'Ara / filtreleri uygula' }));
     await waitFor(() => expect(api.searchBusinesses).toHaveBeenCalledWith(expect.objectContaining({ openNow: false }), expect.any(AbortSignal)));
   });
 

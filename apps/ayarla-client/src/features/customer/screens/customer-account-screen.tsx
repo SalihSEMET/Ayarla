@@ -82,6 +82,7 @@ export function CustomerAccountScreen() {
   return (
     <AppScreen>
       <AppTopBar eyebrow="Müşteri" title="Hesabım" />
+      <AppButton label="Favorilerim, aramalarım ve uygunluk bildirimleri" variant="secondary" onPress={() => router.push('/customer/library' as Href)} />
       <View style={styles.hero}>
         <SectionHeading
           description="Oturumunu ve randevu bildirimlerini tek yerden yönet."

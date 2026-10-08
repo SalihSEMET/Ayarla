@@ -51,6 +51,7 @@ public partial class AppDbContext : DbContext
         ConfigureIdentityTrustModel(modelBuilder);
         ConfigureTrustOperationsModel(modelBuilder);
         ConfigureBusinessOperationsModel(modelBuilder);
+        ConfigureMarketplaceModel(modelBuilder);
         ConfigureCommonRules(modelBuilder);
     }
 

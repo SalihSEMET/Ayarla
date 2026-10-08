@@ -3,6 +3,7 @@ using Ayarla.Application.DTOs.Discovery;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Domain.Entities.Shared;
+using Ayarla.Domain.Entities.Tenant;
 using Ayarla.Domain.Enums;
 using Ayarla.Domain.Marketplace;
 using Ayarla.Infrastructure.Persistence.Contexts;
@@ -32,7 +33,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
         double? radiusKilometers = origin is null
             ? null
             : request.RadiusKilometers ?? DefaultRadiusKilometers;
-        var query = ApplyFilters(_context.Businesses.AsNoTracking().Where(x => x.VerificationStatus == BusinessVerificationStatus.Verified && x.Owner.IsActive && !x.Owner.IsTrustSuspended), request, origin, radiusKilometers);
+        var query = ApplyFilters(_context.Businesses.AsNoTracking().Where(x => x.VerificationStatus == BusinessVerificationStatus.Verified && x.Tenant.IsActive && x.Owner.IsActive && !x.Owner.IsTrustSuspended), request, origin, radiusKilometers);
         var candidateQuery = ProjectCandidates(query, origin);
         var atUtc = _timeProvider.GetUtcNow();
 
@@ -40,8 +41,9 @@ public sealed class DiscoveryManager : IDiscoveryManager
         {
             var candidates = await candidateQuery.ToListAsync();
             var openingHours = await GetOpeningHoursAsync(candidates.Select(item => item.BusinessId));
+            var closed = await ClosedBusinessesAt(candidates.Select(x => x.BusinessId), atUtc);
             var openCandidates = candidates
-                .Where(candidate => IsOpenAt(
+                .Where(candidate => !closed.Contains(candidate.BusinessId) && IsOpenAt(
                     candidate.TimeZoneId,
                     openingHours.GetValueOrDefault(candidate.BusinessId) ?? [],
                     atUtc))
@@ -62,10 +64,11 @@ public sealed class DiscoveryManager : IDiscoveryManager
             .Take(request.PageSize)
             .ToListAsync();
         var hoursOnPage = await GetOpeningHoursAsync(candidatesOnPage.Select(item => item.BusinessId));
+        var closedOnPage = await ClosedBusinessesAt(candidatesOnPage.Select(x => x.BusinessId), atUtc);
         var items = candidatesOnPage
             .Select(candidate => ToDto(
                 candidate,
-                IsOpenAt(
+                !closedOnPage.Contains(candidate.BusinessId) && IsOpenAt(
                     candidate.TimeZoneId,
                     hoursOnPage.GetValueOrDefault(candidate.BusinessId) ?? [],
                     atUtc)))
@@ -82,7 +85,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
 
         var business = await _context.Businesses
             .AsNoTracking()
-            .Where(item => item.Id == businessId && item.VerificationStatus == BusinessVerificationStatus.Verified && item.Owner.IsActive && !item.Owner.IsTrustSuspended)
+            .Where(item => item.Id == businessId && item.VerificationStatus == BusinessVerificationStatus.Verified && item.Tenant.IsActive && item.Owner.IsActive && !item.Owner.IsTrustSuspended)
             .Select(item => new BusinessDetailCandidate
             {
                 BusinessId = item.Id,
@@ -110,7 +113,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
         var employees = await _context.Employees
             .IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(employee => employee.TenantId == business.TenantId && employee.IsActive)
+            .Where(employee => employee.TenantId == business.TenantId && employee.IsActive && employee.User.IsActive && !employee.User.IsTrustSuspended)
             .OrderBy(employee => employee.User.FirstName)
             .ThenBy(employee => employee.User.LastName)
             .Select(employee => new PublicEmployeeDto
@@ -118,7 +121,8 @@ public sealed class DiscoveryManager : IDiscoveryManager
                 Id = employee.Id,
                 FirstName = employee.User.FirstName,
                 LastName = employee.User.LastName,
-                Title = employee.Title
+                Title = employee.Title,
+                Biography = employee.Biography
             })
             .ToListAsync();
         var services = await _context.EmployeeServices
@@ -127,6 +131,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
             .Where(service =>
                 service.TenantId == business.TenantId &&
                 service.IsActive &&
+                service.Employee.IsActive && service.Employee.User.IsActive && !service.Employee.User.IsTrustSuspended &&
                 service.ApprovalStatus == ServiceApprovalStatus.Approved)
             .OrderBy(service => service.EmployeeId)
             .ThenBy(service => service.ServiceName)
@@ -135,6 +140,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
                 Id = service.Id,
                 EmployeeId = service.EmployeeId,
                 ServiceName = service.ServiceName,
+                Description = service.Description,
                 DurationInMinutes = service.DurationInMinutes!.Value,
                 BufferInMinutes = service.BufferInMinutes!.Value,
                 Price = service.Price!.Value
@@ -172,8 +178,16 @@ public sealed class DiscoveryManager : IDiscoveryManager
                 })
             .ToList();
 
+        var profile = await _context.Businesses.AsNoTracking().SingleAsync(x => x.Id == businessId);
+        var media = await _context.MarketplaceMedia.AsNoTracking().Where(x => x.BusinessId == businessId && x.TenantId == business.TenantId && x.IsActive)
+            .Select(x => new MediaItemDto(x.Id, x.Kind, x.EmployeeId, "/api/marketplace/media/" + x.Id)).ToListAsync();
+        foreach (var employee in employees) employee.PhotoUrl = media.FirstOrDefault(x => x.EmployeeId == employee.Id)?.Url;
         return new PublicBusinessDetailDto
         {
+            CategoryId = profile.CategoryId, Description = profile.Description, Phone = profile.Phone,
+            WebsiteUrl = profile.WebsiteUrl, InstagramUrl = profile.InstagramUrl,
+            Amenities = profile.Amenities.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            Media = media.Where(x => x.EmployeeId == null).ToArray(),
             BusinessId = business.BusinessId,
             BusinessName = business.BusinessName,
             Category = business.Category,
@@ -183,12 +197,12 @@ public sealed class DiscoveryManager : IDiscoveryManager
             Street = business.Street,
             AddressDetail = business.AddressDetail,
             TimeZoneId = business.TimeZoneId,
-            LogoUrl = business.LogoUrl,
+            LogoUrl = media.FirstOrDefault(x => x.Kind == "logo")?.Url ?? business.LogoUrl,
             Latitude = business.Location.Y,
             Longitude = business.Location.X,
             AverageRating = business.AverageRating,
             ReviewCount = business.ReviewCount,
-            IsOpenNow = IsOpenAt(business.TimeZoneId, openingHours, _timeProvider.GetUtcNow()),
+            IsOpenNow = !(await ClosedBusinessesAt([businessId], _timeProvider.GetUtcNow())).Contains(businessId) && IsOpenAt(business.TimeZoneId, openingHours, _timeProvider.GetUtcNow()),
             OpeningHours = publicHours,
             Employees = employees
         };
@@ -202,12 +216,16 @@ public sealed class DiscoveryManager : IDiscoveryManager
     {
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
+            // Turkish accent/case normalization stays in SQL, with a fixed collation.
             var search = request.Search.Trim();
             query = query.Where(business =>
-                business.Name.Contains(search) ||
-                business.Category.Contains(search) ||
-                business.Neighborhood.Contains(search));
+                EF.Functions.Collate(business.Name, "Turkish_100_CI_AI").Contains(search) ||
+                EF.Functions.Collate(business.Category, "Turkish_100_CI_AI").Contains(search) ||
+                EF.Functions.Collate(business.Neighborhood, "Turkish_100_CI_AI").Contains(search));
         }
+
+        if (!string.IsNullOrWhiteSpace(request.CategoryId)) query = query.Where(x => x.CategoryId == request.CategoryId);
+        if (request.MinimumRating.HasValue) query = query.Where(x => x.AverageRating >= request.MinimumRating.Value);
 
         if (!string.IsNullOrWhiteSpace(request.Category))
         {
@@ -218,13 +236,13 @@ public sealed class DiscoveryManager : IDiscoveryManager
         if (!string.IsNullOrWhiteSpace(request.City))
         {
             var city = request.City.Trim();
-            query = query.Where(business => business.City == city);
+            query = query.Where(business => EF.Functions.Collate(business.City, "Turkish_100_CI_AI") == city);
         }
 
         if (!string.IsNullOrWhiteSpace(request.District))
         {
             var district = request.District.Trim();
-            query = query.Where(business => business.District == district);
+            query = query.Where(business => EF.Functions.Collate(business.District, "Turkish_100_CI_AI") == district);
         }
 
         if (origin is not null && radiusKilometers.HasValue)
@@ -273,6 +291,17 @@ public sealed class DiscoveryManager : IDiscoveryManager
             ReviewCount = business.ReviewCount,
             DistanceMeters = business.Location.Distance(origin)
         });
+    }
+
+    private async Task<HashSet<Guid>> ClosedBusinessesAt(IEnumerable<Guid> businessIds, DateTimeOffset now)
+    {
+        var ids = businessIds.Distinct().ToArray();
+        if (ids.Length == 0) return [];
+        return (await (from b in _context.Businesses.AsNoTracking()
+            join e in _context.AvailabilityExceptions.IgnoreQueryFilters().AsNoTracking() on b.TenantId equals e.TenantId
+            where ids.Contains(b.Id) && e.IsActive && e.Kind == AvailabilityExceptionKind.BusinessClosure &&
+                e.StartsAtUtc <= now.UtcDateTime && e.EndsAtUtc > now.UtcDateTime
+            select b.Id).Distinct().ToListAsync()).ToHashSet();
     }
 
     private async Task<Dictionary<Guid, IReadOnlyList<BusinessOpeningHour>>> GetOpeningHoursAsync(
@@ -402,8 +431,12 @@ public sealed class DiscoveryManager : IDiscoveryManager
             ? new Point(longitude.Value, latitude.Value) { SRID = 4326 }
             : null;
 
-    private static void ValidateSearchRequest(BusinessSearchRequestDto request)
+    internal static void ValidateSearchRequest(BusinessSearchRequestDto request)
     {
+        if ((!string.IsNullOrWhiteSpace(request.CategoryId) && !MarketplaceCatalog.IsCategory(request.CategoryId)) ||
+            (request.MinimumRating.HasValue && (!double.IsFinite(request.MinimumRating.Value) || request.MinimumRating is < 0 or > 5)) ||
+            request.Search?.Length > 200 || request.Category?.Length > 100 || request.City?.Length > 100 || request.District?.Length > 100)
+            throw new RequestValidationException("Invalid marketplace filters.");
         var hasLatitude = request.Latitude.HasValue;
         var hasLongitude = request.Longitude.HasValue;
         if (hasLatitude != hasLongitude)

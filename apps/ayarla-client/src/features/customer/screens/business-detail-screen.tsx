@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -10,10 +11,15 @@ import { AppTopBar } from '@/components/ui/app-top-bar';
 import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
+import { ProfileExtras } from '@/features/marketplace/components/profile-extras';
+import { reservationPath } from '@/features/marketplace/navigation';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
+import { mediaUrl } from '@/services/api/marketplace-api';
 import { queryKeys } from '@/services/query/query-keys';
+import { useOptionalSessionQueryScope } from '@/services/query/use-session-query-scope';
+import { useSessionStore } from '@/services/session/session-store';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 
 const dayNames = [
@@ -30,6 +36,10 @@ export function BusinessDetailScreen() {
   const { businessId } = useLocalSearchParams<{ businessId: string }>();
   const router = useRouter();
   const theme = useAppTheme();
+  const scope = useOptionalSessionQueryScope();
+  const status = useSessionStore(s => s.status);
+  const customer = status === 'authenticated' && scope?.mode === 'customer';
+  const continueAsCustomer = (target: Href) => router.push(customer ? target : `${status === 'authenticated' ? '/select-access' : '/sign-in'}?next=${encodeURIComponent(String(target))}` as Href);
   const business = useQuery({
     enabled: Boolean(businessId),
     queryFn: ({ signal }) => customerApi.getBusiness(businessId, signal),
@@ -82,6 +92,7 @@ export function BusinessDetailScreen() {
       />
 
       <View style={styles.hero}>
+        {mediaUrl(detail.logoUrl) ? <Image source={mediaUrl(detail.logoUrl)} contentFit="cover" accessibilityLabel={`${detail.businessName} logosu`} style={{ width: 88, height: 88, borderRadius: 20 }} /> : null}
         <SectionHeading
           description={`${detail.neighborhood}, ${detail.district}, ${detail.city}`}
           title={detail.businessName}
@@ -103,7 +114,7 @@ export function BusinessDetailScreen() {
         <AppButton
           label="İşletmeye mesaj gönder"
           loading={conversation.isPending}
-          onPress={() => conversation.mutate()}
+          onPress={() => customer ? conversation.mutate() : continueAsCustomer(`/business/${businessId}` as Href)}
           variant="secondary"
         />
         {conversationError ? (
@@ -113,6 +124,8 @@ export function BusinessDetailScreen() {
         ) : null}
       </View>
 
+      <ProfileExtras key={`${detail.businessId}:${scope?.sessionEpoch ?? 'guest'}`} detail={detail} />
+
       <View style={styles.section}>
         <SectionHeading
           description="Hizmete göre saatli randevu oluştur veya canlı sıraya katıl."
@@ -121,6 +134,7 @@ export function BusinessDetailScreen() {
         {detail.employees.map((employee) => (
           <AppCard key={employee.id} style={styles.employeeCard}>
             <View style={styles.employeeHeading}>
+              {mediaUrl(employee.photoUrl) ? <Image source={mediaUrl(employee.photoUrl)} contentFit="cover" accessibilityLabel={`${employee.firstName} profil fotoğrafı`} style={{ width: 64, height: 64, borderRadius: 32 }} /> : null}
               <View style={styles.grow}>
                 <AppText variant="heading">
                   {employee.firstName} {employee.lastName}
@@ -130,6 +144,7 @@ export function BusinessDetailScreen() {
                 </AppText>
               </View>
             </View>
+            {employee.biography ? <AppText muted>{employee.biography}</AppText> : null}
             {employee.services.length === 0 ? (
               <AppText muted>Bu çalışan için aktif hizmet bulunmuyor.</AppText>
             ) : null}
@@ -137,6 +152,7 @@ export function BusinessDetailScreen() {
               <View key={service.id} style={[styles.serviceRow, { borderTopColor: theme.border }]}>
                 <View style={styles.grow}>
                   <AppText variant="bodyStrong">{service.serviceName}</AppText>
+                  {service.description ? <AppText muted>{service.description}</AppText> : null}
                   <AppText muted variant="caption">
                     {service.durationInMinutes} dk · {formatCurrency(service.price)}
                   </AppText>
@@ -144,20 +160,11 @@ export function BusinessDetailScreen() {
                 <AppButton
                   label="Randevu al"
                   onPress={() =>
-                    router.push({
-                      pathname: '/customer/business/[businessId]/book',
-                      params: {
-                        businessId: detail.businessId,
-                        employeeId: employee.id,
-                        serviceId: service.id,
-                      },
-                    } as Href)
+                    continueAsCustomer(reservationPath(detail.businessId, employee.id, service.id))
                   }
                   variant="ghost"
                 />
-                {service.queueEnabled ? <AppButton label="Canlı sıraya katıl" variant="secondary" onPress={() => router.push({
-                  pathname: '/customer/business/[businessId]/queue', params: { businessId: detail.businessId,
-                    employeeId: employee.id, serviceId: service.id } } as Href)} /> : null}
+                {service.queueEnabled ? <AppButton label="Canlı sıraya katıl" variant="secondary" onPress={() => continueAsCustomer(reservationPath(detail.businessId, employee.id, service.id, true))} /> : null}
               </View>
             ))}
           </AppCard>
@@ -201,7 +208,7 @@ export function BusinessDetailScreen() {
               <AppText variant="bodyStrong">{'★'.repeat(review.rating)}</AppText>
             </View>
             {review.comment ? <AppText>{review.comment}</AppText> : null}
-            <AppButton label="Yorumu şikâyet et" variant="ghost" onPress={() => router.push(`/trust-center?kind=Review&targetId=${encodeURIComponent(review.id)}` as Href)} />
+            {customer ? <AppButton label="Yorumu şikâyet et" variant="ghost" onPress={() => router.push(`/trust-center?kind=Review&targetId=${encodeURIComponent(review.id)}` as Href)} /> : null}
             <AppText muted variant="caption">
               {formatDateTime(review.createdAt, detail.timeZoneId)}
             </AppText>

@@ -15,6 +15,7 @@ public class Employee : BaseEntity, ITenantOwned
     public Guid UserId { get; private set; }
     public AppUser User { get; private set; } = null!;
     public string Title { get; private set; } = string.Empty;
+    public string Biography { get; set; } = "";
     public long BookingRevision { get; private set; }
     public long AttendanceRevision { get; private set; }
     public Ayarla.Domain.Enums.BusinessPermission OperationPermissions { get; private set; }

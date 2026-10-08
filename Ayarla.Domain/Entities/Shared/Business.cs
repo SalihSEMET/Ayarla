@@ -19,6 +19,12 @@ public class Business : BaseEntity
     public AppUser Owner { get; set; } = null!;
     public string Name { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
+    public string CategoryId { get; set; } = "other";
+    public string Description { get; set; } = "";
+    public string? Phone { get; set; }
+    public string? WebsiteUrl { get; set; }
+    public string? InstagramUrl { get; set; }
+    public string Amenities { get; set; } = "";
     public Point Location { get; set; } = null!;
     public string City { get; set; } = string.Empty;
     public string District { get; set; } = string.Empty;

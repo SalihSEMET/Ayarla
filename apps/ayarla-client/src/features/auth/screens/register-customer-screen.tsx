@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useRouter } from 'expo-router';
+import { Link, useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
 import { AppTextField } from '@/components/ui/app-text-field';
 import { spacing } from '@/constants/theme';
+import { marketplaceReturn } from '@/features/marketplace/navigation';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { getSessionHome } from '@/services/session/session-routing';
 import { useSessionStore } from '@/services/session/session-store';
@@ -33,6 +34,8 @@ type RegisterValues = z.infer<typeof registerSchema>;
 
 export function RegisterCustomerScreen() {
   const router = useRouter();
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  const target = marketplaceReturn(next);
   const theme = useAppTheme();
   const registerCustomer = useSessionStore((state) => state.registerCustomer);
   const busy = useSessionStore((state) => state.busy);
@@ -56,7 +59,7 @@ export function RegisterCustomerScreen() {
   const onSubmit = handleSubmit(async ({ passwordConfirmation: _, ...values }) => {
     try {
       await registerCustomer(values);
-      router.replace(getSessionHome(useSessionStore.getState().mode));
+      router.replace(target ?? getSessionHome(useSessionStore.getState().mode));
     } catch (error) {
       applyApiFieldValidationErrors<RegisterValues>(error, setError, [
         'firstName',
@@ -76,7 +79,7 @@ export function RegisterCustomerScreen() {
             <AppText muted variant="caption">
               Zaten hesabın var mı?
             </AppText>
-            <Link href="/sign-in" style={{ color: theme.primary }}>
+            <Link href={(target ? `/sign-in?next=${encodeURIComponent(String(target))}` : '/sign-in') as Href} style={{ color: theme.primary }}>
               Giriş yap
             </Link>
           </View>

@@ -60,6 +60,7 @@ export default function WelcomeScreen() {
             buluşturan yeni nesil platform.
           </AppText>
           <View style={styles.heroActions}>
+            <AppButton label="İşletmeleri keşfet" onPress={() => router.push('/discover' as import('expo-router').Href)} />
             <AppButton label="Giriş yap" onPress={() => router.push('/sign-in')} />
             <AppButton
               label="Hesap oluştur"

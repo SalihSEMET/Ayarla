@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useRouter, type Href } from 'expo-router';
+import { Link, useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
 import { AppTextField } from '@/components/ui/app-text-field';
 import { spacing } from '@/constants/theme';
+import { marketplaceReturn } from '@/features/marketplace/navigation';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { getSessionHome } from '@/services/session/session-routing';
 import { useSessionStore } from '@/services/session/session-store';
@@ -26,6 +27,8 @@ type SignInValues = z.infer<typeof signInSchema>;
 
 export function SignInScreen() {
   const router = useRouter();
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  const target = marketplaceReturn(next);
   const theme = useAppTheme();
   const login = useSessionStore((state) => state.login);
   const busy = useSessionStore((state) => state.busy);
@@ -43,7 +46,8 @@ export function SignInScreen() {
   const onSubmit = handleSubmit(async (values) => {
     try {
       await login(values);
-      router.replace(getSessionHome(useSessionStore.getState().mode));
+      const mode = useSessionStore.getState().mode;
+      router.replace(target ? mode === 'customer' ? target : `/select-access?next=${encodeURIComponent(String(target))}` as Href : getSessionHome(mode));
     } catch (error) {
       applyApiFieldValidationErrors<SignInValues>(error, setError, [
         'email',
@@ -60,7 +64,7 @@ export function SignInScreen() {
           <AppText muted variant="caption">
             Henüz hesabın yok mu?
           </AppText>
-          <Link href="/register" style={{ color: theme.primary }}>
+          <Link href={(target ? `/register?next=${encodeURIComponent(String(target))}` : '/register') as Href} style={{ color: theme.primary }}>
             Hesap oluştur
           </Link>
         </View>

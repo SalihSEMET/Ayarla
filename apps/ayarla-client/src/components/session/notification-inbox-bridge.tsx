@@ -14,6 +14,7 @@ export function NotificationInboxBridge() {
   const reconcile = useCallback(async () => {
     if (!scope || !isCurrentSessionQueryScope(scope)) return;
     await queryClient.invalidateQueries({ queryKey: queryKeys.inbox.all(scope) });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all(scope) });
   }, [queryClient, scope]);
   const configureConnection = useCallback((connection: HubConnection) => {
     const receive = (notification: InboxNotification) => {

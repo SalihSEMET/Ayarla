@@ -1,5 +1,14 @@
 # E-posta akışları — 2026-10-07 devam kaydı
 
+> 2026-10-08 güncellemesi: Kullanıcının yeni sağladığı uygulama şifresi gizli
+> girişle yerel User Secrets'e kaydedildi; API açılış ortamı dahil beş Gmail
+> durumunun tamamı True okundu. Ayarla DB'si yedeklenip 19 migration ile temiz
+> kuruldu; kullanıcı manuel kontrol için sunucuların açılmasını istedi.
+> Güncel operasyon ve kurtarma yolu:
+> [2026-10-08 kurulum/sıfırlama kaydı](development-database-reset-2026-10-08.md).
+> Aşağıdaki eski kapalı yapılandırma notları tarihsel kayıttır; önceki okuma
+> farkının kök nedeni hâlâ kanıtlanmış değildir. Agent SMTP/HTTP/UI testi yapmadı.
+
 ## Kullanıcı isteği ve sınırlar
 
 7. adımdan önce gerçek Gmail doğrulama e-postaları ve e-postadaki kodla şifre

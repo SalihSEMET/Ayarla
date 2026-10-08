@@ -18,6 +18,6 @@ public class TenantAppointmentDto
     public DateTime ApprovalDeadlineAtUtc { get; set; }
     public DateTime CancelUntilUtc { get; set; }
     public IReadOnlyList<AppointmentLifecycleAction> AllowedActions { get; set; } = [];
-    public decimal TotalPrice { get; set; }
+    public decimal? TotalPrice { get; set; }
     public string? CustomerNote { get; set; }
 }

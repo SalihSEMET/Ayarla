@@ -14,7 +14,8 @@ internal static class QueueWindowResolver
         EmployeeServiceEntity service,
         EmployeeQueuePolicy? policy,
         IReadOnlyCollection<EmployeeSchedule> schedules,
-        DateTime nowUtc)
+        DateTime nowUtc,
+        IReadOnlyCollection<AvailabilityException>? exceptions = null)
     {
         var timeZone = TimeZoneInfo.FindSystemTimeZoneById(business.TimeZoneId);
         var localNow = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, timeZone);
@@ -26,6 +27,11 @@ internal static class QueueWindowResolver
         }
 
         var period = policy.ResolvePeriod(TimeOnly.FromDateTime(localNow));
+        var relevantExceptions = (exceptions ?? []).Where(x => x.IsActive && x.TenantId == business.TenantId &&
+            (x.EmployeeId == null || x.EmployeeId == service.EmployeeId)).ToArray();
+        if (relevantExceptions.Any(x => x.Overlaps(nowUtc, nowUtc.AddTicks(1))))
+            return new QueueWindow(date, period, null, null,
+                relevantExceptions.Any(x => x.EmployeeId == null && x.Overlaps(nowUtc, nowUtc.AddTicks(1))) ? "business-closed" : "employee-unavailable");
         if (!business.IsActive || !business.Tenant.IsActive)
         {
             return new QueueWindow(date, period, null, null, "business-closed");
@@ -91,11 +97,15 @@ internal static class QueueWindowResolver
             }
         }
 
+        var end = Min(Min(policyEnd, activeShift.End), openInterval.Value.EndAtUtc.UtcDateTime);
+        var nextException = relevantExceptions.Where(x => x.StartsAtUtc > nowUtc && x.StartsAtUtc < end)
+            .Select(x => (DateTime?)x.StartsAtUtc).Min();
+        if (nextException.HasValue) end = nextException.Value;
         return new QueueWindow(
             date,
             period,
             Max(Max(policyStart, activeShift.Start), openInterval.Value.StartAtUtc.UtcDateTime),
-            Min(Min(policyEnd, activeShift.End), openInterval.Value.EndAtUtc.UtcDateTime),
+            end,
             null);
     }
 

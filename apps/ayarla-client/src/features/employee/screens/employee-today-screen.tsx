@@ -148,7 +148,7 @@ export function EmployeeTodayScreen() {
                   <AppText variant="bodyStrong">{appointment.customerName}</AppText>
                   <AppText muted>{appointment.serviceName}</AppText>
                   <AppText muted variant="caption">
-                    {formatCurrency(appointment.totalPrice)}
+                    {appointment.totalPrice !== null ? formatCurrency(appointment.totalPrice) : 'Fiyat görüntüleme yetkisi yok'}
                   </AppText>
                   {appointment.customerNote ? (
                     <AppText variant="caption">Not: {appointment.customerNote}</AppText>

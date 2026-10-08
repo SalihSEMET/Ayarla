@@ -13,5 +13,6 @@ public enum AppointmentStatusReason
     ManualNoShow = 9,
     AutomaticNoShow = 10,
     ApprovalExpired = 11,
-    LegacyImport = 12
+    LegacyImport = 12,
+    Rescheduled = 13
 }

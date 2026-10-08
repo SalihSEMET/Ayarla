@@ -50,6 +50,7 @@ public partial class AppDbContext : DbContext
         ConfigureNotificationModel(modelBuilder);
         ConfigureIdentityTrustModel(modelBuilder);
         ConfigureTrustOperationsModel(modelBuilder);
+        ConfigureBusinessOperationsModel(modelBuilder);
         ConfigureCommonRules(modelBuilder);
     }
 
@@ -227,7 +228,7 @@ public partial class AppDbContext : DbContext
                 table.HasCheckConstraint(
                     "CK_Appointments_StatusReason",
                     "[StatusReason] = 12 OR " +
-                    "([Status] = 1 AND [StatusReason] = 1) OR " +
+                    "([Status] = 1 AND [StatusReason] IN (1, 13)) OR " +
                     "([Status] = 2 AND [StatusReason] = 2) OR " +
                     "([Status] = 3 AND [StatusReason] = 8) OR " +
                     "([Status] = 4 AND [StatusReason] IN (3, 4, 5, 11)) OR " +
@@ -263,6 +264,7 @@ public partial class AppDbContext : DbContext
                     "CK_AppointmentStatusHistories_Reason",
                     "[Reason] = 12 OR " +
                     "([FromStatus] IS NULL AND [ToStatus] = 1 AND [Reason] = 1) OR " +
+                    "([FromStatus] = 2 AND [ToStatus] = 1 AND [Reason] = 13) OR " +
                     "([ToStatus] = 2 AND [Reason] = 2) OR " +
                     "([ToStatus] = 3 AND [Reason] = 8) OR " +
                     "([ToStatus] = 4 AND [Reason] IN (3, 4, 5, 11)) OR " +
@@ -669,7 +671,7 @@ public partial class AppDbContext : DbContext
             .Property(x => x.DeliveredAtUtc)
             .HasConversion(utcDateTimeConverter);
         modelBuilder.Entity<AppointmentReminder>()
-            .HasIndex(x => new { x.TenantId, x.AppointmentId, x.Type })
+            .HasIndex(x => new { x.TenantId, x.AppointmentId, x.Type, x.ScheduleRevision })
             .IsUnique();
         modelBuilder.Entity<AppointmentReminder>()
             .HasIndex(x => new { x.Status, x.BackgroundJobId, x.DueAtUtc });

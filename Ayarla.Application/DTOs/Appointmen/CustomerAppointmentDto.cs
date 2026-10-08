@@ -25,4 +25,6 @@ public sealed class CustomerAppointmentDto
     public string? CustomerNote { get; set; }
     public bool CanCancel { get; set; }
     public bool CanReview { get; set; }
+    public bool CanReschedule { get; set; }
+    public string Version { get; set; } = string.Empty;
 }

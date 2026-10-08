@@ -1,5 +1,10 @@
 # E-posta akışları — 2026-10-07 devam kaydı
 
+> Yeni ürün kararı — 2026-10-08: eğitim/portföy projesi, halka açılmayacak.
+> Kullanıcı 7. paketi atlayıp 8. pakete izin verdi. Güncel operasyon geliştirmesi,
+> migration ve çalışma sınırları: [8. adım devam/teslim kaydı](step-08-business-operations.md).
+> Eski e-posta test izni sonraki adımlara taşınmaz; sunucular kapalı kalır.
+
 > En son durum — 2026-10-08 e-posta hata düzeltmesi: 587/STARTTLS bağlantısı
 > zaman aşımına uğruyordu; aynı kimlik bilgileri 465/TLS üzerinden doğrulandı.
 > Güvenli port desteği, tanılama ve reset/refresh kilit sırası düzeltildi.

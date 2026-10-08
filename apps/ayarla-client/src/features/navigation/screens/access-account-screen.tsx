@@ -11,7 +11,7 @@ import { spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { useSessionStore } from '@/services/session/session-store';
 
-export function AccessAccountScreen({ roleLabel }: { roleLabel: string }) {
+export function AccessAccountScreen({ roleLabel, operationsHref }: { roleLabel: string; operationsHref?: Href }) {
   const router = useRouter();
   const theme = useAppTheme();
   const error = useSessionStore((state) => state.error);
@@ -40,6 +40,7 @@ export function AccessAccountScreen({ roleLabel }: { roleLabel: string }) {
       </View>
       <AppCard style={styles.card}>
         <AppText variant="heading">{session?.email}</AppText>
+        {operationsHref ? <AppButton label="İşletme operasyonları ve yetkilerim" variant="secondary" onPress={() => router.push(operationsHref)} /> : null}
         <AppButton label="Hesap güvenliği ve cihaz oturumları" variant="secondary" onPress={() => router.push('/account-security' as Href)} />
         <AppButton label="Güven merkezi, davetler ve itirazlar" variant="secondary" onPress={() => router.push('/trust-center' as Href)} />
         <AppText muted variant="caption">

@@ -425,13 +425,16 @@ public sealed class QueueManager : IQueueManager
         var schedules = await _context.EmployeeSchedules.IgnoreQueryFilters().AsNoTracking()
             .Where(item => item.TenantId == business.TenantId && item.EmployeeId == service.EmployeeId && item.IsActive && item.WorkDate == date)
             .ToListAsync();
-        return new QueueReference(business, service, policy, schedules);
+        var exceptions = await _context.AvailabilityExceptions.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.IsActive && x.TenantId == business.TenantId && (x.EmployeeId == null || x.EmployeeId == service.EmployeeId))
+            .ToListAsync();
+        return new QueueReference(business, service, policy, schedules, exceptions);
     }
 
     private Task<Business> GetTenantBusinessAsync(Guid tenantId) => _context.Businesses.IgnoreQueryFilters().AsNoTracking()
         .SingleAsync(item => item.TenantId == tenantId);
     private QueueWindow ResolveWindow(QueueReference reference, DateTime? atUtc = null) => QueueWindowResolver.Resolve(
-        reference.Business, reference.Service, reference.Policy, reference.Schedules, atUtc ?? UtcNow());
+        reference.Business, reference.Service, reference.Policy, reference.Schedules, atUtc ?? UtcNow(), reference.Exceptions);
     private static void EnsureOpen(QueueWindow window)
     {
         if (!window.IsOpen)
@@ -586,7 +589,7 @@ public sealed class QueueManager : IQueueManager
         AfternoonQuota = policy.AfternoonQuota, AfternoonStartsAt = policy.AfternoonStartsAt
     };
     private sealed record QueueReference(Business Business, EmployeeServiceEntity Service,
-        EmployeeQueuePolicy? Policy, IReadOnlyCollection<EmployeeSchedule> Schedules);
+        EmployeeQueuePolicy? Policy, IReadOnlyCollection<EmployeeSchedule> Schedules, IReadOnlyCollection<AvailabilityException> Exceptions);
     private sealed record WaitEstimate(int People, int Minutes);
     private enum StaffQueueAction { Start, Complete, Recall, NoShow, Return }
     private sealed class NoOpPushNotificationGateway : IUserPushNotificationGateway

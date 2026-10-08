@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -209,6 +209,7 @@ export function OwnerMoreScreen() {
   return (
     <AppScreen>
       <AppTopBar eyebrow="İşletme yöneticisi" title="İşletme ayarları" />
+      <AppButton label="Takvim, çalışma programı ve personel yetkileri" variant="secondary" onPress={() => router.push('/owner/operations' as Href)} />
       <View style={styles.hero}>
         <SectionHeading
           description={profile.data ? `${profile.data.category} · ${profile.data.district}` : undefined}

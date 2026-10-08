@@ -65,6 +65,11 @@ const adminRoot = (scope: SessionQueryScope) =>
   [...sessionScope(scope), 'admin'] as const;
 
 export const queryKeys = {
+  operations: {
+    all: (scope: SessionQueryScope) => [...sessionScope(scope), 'operations'] as const,
+    resource: (scope: SessionQueryScope, name: string, ...filters: (string | number | null)[]) =>
+      [...sessionScope(scope), 'operations', name, ...filters] as const,
+  },
   trust: {
     all: (scope: SessionQueryScope) => [...sessionScope(scope), 'trust'] as const,
     invitations: (scope: SessionQueryScope, owner: boolean, token?: string) => [...sessionScope(scope), 'trust', 'invitations', owner, token ?? 'inbox'] as const,

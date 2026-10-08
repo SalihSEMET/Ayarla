@@ -95,6 +95,9 @@ public sealed class QueueLifecycleService : IQueueLifecycleService
             .Where(item => item.TenantId == tenantId && item.EmployeeId == employeeId && item.IsActive &&
                 queueDates.Contains(item.WorkDate))
             .ToListAsync(cancellationToken);
+        var exceptions = await _context.AvailabilityExceptions.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.IsActive && x.TenantId == tenantId && (x.EmployeeId == null || x.EmployeeId == employeeId))
+            .ToListAsync(cancellationToken);
         var processed = 0;
         foreach (var entry in entries)
         {
@@ -109,7 +112,7 @@ public sealed class QueueLifecycleService : IQueueLifecycleService
             policies.TryGetValue(entry.EmployeeQueuePolicyId, out var policy);
             var service = services[entry.EmployeeServiceId];
             var joinedWindow = QueueWindowResolver.Resolve(
-                business, service, policy, schedules, AsUtc(entry.JoinedAtUtc));
+                business, service, policy, schedules, AsUtc(entry.JoinedAtUtc), exceptions);
             if (!entry.WindowEndsAtUtc.HasValue && joinedWindow.IsOpen &&
                 joinedWindow.EndsAtUtc > entry.JoinedAtUtc &&
                 (!entry.CalledAtUtc.HasValue || joinedWindow.EndsAtUtc > entry.CalledAtUtc))

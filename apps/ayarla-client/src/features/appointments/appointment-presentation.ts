@@ -54,6 +54,7 @@ const reasonLabels = {
   [AppointmentStatusReason.AutomaticNoShow]: 'Otomatik olarak katılmadı işaretlendi',
   [AppointmentStatusReason.ApprovalExpired]: 'Onay süresi doldu',
   [AppointmentStatusReason.LegacyImport]: 'Eski kayıt aktarıldı',
+  [AppointmentStatusReason.Rescheduled]: 'Randevu taşındı; yeniden onay bekliyor',
 } satisfies Record<AppointmentStatusReason, string>;
 
 const activeStatuses = new Set<AppointmentStatus>([

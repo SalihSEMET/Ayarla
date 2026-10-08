@@ -69,6 +69,7 @@ public sealed class AppointmentReminderDispatcher : IAppointmentReminderDispatch
             select new
             {
                 appointment.Status,
+                appointment.StartAtUtc,
                 AppointmentIsActive = appointment.IsActive,
                 BusinessIsActive = business.IsActive,
                 Notification = new AppointmentReminderNotification(
@@ -82,7 +83,7 @@ public sealed class AppointmentReminderDispatcher : IAppointmentReminderDispatch
                     reminder.Type)
             })
             .SingleAsync(cancellationToken);
-        if (!notification.AppointmentIsActive ||
+        if (notification.StartAtUtc != reminder.AppointmentStartAtUtc || !notification.AppointmentIsActive ||
             !notification.BusinessIsActive ||
             notification.Status != AppointmentStatus.Approved)
         {

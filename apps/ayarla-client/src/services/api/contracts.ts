@@ -355,6 +355,7 @@ export enum AppointmentStatusReason {
   AutomaticNoShow = 10,
   ApprovalExpired = 11,
   LegacyImport = 12,
+  Rescheduled = 13,
 }
 
 export type AppointmentLifecycleTransitionRequest = {
@@ -384,6 +385,8 @@ export type CustomerAppointment = {
   customerNote: string | null;
   canCancel: boolean;
   canReview: boolean;
+  canReschedule?: boolean;
+  version?: string;
 };
 
 export type Review = {
@@ -508,7 +511,7 @@ export type TenantAppointment = {
   approvalDeadlineAtUtc: IsoDateTime;
   cancelUntilUtc: IsoDateTime;
   allowedActions: AppointmentLifecycleAction[];
-  totalPrice: number;
+  totalPrice: number | null;
   customerNote: string | null;
 };
 

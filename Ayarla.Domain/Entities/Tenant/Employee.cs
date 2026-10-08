@@ -17,6 +17,15 @@ public class Employee : BaseEntity, ITenantOwned
     public string Title { get; private set; } = string.Empty;
     public long BookingRevision { get; private set; }
     public long AttendanceRevision { get; private set; }
+    public Ayarla.Domain.Enums.BusinessPermission OperationPermissions { get; private set; }
+
+    public void SetOperationPermissions(Ayarla.Domain.Enums.BusinessPermission permissions, DateTime nowUtc)
+    {
+        if ((permissions & ~Ayarla.Domain.Enums.BusinessPermission.All) != 0 || nowUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Invalid operational permissions or timestamp.");
+        OperationPermissions = permissions;
+        UpdatedAt = nowUtc;
+    }
     public ICollection<EmployeeService> Services { get; private set; } = new List<EmployeeService>();
     public ICollection<EmployeeSchedule> Schedules { get; private set; } = new List<EmployeeSchedule>();
     public ICollection<Appointment> Appointments { get; private set; } = new List<Appointment>();

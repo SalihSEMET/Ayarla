@@ -21,6 +21,7 @@ export function NotificationInboxBridge() {
       void reconcile();
       void queryClient.invalidateQueries({ queryKey: queryKeys.chat.all(scope) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.queue.all(scope) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.operations.all(scope) });
       if (scope.mode === 'customer') void queryClient.invalidateQueries({ queryKey: queryKeys.customer.appointments(scope) });
       if (scope.mode === 'owner') void queryClient.invalidateQueries({ queryKey: queryKeys.owner.all(scope) });
       if (scope.mode === 'employee') void queryClient.invalidateQueries({ queryKey: queryKeys.employee.appointments.all(scope) });

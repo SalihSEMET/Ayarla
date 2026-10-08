@@ -230,7 +230,7 @@ export function OwnerDashboardScreen() {
               </View>
               <AppText variant="bodyStrong">{formatDateTime(appointment.startAtUtc, appointment.timeZoneId)}</AppText>
               <AppText muted variant="caption">
-                {formatCurrency(appointment.totalPrice)}
+                {appointment.totalPrice !== null ? formatCurrency(appointment.totalPrice) : 'Fiyat görüntüleme yetkisi yok'}
                 {appointment.customerNote ? ` · Not: ${appointment.customerNote}` : ''}
               </AppText>
               <AppText muted variant="caption">

@@ -29,6 +29,7 @@ using Ayarla.WebAPI.Middleware;
 using Hangfire;
 using Hangfire.SqlServer;
 using Microsoft.AspNetCore.DataProtection;
+using Ayarla.WebAPI.Versioning;
 
 const string clientCorsPolicy = "ClientApplications";
 
@@ -353,7 +354,8 @@ builder.Services.AddCors(options =>
         policy.AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials()
-            .WithExposedHeaders(CorrelationIdMiddleware.HeaderName);
+            .WithExposedHeaders(CorrelationIdMiddleware.HeaderName, "Ayarla-Api-Version",
+                "Ayarla-Supported-Api-Versions", "Ayarla-Legacy-Api");
 
         if (allowedClientOrigins.Length > 0)
         {
@@ -367,7 +369,7 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddAyarlaProblemDetails();
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Conventions.Add(new ApiV1RouteConvention()));
 builder.Services.AddSingleton<LiveRealtimeSessions>();
 builder.Services.AddSingleton<LiveSessionHubFilter>();
 builder.Services.AddSignalR(options =>
@@ -427,6 +429,7 @@ if (!businessOwnerAccessOptions.RequireVerifiedAccount)
     app.Logger.LogWarning("Development-only business owner account assurance is disabled; platform admin and publication checks remain enabled.");
 
 app.UseAyarlaProblemDetails();
+app.UseMiddleware<ApiCompatibilityMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {

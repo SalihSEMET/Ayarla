@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { AppText } from '@/components/ui/app-text';
 import { AppTextField } from '@/components/ui/app-text-field';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
+import { CursorPageControls } from '@/components/ui/cursor-page-controls';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
 import { adminApi } from '@/services/api/admin-api';
@@ -16,26 +17,19 @@ import { ApiError } from '@/services/api/api-client';
 import type { PlatformBusiness } from '@/services/api/contracts';
 import { trustApi } from '@/services/api/trust-api';
 import { queryKeys, type SessionQueryScope } from '@/services/query/query-keys';
+import { useCursorList } from '@/services/query/use-cursor-list';
 import { isCurrentSessionQueryScope, useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 
 export function AdminBusinessesScreen() {
   const queryScope = useSessionQueryScope();
   const [search, setSearch] = useState('');
-  const businesses = useQuery({
-    queryFn: ({ signal }) => adminApi.getBusinesses(signal),
-    queryKey: queryKeys.admin.businesses(queryScope),
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const businesses = useCursorList({
+    queryFn: (cursor, signal) => adminApi.getBusinessesPage(cursor, appliedSearch, signal),
+    queryKey: [...queryKeys.admin.businesses(queryScope), appliedSearch],
   });
-  const normalizedSearch = search.trim().toLocaleLowerCase('tr-TR');
-  const visibleBusinesses = businesses.data?.filter((business) =>
-    [
-      business.businessName,
-      business.category,
-      business.city,
-      business.district,
-      business.ownerEmail,
-    ].some((value) => value.toLocaleLowerCase('tr-TR').includes(normalizedSearch)),
-  );
+  const visibleBusinesses = businesses.data;
 
   return (
     <AppScreen>
@@ -50,8 +44,10 @@ export function AdminBusinessesScreen() {
             label="İşletme ara"
             onChangeText={setSearch}
             placeholder="Ad, kategori, şehir veya e-posta"
+            maxLength={200}
             value={search}
           />
+          <AppButton label="Ara" onPress={() => setAppliedSearch(search.trim())} />
         </View>
       </View>
       {businesses.isPending ? <LoadingState label="İşletmeler yükleniyor…" /> : null}
@@ -101,6 +97,7 @@ export function AdminBusinessesScreen() {
           </AppCard>
         ))}
       </View>
+      <CursorPageControls list={businesses} />
     </AppScreen>
   );
 }

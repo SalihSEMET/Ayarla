@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.Trust;
+using Ayarla.Application.DTOs.Common;
 using Ayarla.Application.Exceptions;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
@@ -34,16 +35,30 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
     }
 
     public async Task<IReadOnlyList<ModerationReportDto>> ListAsync(Guid actor, bool admin)
+        => (await ListCoreAsync(actor, admin, null, CancellationToken.None)).Items;
+
+    public Task<CursorPageDto<ModerationReportDto>> ListPageAsync(Guid actor, bool admin,
+        CursorPageRequestDto request, CancellationToken cancellationToken = default)
+        => ListCoreAsync(actor, admin, request, cancellationToken);
+
+    private async Task<CursorPageDto<ModerationReportDto>> ListCoreAsync(Guid actor, bool admin,
+        CursorPageRequestDto? request, CancellationToken cancellationToken)
     {
         if (admin) await EnsureAdminAsync(actor);
+        var scope = $"moderation:{actor}:{admin}";
+        var cursor = request is null ? null : KeysetPagination.Decode(request, scope);
         var query = context.ModerationReports.AsNoTracking();
         if (!admin) query = query.Where(x => x.ReporterId == actor ||
             (x.TargetKind == "User" && x.TargetId == actor) ||
             (x.TargetKind == "Review" && context.Reviews.IgnoreQueryFilters().Any(r => r.Id == x.TargetId && r.CustomerId == actor)) ||
             (x.TargetKind == "ChatMessage" && context.ChatMessages.IgnoreQueryFilters().Any(m => m.Id == x.TargetId && m.SenderId == actor)));
-        var rows = await query.OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync();
+        if (request is not null) query = KeysetPagination.Seek(query, cursor, x => x.CreatedAt);
+        var rows = await query.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(request is null ? 100 : request.PageSize + 1).ToListAsync(cancellationToken);
+        var page = request is null ? new CursorPageDto<ModerationReport>(rows, null) :
+            KeysetPagination.Page(rows, request, scope, x => x.CreatedAt, x => x.Id);
         var result = new List<ModerationReportDto>();
-        foreach (var report in rows)
+        foreach (var report in page.Items)
         {
             var target = await ResolveTargetAsync(report.TargetKind, report.TargetId, includeArchived: true);
             var canAppeal = report.Status == "Resolved" && report.AppealReason is null &&
@@ -54,7 +69,7 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
                 report.Status, report.Decision, report.DecisionReason, report.AppealReason,
                 report.AppealDecisionReason, report.CreatedAt, canAppeal, admin ? target.Evidence : null));
         }
-        return result;
+        return new(result, page.NextCursor);
     }
 
     public async Task AppealAsync(Guid actor, Guid id, string reason)

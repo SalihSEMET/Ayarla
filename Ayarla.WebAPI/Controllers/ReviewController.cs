@@ -33,4 +33,11 @@ public class ReviewController : ControllerBase
     {
         return Ok(await _reviewManager.GetBusinessReviewsAsync(businessId));
     }
+
+    [HttpGet("business/{businessId:guid}/page")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Discovery)]
+    public async Task<IActionResult> GetReviewsPage(Guid businessId,
+        [FromQuery] Ayarla.Application.DTOs.Common.CursorPageRequestDto request, CancellationToken cancellationToken)
+        => Ok(await _reviewManager.GetBusinessReviewsPageAsync(businessId, request, cancellationToken));
 }

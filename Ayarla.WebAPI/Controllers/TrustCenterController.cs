@@ -13,6 +13,10 @@ namespace Ayarla.WebAPI.Controllers;
 public sealed class TrustCenterController(ModerationService moderation, BusinessTrustService businesses) : ControllerBase
 {
     [HttpGet("reports")] public async Task<IActionResult> Reports() => Ok(await moderation.ListAsync(User.GetRequiredUserId(), false));
+    [HttpGet("reports/page")]
+    public async Task<IActionResult> ReportsPage(
+        [FromQuery] Ayarla.Application.DTOs.Common.CursorPageRequestDto request, CancellationToken cancellationToken)
+        => Ok(await moderation.ListPageAsync(User.GetRequiredUserId(), false, request, cancellationToken));
     [HttpPost("reports")] public async Task<IActionResult> Report(CreateReportDto request) => Ok(new { reportId = await moderation.ReportAsync(User.GetRequiredUserId(), request) });
     [HttpPost("reports/{id:guid}/appeal")] public async Task<IActionResult> Appeal(Guid id, TrustReasonDto request)
     { await moderation.AppealAsync(User.GetRequiredUserId(), id, request.Reason); return NoContent(); }

@@ -17,7 +17,7 @@ jest.mock('@/services/query/use-session-query-scope', () => ({
   useSessionQueryScope: () => ({ mode: 'owner', sessionEpoch: 1, tenantId: 'tenant-a', userId: 'owner-a' }),
 }));
 jest.mock('@/services/api/owner-api', () => ({ ownerApi: {
-  getStats: jest.fn(), getPerformance: jest.fn(), getAppointments: jest.fn(), transitionAppointment: jest.fn(),
+  getStats: jest.fn(), getPerformance: jest.fn(), getAppointmentsPage: jest.fn(), transitionAppointment: jest.fn(),
 } }));
 const api = jest.mocked(ownerApi);
 const clients: QueryClient[] = [];
@@ -36,13 +36,13 @@ describe('owner dashboard response presentation', () => {
     jest.resetAllMocks();
     api.getStats.mockResolvedValue({ totalAppointments: 3, completedAppointments: 2, canceledAppointments: 1, totalRevenue: 900 });
     api.getPerformance.mockResolvedValue([{ employeeName: 'HTTP test specialist', appointmentCount: 3, revenueGenerated: 900 }]);
-    api.getAppointments.mockResolvedValue([{
+    api.getAppointmentsPage.mockResolvedValue({ items: [{
       id: 'appointment-a', customerName: 'HTTP test customer', employeeName: 'HTTP test specialist', serviceName: 'HTTP test service',
       startAtUtc: '2026-09-25T08:00:00Z', endAtUtc: '2026-09-25T08:30:00Z', timeZoneId: 'Europe/Istanbul',
       status: AppointmentStatus.Completed, statusReason: AppointmentStatusReason.ServiceCompleted, statusReasonNote: null,
       statusChangedAtUtc: '2026-09-25T08:30:00Z', approvalDeadlineAtUtc: '2026-09-24T08:00:00Z',
       cancelUntilUtc: '2026-09-25T06:00:00Z', totalPrice: 900, customerNote: null, allowedActions: [],
-    }]);
+    }], nextCursor: null, hasMore: false });
   });
 
   it('renders metrics, employee performance and appointment fields from the API contract', async () => {

@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -7,12 +6,14 @@ import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
+import { CursorPageControls } from '@/components/ui/cursor-page-controls';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
 import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
 import { queryKeys } from '@/services/query/query-keys';
+import { useCursorList } from '@/services/query/use-cursor-list';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatDateTime } from '@/utils/formatters';
 
@@ -23,8 +24,8 @@ type ConversationsScreenProps = {
 export function ConversationsScreen({ audience = 'customer' }: ConversationsScreenProps) {
   const router = useRouter();
   const queryScope = useSessionQueryScope();
-  const conversations = useQuery({
-    queryFn: ({ signal }) => customerApi.getConversations(signal),
+  const conversations = useCursorList({
+    queryFn: (cursor, signal) => customerApi.getConversationsPage(cursor, signal),
     queryKey: queryKeys.chat.conversations(queryScope),
   });
 
@@ -98,6 +99,7 @@ export function ConversationsScreen({ audience = 'customer' }: ConversationsScre
           </Pressable>
         ))}
       </View>
+      <CursorPageControls list={conversations} />
     </AppScreen>
   );
 }

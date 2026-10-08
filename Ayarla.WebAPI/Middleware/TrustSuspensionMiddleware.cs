@@ -14,13 +14,17 @@ public sealed class TrustSuspensionMiddleware(RequestDelegate next)
         {
             var id = http.User.GetRequiredUserId();
             var suspended = await db.Users.AsNoTracking().AnyAsync(x => x.Id == id && x.IsTrustSuspended, http.RequestAborted);
-            var path = http.Request.Path;
-            var appealAccess = path == "/api/trust-center/reports" && HttpMethods.IsGet(http.Request.Method) ||
-                path.StartsWithSegments("/api/trust-center/reports") && path.Value!.EndsWith("/appeal", StringComparison.Ordinal) && HttpMethods.IsPost(http.Request.Method);
-            if (suspended && !path.StartsWithSegments("/api/account-security") &&
-                !path.StartsWithSegments("/api/auth") && !appealAccess)
+            if (suspended && !AllowsSuspendedAccess(http.Request.Path, http.Request.Method))
                 throw new ForbiddenException("Hesabın askıya alındı. Güven merkezi üzerinden kararı inceleyebilir ve itiraz edebilirsin.");
         }
         await next(http);
+    }
+
+    public static bool AllowsSuspendedAccess(PathString path, string method)
+    {
+        if (path.StartsWithSegments("/api/v1", out var remaining)) path = new PathString("/api").Add(remaining);
+        var appealAccess = (path == "/api/trust-center/reports" || path == "/api/trust-center/reports/page") && HttpMethods.IsGet(method) ||
+            path.StartsWithSegments("/api/trust-center/reports") && path.Value!.EndsWith("/appeal", StringComparison.Ordinal) && HttpMethods.IsPost(method);
+        return path.StartsWithSegments("/api/account-security") || path.StartsWithSegments("/api/auth") || appealAccess;
     }
 }

@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.Dashboard;
+using Ayarla.Application.DTOs.Common;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Infrastructure.Persistence.Contexts;
@@ -53,6 +54,27 @@ public sealed class DashboardManager : IDashboardManager
                 _noShowOptions,
                 timeZoneId))
             .ToList();
+    }
+
+    public async Task<CursorPageDto<TenantAppointmentDto>> GetAppointmentsPageAsync(
+        CursorPageRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var tenantId = EnsureTenantContext();
+        var scope = $"dashboard:{tenantId}";
+        var cursor = KeysetPagination.Decode(request, scope);
+        var zone = await _context.Businesses.Where(b => b.TenantId == tenantId)
+            .Select(b => b.TimeZoneId).SingleAsync(cancellationToken);
+        var query = _context.Appointments.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.TenantId == tenantId && a.IsActive);
+        var rows = await KeysetPagination.Seek(query, cursor, a => a.StartAtUtc)
+            .OrderByDescending(a => a.StartAtUtc).ThenByDescending(a => a.Id)
+            .Take(request.PageSize + 1)
+            .Include(a => a.Customer).Include(a => a.Employee).ThenInclude(e => e.User)
+            .Include(a => a.EmployeeService).ToListAsync(cancellationToken);
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var page = KeysetPagination.Page(rows, request, scope, a => a.StartAtUtc, a => a.Id);
+        return new(page.Items.Select(a => AppointmentLifecyclePolicy.ToStaffDto(
+            a, now, _lifecycleOptions, _noShowOptions, zone)).ToArray(), page.NextCursor);
     }
 
     private Guid EnsureTenantContext()

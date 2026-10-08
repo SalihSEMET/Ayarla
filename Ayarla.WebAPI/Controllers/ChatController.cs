@@ -34,6 +34,11 @@ public sealed class ChatController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ConversationDto>>> GetConversations() =>
         Ok(await _chatManager.GetConversationsAsync(User.ToChatActor(_businessOwnerAccessOptions)));
 
+    [HttpGet("conversations/page")]
+    public async Task<IActionResult> GetConversationsPage(
+        [FromQuery] Ayarla.Application.DTOs.Common.CursorPageRequestDto request, CancellationToken cancellationToken)
+        => Ok(await _chatManager.GetConversationsPageAsync(User.ToChatActor(_businessOwnerAccessOptions), request, cancellationToken));
+
     [HttpGet("conversations/{conversationId:guid}/messages")]
     public async Task<ActionResult<IReadOnlyList<ChatMessageDto>>> GetMessages(
         Guid conversationId,

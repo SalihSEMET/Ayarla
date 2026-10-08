@@ -1,6 +1,7 @@
 import { authenticatedRequest } from './authenticated-api';
 import type {
   ApiMessage,
+  CursorPage,
   AppointmentLifecycleAction,
   AttendanceQrCode,
   AttendanceShift,
@@ -42,6 +43,8 @@ type ApproveServiceRequest = {
 };
 
 export const ownerApi = {
+  getAppointmentsPage: (cursor: string | undefined, signal?: AbortSignal) =>
+    authenticatedRequest<CursorPage<TenantAppointment>>('/api/v1/dashboard/appointments/page', { query: { cursor, pageSize: 30 }, signal }),
   getProfile: (signal?: AbortSignal) =>
     authenticatedRequest<BusinessProfile>('/api/business/profile', { signal }),
 

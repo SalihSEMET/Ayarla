@@ -153,6 +153,15 @@ public class AuthService : IAuthService
         var tokenHash = _refreshTokenProvider.HashToken(refreshToken);
         var session = await _identityRepository.FindSessionByTokenHashAsync(tokenHash, cancellationToken)
             ?? throw new AuthenticationFailedException("Refresh token is invalid.");
+        return _accountSecurity is null
+            ? await RefreshSessionCoreAsync(session, refreshToken, refreshAttemptId, cancellationToken)
+            : await _accountSecurity.ExecuteSessionRefreshAsync(session,
+                ct => RefreshSessionCoreAsync(session, refreshToken, refreshAttemptId, ct), cancellationToken);
+    }
+
+    private async Task<AuthResponseDto> RefreshSessionCoreAsync(AuthSession session, string refreshToken,
+        Guid refreshAttemptId, CancellationToken cancellationToken)
+    {
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
         if (session.RevokedAtUtc is not null)

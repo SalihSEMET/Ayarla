@@ -30,6 +30,8 @@ public sealed class AccountEmailOptions
             throw new InvalidOperationException("AccountEmail:ClientBaseUrl requires HTTPS (loopback HTTP in Development only) and no query, fragment or credentials.");
 
         if (Provider != GmailProvider) return;
+        if (Gmail.SmtpPort is not (465 or 587))
+            throw new InvalidOperationException("AccountEmail:Gmail:SmtpPort must be 465 (implicit TLS) or 587 (required STARTTLS).");
         if (DeliveryEnabled && !Gmail.ApplicationPasswordRotationAcknowledged)
             throw new InvalidOperationException("Before enabling Gmail delivery, revoke the previously exposed application password and acknowledge saving a replacement through the local setup helper.");
         // Do not allow display names, multiple senders, header control characters or another host.
@@ -55,6 +57,8 @@ public sealed class AccountEmailOptions
 
 public sealed class GmailAccountEmailOptions
 {
+    // Both endpoints require TLS. 465 avoids networks that stall SMTP/STARTTLS on 587.
+    public int SmtpPort { get; set; } = 465;
     public string SenderAddress { get; set; } = string.Empty;
     public string SenderName { get; set; } = "Ayarla";
     public string AppPassword { get; set; } = string.Empty;

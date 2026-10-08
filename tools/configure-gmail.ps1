@@ -3,6 +3,8 @@
 param(
     [string]$SenderAddress = '',
     [string]$ClientBaseUrl = 'http://localhost:8081',
+    [ValidateSet(465, 587)]
+    [int]$SmtpPort = 465,
     [switch]$ApplicationPasswordRotated,
     [switch]$EnableDelivery,
     [switch]$CheckOnly
@@ -64,7 +66,7 @@ $dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop).So
 
 # Read-only diagnostics require neither a password nor permission to enable delivery.
 if ($CheckOnly) {
-    if ($EnableDelivery -or $ApplicationPasswordRotated -or $SenderAddress) {
+    if ($EnableDelivery -or $ApplicationPasswordRotated -or $SenderAddress -or $PSBoundParameters.ContainsKey('SmtpPort')) {
         throw 'Use -CheckOnly by itself. It never changes configuration.'
     }
     $savedSettings = $null
@@ -78,6 +80,7 @@ if ($CheckOnly) {
             ApplicationPasswordFormatValid = ([string]$savedSettings['AccountEmail:Gmail:AppPassword'] -cmatch '^[A-Za-z0-9]{16}$')
             DeliveryEnabled = ([string]$savedSettings['AccountEmail:DeliveryEnabled'] -ieq 'true')
             RotationAcknowledged = ([string]$savedSettings['AccountEmail:Gmail:ApplicationPasswordRotationAcknowledged'] -ieq 'true')
+            SmtpPort = $(if ($savedSettings.ContainsKey('AccountEmail:Gmail:SmtpPort')) { [string]$savedSettings['AccountEmail:Gmail:SmtpPort'] } else { '465 (application default)' })
         } | Format-List
     } finally {
         if ($null -ne $savedSettings) { $savedSettings.Clear() }
@@ -128,6 +131,7 @@ try {
         'AccountEmail:Gmail:SenderName' = 'Ayarla'
         'AccountEmail:Gmail:AppPassword' = $plainPassword
         'AccountEmail:Gmail:ApplicationPasswordRotationAcknowledged' = $ApplicationPasswordRotated.IsPresent.ToString().ToLowerInvariant()
+        'AccountEmail:Gmail:SmtpPort' = $SmtpPort.ToString([Globalization.CultureInfo]::InvariantCulture)
     }
     $payload = ConvertTo-Json -InputObject $values -Compress
     $startInfo = New-Object Diagnostics.ProcessStartInfo

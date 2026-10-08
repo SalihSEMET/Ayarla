@@ -69,6 +69,30 @@ public sealed partial class AccountSecurityService(AppDbContext context, TimePro
             throw new AuthenticationFailedException("Oturum kapatıldı. Yeniden giriş yap.");
     }
 
+    public async Task<T> ExecuteSessionRefreshAsync<T>(AuthSession session,
+        Func<CancellationToken, Task<T>> refresh, CancellationToken ct)
+    {
+        // Match password reset / family revocation: user first, sessions second. An insert's
+        // user FK check must not deadlock with reset holding the user and updating sessions.
+        await using var tx = await context.Database.BeginTransactionAsync(ct);
+        await LockUserAsync(session.UserId, ct);
+        // The initial token lookup happened before the lock; another refresh/reset may have won.
+        await context.Entry(session).ReloadAsync(ct);
+        try
+        {
+            var result = await refresh(ct);
+            await tx.CommitAsync(ct);
+            return result;
+        }
+        catch (AuthenticationFailedException)
+        {
+            // Expired-token and reuse paths deliberately save revocations before rejecting.
+            // Rolling those back would make a rejected refresh usable again.
+            await tx.CommitAsync(ct);
+            throw;
+        }
+    }
+
     public async Task<AuthSession> GetActiveFamilyAsync(Guid userId, Guid familyId, CancellationToken ct) =>
         await context.AuthSessions.Where(x => x.UserId == userId && x.FamilyId == familyId &&
             x.RevokedAtUtc == null && x.ExpiresAtUtc > Now).OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct)

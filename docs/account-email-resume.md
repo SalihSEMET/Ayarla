@@ -1,5 +1,14 @@
 # E-posta akışları — 2026-10-07 devam kaydı
 
+> En son durum — 2026-10-08 e-posta hata düzeltmesi: 587/STARTTLS bağlantısı
+> zaman aşımına uğruyordu; aynı kimlik bilgileri 465/TLS üzerinden doğrulandı.
+> Güvenli port desteği, tanılama ve reset/refresh kilit sırası düzeltildi.
+> Bu prompta özel izinle 324 test geçti (canlı Gmail testi dahil); 3 izole test
+> e-postası ve kullanıcının bekleyen doğrulama e-postası SMTP tarafından kabul
+> edildi. API ve frontend kapalı bırakıldı. 7. adım başlamadı. Ayrıntılar:
+> [Güncel hata/test/teslim kaydı](account-email-delivery-fix-2026-10-08.md).
+> Bundan sonraki promptlara bu özel test iznini taşıma.
+
 > 2026-10-08 güncellemesi: Kullanıcının yeni sağladığı uygulama şifresi gizli
 > girişle yerel User Secrets'e kaydedildi; API açılış ortamı dahil beş Gmail
 > durumunun tamamı True okundu. Ayarla DB'si yedeklenip 19 migration ile temiz

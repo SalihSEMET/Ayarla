@@ -24,8 +24,15 @@ Başlangıç limit okuması %53 kullanılmış / %47 kalan; iş maliyeti garanti
 
 ## Durum
 
-- [~] Sınırlı cursor API'leri ve istemci listeleri.
-- [ ] SQL discovery ve indeks migration'ı.
-- [ ] v1 uyumluluk ve analytics sözleşmesi.
+- [~] Cursor API'leri ve istemci listeleri geliştirildi; son inceleme/kabul bekler.
+- [~] SQL discovery ve indeks migration'ı kaynakta hazır; DB'ye uygulanmadı.
+- [~] v1 alias/uyumluluk kodu geliştirildi; politika belgesi ve analytics sözleşmesi bekler.
 - [ ] Statik kontroller, yedek/migration, teslim kaydı.
 - [ ] Kullanıcı izniyle davranış/bağlantı/yük kabulü (bu geliştirme turunda yasak).
+
+## Kullanıcı isteğiyle ara verildi
+
+2026-10-08: Kullanıcı devam notu bırakılıp geliştirmenin durmasını istedi.
+10. adım **tamamlanmadı**, main'e birleştirilmez. Kaynaklar çalışma branch'inde
+checkpoint olarak saklanır. Sonraki çalışma için [devam notunu](step-10-resume.md)
+önce oku; mevcut kontrol sonuçlarını final kaynakların doğrulaması sanma.

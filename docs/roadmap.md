@@ -570,4 +570,7 @@ Son geliştirilen ana paket **9 — Marketplace ve görsel ürün deneyimi**dir.
 vitrin/görseller, müşteri koleksiyonları ve uygunluk bildirimleri geliştirildi;
 yedek sonrası additive migration uygulandı. Yerel davranış testleri hâlâ
 çalıştırılmadı. İngilizce commit'ler ve main teslimi sonrası durulur.
-**10. paket için ayrıca kullanıcı izni beklenir.**
+10. paket 2026-10-08'de kullanıcı tarafından onaylandı. Cursor/v1 ve SQL discovery
+taslakları `codex/step-10-scale-performance` branch'inde geliştirildi; kullanıcı
+isteğiyle ara verildi. **10. paket tamamlanmadı ve main'e birleştirilmedi.**
+Devam noktası ve yapılmamış kontroller [10. adım devam notundadır](step-10-resume.md).

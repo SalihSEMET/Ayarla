@@ -32,7 +32,7 @@ public sealed class BusinessSearchRequestDto
     public bool OpenNow { get; set; }
     public BusinessSortOption Sort { get; set; } = BusinessSortOption.Recommended;
 
-    [Range(1, int.MaxValue)]
+    [Range(1, 1000)]
     public int Page { get; set; } = 1;
 
     [Range(1, 50)]

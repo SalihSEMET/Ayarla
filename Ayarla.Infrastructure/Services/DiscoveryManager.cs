@@ -34,30 +34,15 @@ public sealed class DiscoveryManager : IDiscoveryManager
             ? null
             : request.RadiusKilometers ?? DefaultRadiusKilometers;
         var query = ApplyFilters(_context.Businesses.AsNoTracking().Where(x => x.VerificationStatus == BusinessVerificationStatus.Verified && x.Tenant.IsActive && x.Owner.IsActive && !x.Owner.IsTrustSuspended), request, origin, radiusKilometers);
-        var candidateQuery = ProjectCandidates(query, origin);
         var atUtc = _timeProvider.GetUtcNow();
 
         if (request.OpenNow)
         {
-            var candidates = await candidateQuery.ToListAsync();
-            var openingHours = await GetOpeningHoursAsync(candidates.Select(item => item.BusinessId));
-            var closed = await ClosedBusinessesAt(candidates.Select(x => x.BusinessId), atUtc);
-            var openCandidates = candidates
-                .Where(candidate => !closed.Contains(candidate.BusinessId) && IsOpenAt(
-                    candidate.TimeZoneId,
-                    openingHours.GetValueOrDefault(candidate.BusinessId) ?? [],
-                    atUtc))
-                .ToList();
-            var totalCount = openCandidates.Count;
-            var pageItems = OrderCandidates(openCandidates, request.Sort, origin is not null)
-                .Skip((request.Page - 1) * request.PageSize)
-                .Take(request.PageSize)
-                .Select(candidate => ToDto(candidate, isOpenNow: true))
-                .ToList();
-
-            return CreatePage(pageItems, request, totalCount);
+            var zones = await query.Select(b => b.TimeZoneId).Distinct().ToListAsync();
+            query = query.Where(DiscoveryOpenFilter.Build(_context, zones, atUtc));
         }
 
+        var candidateQuery = ProjectCandidates(query, origin);
         var count = await candidateQuery.CountAsync();
         var candidatesOnPage = await OrderCandidates(candidateQuery, request.Sort, origin is not null)
             .Skip((request.Page - 1) * request.PageSize)
@@ -68,10 +53,10 @@ public sealed class DiscoveryManager : IDiscoveryManager
         var items = candidatesOnPage
             .Select(candidate => ToDto(
                 candidate,
-                !closedOnPage.Contains(candidate.BusinessId) && IsOpenAt(
+                request.OpenNow || (!closedOnPage.Contains(candidate.BusinessId) && IsOpenAt(
                     candidate.TimeZoneId,
                     hoursOnPage.GetValueOrDefault(candidate.BusinessId) ?? [],
-                    atUtc)))
+                    atUtc))))
             .ToList();
         return CreatePage(items, request, count);
     }
@@ -236,13 +221,13 @@ public sealed class DiscoveryManager : IDiscoveryManager
         if (!string.IsNullOrWhiteSpace(request.City))
         {
             var city = request.City.Trim();
-            query = query.Where(business => EF.Functions.Collate(business.City, "Turkish_100_CI_AI") == city);
+            query = query.Where(business => EF.Property<string>(business, "SearchCity") == city);
         }
 
         if (!string.IsNullOrWhiteSpace(request.District))
         {
             var district = request.District.Trim();
-            query = query.Where(business => EF.Functions.Collate(business.District, "Turkish_100_CI_AI") == district);
+            query = query.Where(business => EF.Property<string>(business, "SearchDistrict") == district);
         }
 
         if (origin is not null && radiusKilometers.HasValue)
@@ -480,7 +465,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
                 "Open-now searches require coordinates or a city filter.");
         }
 
-        if (request.Page < 1 || request.PageSize is < 1 or > 50)
+        if (request.Page is < 1 or > 1000 || request.PageSize is < 1 or > 50)
         {
             throw new RequestValidationException("Pagination values are invalid.");
         }

@@ -447,7 +447,7 @@ uygun bir operasyon aracına dönüştürmek.
 seçici yeniden kullanıldı. `[x]` geliştirme durumudur, davranış kabulü değildir.
 Yerel test yasağı gereği regresyonlar eklenip çalıştırılmadı. Şema/yedek, statik
 kontroller ve sonraki oturum sınırları: [8. adım kaydı](step-08-business-operations.md).
-7. paket atlandı; 9. paket ayrıca kullanıcı onayı bekler.
+7. paket atlandı; 9. paket sonradan ayrıca onaylandı ve aşağıda izlenir.
 
 ## 9. Marketplace ve görsel ürün deneyimi
 
@@ -456,35 +456,41 @@ keşfi güçlendirmek.
 
 ### 9.1 — Misafir keşfi
 
-- [ ] Customer auth gate dışında anonim discovery route'u aç.
-- [ ] Paylaşılabilir işletme URL'leri oluştur.
-- [ ] Rezervasyon anında giriş/kayıt iste; keşif öncesinde isteme.
+- [x] Customer auth gate dışında anonim discovery route'u aç.
+- [x] Paylaşılabilir işletme URL'leri oluştur.
+- [x] Rezervasyon anında giriş/kayıt iste; keşif öncesinde isteme.
 
 ### 9.2 — Kategori ve filtre taksonomisi
 
-- [ ] Serbest kategori metnini kontrollü katalogla değiştir.
-- [ ] Kategori, şehir, ilçe, puan, mesafe ve sıralama filtrelerini UI'a ekle.
-- [ ] Türkçe arama normalizasyonu ve ileride full-text geçişini hazırla.
+- [x] Serbest kategori metnini kontrollü katalogla değiştir.
+- [x] Kategori, şehir, ilçe, puan, mesafe ve sıralama filtrelerini UI'a ekle.
+- [x] Türkçe arama normalizasyonu ve ileride full-text geçişini hazırla.
 
 ### 9.3 — İşletme profili ve medya karar noktası
 
-- [ ] Medya depolama/CDN sağlayıcısını seç.
-- [ ] Logo, kapak ve galeri yükleme akışını ekle.
-- [ ] İşletme açıklaması, telefon, sosyal bağlantı ve olanakları ekle.
-- [ ] Çalışan fotoğrafı/biyografisi ve hizmet açıklaması ekle.
+- [x] Medya depolama/CDN sağlayıcısını seç.
+- [x] Logo, kapak ve galeri yükleme akışını ekle.
+- [x] İşletme açıklaması, telefon, sosyal bağlantı ve olanakları ekle.
+- [x] Çalışan fotoğrafı/biyografisi ve hizmet açıklaması ekle.
 
 ### 9.4 — Harita ve dönüşüm özellikleri
 
-- [ ] Harita görünümü ve yol tarifi ekle.
-- [ ] Favoriler ve son görüntülenenler ekle.
-- [ ] Yeniden rezervasyon ve kayıtlı arama ekle.
-- [ ] Boşalan slot bekleme listesi ve uygunluk bildirimi ekle.
+- [x] Harita görünümü ve yol tarifi ekle.
+- [x] Favoriler ve son görüntülenenler ekle.
+- [x] Yeniden rezervasyon ve kayıtlı arama ekle.
+- [x] Boşalan slot bekleme listesi ve uygunluk bildirimi ekle.
 
 ### 9.5 — Çoklu işletme/şube karar noktası
 
-- [ ] Hedef müşteri segmentinde gerçek ihtiyacı doğrula.
-- [ ] Gerekliyse owner -> organization -> branch modelini tasarla.
-- [ ] Mevcut tek-tenant/tek-business varsayımı için migration planı hazırla.
+- [x] Eğitim/portföy hedefinde şube ihtiyacını değerlendir ve kararı kaydet.
+- Koşullu organization/branch modeli bu kapsamda gerekli bulunmadı; uygulanmadı.
+- [x] İleride şube gerekirse mevcut tek-tenant/tek-business varsayımının dönüşüm sınırlarını kaydet.
+
+2026-10-08: 9. paket geliştirmesi tamamlandı; `[x]` davranış kabulü değildir.
+Medya sınırlı SQL binary sağlayıcıyla, harita seçili işletmenin OSM piniyle
+uygulandı. Full-text/ölçek dönüşümü 10. pakete aittir. Veri koruma/yedek/migration,
+native build gereksinimi, ertelenen testler ve devam sınırları
+[9. adım kaydında](step-09-marketplace-experience.md) bulunur.
 
 ## 10. Ölçek, performans ve ürün büyümesi
 
@@ -557,4 +563,11 @@ kullanıcı manuel e-posta kontrollerinin başarılı olduğunu bildirdi; sunucu
 kapatıldı. 7. paket eğitim/portföy kapsamı kararıyla atlandı. 8. paket ayrı
 `codex/step-08-business-operations` branch'inde geliştirildi; kaynaklar, additive
 migration ve statik kontroller tamamlandı. Yerel davranış testleri çalıştırılmadı;
-API/frontend kapalı kalır. **9. paket için ayrıca izin beklenir.**
+API/frontend kapalı kalır. 9. paket sonradan ayrıca onaylandı.
+
+Son geliştirilen ana paket **9 — Marketplace ve görsel ürün deneyimi**dir.
+`codex/step-09-marketplace-experience` branch'inde anonim keşif, kontrollü katalog,
+vitrin/görseller, müşteri koleksiyonları ve uygunluk bildirimleri geliştirildi;
+yedek sonrası additive migration uygulandı. Yerel davranış testleri hâlâ
+çalıştırılmadı. İngilizce commit'ler ve main teslimi sonrası durulur.
+**10. paket için ayrıca kullanıcı izni beklenir.**

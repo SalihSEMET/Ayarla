@@ -3,6 +3,8 @@ using Ayarla.WebAPI.Services;
 using Ayarla.Application.Interfaces;
 using Ayarla.Application.Interfaces.Services;
 using MailKit.Net.Smtp;
+using MailKit.Security;
+using System.Net.Sockets;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
@@ -59,6 +61,57 @@ public sealed class AccountEmailContractTests
     }
     [Fact]
     public void Default_delivery_is_paused() => Assert.False(new AccountEmailOptions().DeliveryEnabled);
+
+    [Theory]
+    [InlineData(465, SecureSocketOptions.SslOnConnect)]
+    [InlineData(587, SecureSocketOptions.StartTls)]
+    public void Gmail_supports_only_explicitly_secure_port_modes(int port, SecureSocketOptions expected)
+    {
+        var options = GmailOptions();
+        options.Gmail.SmtpPort = port;
+        options.Validate(isDevelopment: true);
+        Assert.Equal(expected, GmailAccountEmailTransport.GetSecureSocketOptions(port));
+    }
+
+    [Fact]
+    public void Gmail_defaults_to_implicit_tls_465() => Assert.Equal(465, GmailOptions().Gmail.SmtpPort);
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(25)]
+    [InlineData(2525)]
+    [InlineData(443)]
+    [InlineData(-1)]
+    public void Gmail_rejects_insecure_or_arbitrary_ports(int port)
+    {
+        var options = GmailOptions();
+        options.Gmail.SmtpPort = port;
+        Assert.Throws<InvalidOperationException>(() => options.Validate(isDevelopment: true));
+        Assert.Throws<InvalidOperationException>(() => GmailAccountEmailTransport.GetSecureSocketOptions(port));
+    }
+
+    [Fact]
+    public void Transport_failure_diagnostics_do_not_retain_private_exception_details()
+    {
+        const string privateDetails = "private recipient, credential and SMTP response";
+        var cases = new (Exception Exception, string Code)[]
+        {
+            (new TimeoutException(privateDetails), "smtp-timeout"),
+            (new SocketException(), "smtp-network-failed"),
+            (new SmtpProtocolException(privateDetails), "smtp-protocol-failed"),
+            (new IOException(privateDetails), "smtp-io-failed"),
+            (new InvalidOperationException(privateDetails), "delivery-failed")
+        };
+        foreach (var (exception, code) in cases)
+        {
+            var result = GmailAccountEmailTransport.ClassifyTransportFailure(exception);
+            Assert.Equal(code, result.ErrorCode);
+            Assert.False(result.Permanent);
+            Assert.Null(result.ProviderPause);
+            Assert.Null(result.InnerException);
+            Assert.DoesNotContain(privateDetails, result.Message);
+        }
+    }
 
     [Fact]
     public void Live_gmail_delivery_requires_password_rotation_acknowledgement()

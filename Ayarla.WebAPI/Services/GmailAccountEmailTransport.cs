@@ -1,6 +1,7 @@
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 
 namespace Ayarla.WebAPI.Services;
@@ -35,7 +36,8 @@ public sealed partial class GmailAccountEmailTransport(AccountEmailOptions optio
         // No protocol logger, certificate-validation override or opportunistic TLS fallback.
         try
         {
-            await client.ConnectAsync("smtp.gmail.com", 587, SecureSocketOptions.StartTls, ct);
+            await client.ConnectAsync("smtp.gmail.com", options.Gmail.SmtpPort,
+                GetSecureSocketOptions(options.Gmail.SmtpPort), ct);
             await client.AuthenticateAsync(sender, options.Gmail.AppPassword, ct);
             await client.SendAsync(mime, ct);
             // Successful DATA acceptance is the boundary. Dispose closes the socket; a failed
@@ -49,7 +51,30 @@ public sealed partial class GmailAccountEmailTransport(AccountEmailOptions optio
         {
             throw ClassifyRejection(exception.ErrorCode, (int)exception.StatusCode, exception.Message);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception exception) when (exception is TimeoutException or SslHandshakeException or
+            SocketException or SmtpProtocolException or IOException)
+        {
+            throw ClassifyTransportFailure(exception);
+        }
     }
+
+    public static SecureSocketOptions GetSecureSocketOptions(int port) => port switch
+    {
+        465 => SecureSocketOptions.SslOnConnect,
+        587 => SecureSocketOptions.StartTls,
+        _ => throw new InvalidOperationException("Only Gmail TLS ports 465 and 587 are supported.")
+    };
+
+    public static AccountEmailDeliveryException ClassifyTransportFailure(Exception exception) => new(exception switch
+    {
+        TimeoutException => "smtp-timeout",
+        SslHandshakeException => "smtp-tls-failed",
+        SocketException => "smtp-network-failed",
+        SmtpProtocolException => "smtp-protocol-failed",
+        IOException => "smtp-io-failed",
+        _ => "delivery-failed"
+    });
 
     public static AccountEmailDeliveryException ClassifyRejection(SmtpErrorCode errorCode, int statusCode, string response)
     {

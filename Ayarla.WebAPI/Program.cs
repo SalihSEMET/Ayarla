@@ -408,6 +408,13 @@ builder.Services.AddOpenApi(options =>
 });
 
 var app = builder.Build();
+
+if (!accountEmailOptions.DeliveryEnabled)
+    app.Logger.LogWarning("Account email delivery is paused. Queued messages will not be sent until delivery is enabled and the API is restarted.");
+else
+    app.Logger.LogInformation("Account email delivery enabled. Provider: {Provider}; Gmail SMTP TLS port: {SmtpPort}.",
+        accountEmailOptions.Provider, accountEmailOptions.Provider == AccountEmailOptions.GmailProvider
+            ? accountEmailOptions.Gmail.SmtpPort : (int?)null);
 if (!businessOwnerAccessOptions.RequireVerifiedAccount)
     app.Logger.LogWarning("Development-only business owner account assurance is disabled; platform admin and publication checks remain enabled.");
 

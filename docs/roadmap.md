@@ -7,6 +7,13 @@ ve sonrasında büyümeye hazır hale getirmektir.
 
 ## Çalışma ilkeleri
 
+- 2026-10-08 ürün kararı: proje yalnız eğitim ve yazılım kariyeri/portföy amacıyla
+  geliştiriliyor; halka açılmayacak. Kullanıcı **7. adımın tamamını atladı** ve
+  doğrudan **8. İşletme operasyon deneyimi** geliştirmesine izin verdi. Bu karar
+  temel güvenlik, tenant izolasyonu ve sırların korunması kurallarını kaldırmaz.
+  Yayın/üretim veya hukuki uygunluk iddiası yapılmaz. Yerel test yasağı sürer;
+  önceki e-posta hata prompt'una özel izin bu adıma taşınmaz.
+
 - Her numaralı alt paket tek başına tamamlanabilir ve doğrulanabilir olmalıdır.
 - Bir pakette yalnız o paketin kapsamındaki kod, test, migration ve doküman değişir.
 - Davranış değişikliğinden önce veya aynı değişiklik içinde regression testi eklenir.
@@ -348,7 +355,9 @@ ve [sonraki çalışma notu](step-06-resume.md) bu sınırları içerir.
 
 ## 7. Halka açık beta altyapısı ve KVKK kapısı
 
-Bu bölüm tamamlanmadan halka açık beta önerilmez.
+**2026-10-08: Kullanıcı kararıyla kapsam dışı / atlandı; tamamlandı sayılmaz.**
+Proje halka açılmayacak. Aşağıdaki maddeler gelecekte yayın kararı değişirse
+yeniden ele alınacak tarihsel plandır; mevcut geliştirme hedefi değildir.
 
 ### 7.1 — Veri envanteri ve saklama politikası
 
@@ -536,6 +545,8 @@ geri açma talimatını içerir. Bu değişiklik yeni ana adım değildir.
 Her ana adım ayrı `codex/` branch'inde ilerler, önemli alt işler İngilizce
 commit'lerle kaydedilir, `main` branch'ine gönderilir ve adım sonunda durulur.
 
-Sıradaki ana paket **7 — Halka açık beta altyapısı ve KVKK kapısı**dır.
-Henüz başlamadı; kullanıcıdan izin beklenir. Kapalı pilot/halka açık beta için
-ertelenmiş davranış testleri ve yayın kapıları ayrıca geçilmelidir.
+Aktif ana paket **8 — İşletme operasyon deneyimi**dir. 2026-10-08'de kullanıcı,
+manuel e-posta kontrollerinin başarılı olduğunu bildirdi; sunucular kapatıldı.
+7. paket eğitim/portföy kapsamı kararıyla atlandı. 8. paket ayrı
+`codex/step-08-business-operations` branch'inde geliştirilir. Yerel davranış
+testleri çalıştırılmaz; 9. paket için ayrıca izin beklenir.

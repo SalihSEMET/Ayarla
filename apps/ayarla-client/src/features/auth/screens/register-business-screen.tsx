@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQuery } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { Link, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -17,6 +18,7 @@ import { radii, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import type { AddressOption } from '@/services/api/contracts';
 import { locationApi } from '@/services/api/location-api';
+import { marketplaceApi } from '@/services/api/marketplace-api';
 import { getBusinessDeviceLocation } from '@/services/location/business-device-location';
 import { getSessionHome } from '@/services/session/session-routing';
 import { useSessionStore } from '@/services/session/session-store';
@@ -55,6 +57,7 @@ function getErrorMessage(error: unknown) {
 export function RegisterBusinessScreen() {
   const router = useRouter();
   const theme = useAppTheme();
+  const categoryCatalog = useQuery({ queryKey: ['public', 'catalog'], queryFn: ({ signal }) => marketplaceApi.catalog(signal), staleTime: 3600000 });
   const registerBusiness = useSessionStore((state) => state.registerBusiness);
   const busy = useSessionStore((state) => state.busy);
   const apiError = useSessionStore((state) => state.error);
@@ -362,17 +365,20 @@ export function RegisterBusinessScreen() {
         control={control}
         name="category"
         render={({ field }) => (
-          <AppTextField
-            editable={!submitting}
+          <AppSelectField
+            disabled={submitting}
+            loading={categoryCatalog.isPending}
             error={errors.category?.message}
-            helperText="Örnek: Kuaför, güzellik merkezi, berber"
+            helperText={categoryCatalog.error ? 'Kategoriler yüklenemedi. Tekrar yükle.' : undefined}
             label="Kategori"
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            value={field.value}
+            placeholder="Kategori seç"
+            options={(categoryCatalog.data?.categories ?? []).map((x, i) => ({ label: x.label, value: i }))}
+            onChange={i => field.onChange(categoryCatalog.data?.categories[i]?.id ?? '')}
+            value={field.value ? categoryCatalog.data?.categories.findIndex(x => x.id === field.value) ?? null : null}
           />
         )}
       />
+      {categoryCatalog.error ? <AppButton label="Kategorileri yeniden yükle" variant="secondary" onPress={() => void categoryCatalog.refetch()} /> : null}
 
       <AppText style={styles.sectionTitle} variant="bodyStrong">
         İşletme adresi

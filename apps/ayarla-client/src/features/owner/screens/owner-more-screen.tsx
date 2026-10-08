@@ -209,6 +209,7 @@ export function OwnerMoreScreen() {
   return (
     <AppScreen>
       <AppTopBar eyebrow="İşletme yöneticisi" title="İşletme ayarları" />
+      <AppButton label="Vitrin, görseller ve hizmet açıklamaları" variant="secondary" onPress={() => router.push('/owner/marketplace' as Href)} />
       <AppButton label="Takvim, çalışma programı ve personel yetkileri" variant="secondary" onPress={() => router.push('/owner/operations' as Href)} />
       <View style={styles.hero}>
         <SectionHeading

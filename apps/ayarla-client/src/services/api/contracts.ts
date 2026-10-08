@@ -113,6 +113,8 @@ export enum BusinessSortOption {
 }
 
 export type BusinessSearchRequest = {
+  categoryId?: string;
+  minimumRating?: number;
   search?: string;
   category?: string;
   city?: string;
@@ -151,6 +153,7 @@ export type PublicBusinessOpeningHour = {
 };
 
 export type PublicService = {
+  description?: string;
   id: Guid;
   employeeId: Guid;
   serviceName: string;
@@ -277,6 +280,8 @@ export type StaffQueueEntry = {
 };
 
 export type PublicEmployee = {
+  biography?: string;
+  photoUrl?: string | null;
   id: Guid;
   firstName: string;
   lastName: string;
@@ -285,6 +290,13 @@ export type PublicEmployee = {
 };
 
 export type PublicBusinessDetail = {
+  categoryId?: string;
+  description?: string;
+  phone?: string | null;
+  websiteUrl?: string | null;
+  instagramUrl?: string | null;
+  amenities?: string[];
+  media?: import('./marketplace-api').MediaItem[];
   businessId: Guid;
   businessName: string;
   category: string;

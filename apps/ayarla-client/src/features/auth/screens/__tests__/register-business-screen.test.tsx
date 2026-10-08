@@ -13,6 +13,8 @@ import { RegisterBusinessScreen } from '../register-business-screen';
 const mockReplace = jest.fn();
 const mockRegister = jest.fn<Promise<void>, [RegisterBusinessRequest]>();
 const mockSessionState = { busy: false, error: null, mode: 'owner', registerBusiness: mockRegister };
+jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { categories: [{ id: 'hair', label: 'Kuaför' }] }, isPending: false }) }));
+jest.mock('@/services/api/marketplace-api', () => ({ marketplaceApi: { catalog: jest.fn() } }));
 
 jest.mock('expo-crypto', () => ({
   randomUUID: () => '019cba83-5d7a-7000-8000-000000000003',
@@ -82,10 +84,11 @@ async function fillRegistration() {
   for (const [label, value] of [
     ['Ad', 'Test'], ['Soyad', 'Owner'], ['E-posta', 'owner@example.com'],
     ['Şifre', 'StrongPassword123!'], ['İşletme adı', 'Test business'],
-    ['Kategori', 'Kuaför'], ['Cadde / Sokak', 'Test sokak'], ['Adres detayı', 'No: 4'],
+    ['Cadde / Sokak', 'Test sokak'], ['Adres detayı', 'No: 4'],
   ]) {
     await fireEvent.changeText(view.getByLabelText(label!), value!);
   }
+  await fireEvent.press(view.getByRole('button', { name: 'Kategori' }));
   await waitFor(() => expect(view.getByRole('button', { name: 'Şehir' })).toBeEnabled());
   await fireEvent.press(view.getByRole('button', { name: 'Şehir' }));
   await waitFor(() => expect(view.getByRole('button', { name: 'İlçe' })).toBeEnabled());

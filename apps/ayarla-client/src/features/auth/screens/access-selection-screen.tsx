@@ -1,4 +1,4 @@
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useRouter, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -6,6 +6,7 @@ import { AppButton } from '@/components/ui/app-button';
 import { AppCard } from '@/components/ui/app-card';
 import { AppText } from '@/components/ui/app-text';
 import { spacing } from '@/constants/theme';
+import { marketplaceReturn } from '@/features/marketplace/navigation';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { getSessionHome } from '@/services/session/session-routing';
 import { useSessionStore } from '@/services/session/session-store';
@@ -22,6 +23,7 @@ const roleLabels = {
 
 export function AccessSelectionScreen() {
   const router = useRouter();
+  const { next } = useLocalSearchParams<{ next?: string }>();
   const theme = useAppTheme();
   const [selectedTenantId, setSelectedTenantId] = useState<string | null>(null);
   const session = useSessionStore((state) => state.session);
@@ -45,7 +47,7 @@ export function AccessSelectionScreen() {
 
   const chooseCustomer = async () => {
     await continueAsCustomer();
-    router.replace('/customer');
+    router.replace(marketplaceReturn(next) ?? '/customer');
   };
 
   return (

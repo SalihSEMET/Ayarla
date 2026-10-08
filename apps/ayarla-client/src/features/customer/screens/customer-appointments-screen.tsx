@@ -18,6 +18,7 @@ import {
   isActiveAppointmentStatus,
 } from '@/features/appointments/appointment-presentation';
 import { AppointmentTransitionConfirmation } from '@/features/appointments/components/appointment-transition-confirmation';
+import { reservationPath } from '@/features/marketplace/navigation';
 import { AppointmentReschedule, CalendarExportButton } from '@/features/operations/components/appointment-tools';
 import { isActiveQueueStatus, queuePeriodLabels, queueStatusDetails } from '@/features/queue/queue-presentation';
 import { useAppTheme } from '@/hooks/use-app-theme';
@@ -120,6 +121,7 @@ function AppointmentCard({
   reason: string;
 }) {
   const status = getAppointmentStatusPresentation(appointment.status);
+  const router = useRouter();
 
   return (
     <AppCard style={styles.card}>
@@ -176,6 +178,7 @@ function AppointmentCard({
       ) : null}
       {appointment.canReschedule && appointment.version ? <AppointmentReschedule key={`${appointment.appointmentId}:${appointment.version}`} id={appointment.appointmentId} version={appointment.version} zone={appointment.timeZoneId ?? 'Europe/Istanbul'} customer /> : null}
       <CalendarExportButton id={appointment.appointmentId} customer />
+      <AppButton label="Aynı hizmetten yeniden randevu al" variant="secondary" onPress={() => router.push(reservationPath(appointment.businessId, appointment.employeeId, appointment.employeeServiceId))} />
     </AppCard>
   );
 }

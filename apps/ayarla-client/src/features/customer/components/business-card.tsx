@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppCard } from '@/components/ui/app-card';
@@ -6,13 +7,15 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { radii, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import type { PublicBusiness } from '@/services/api/contracts';
+import { mediaUrl } from '@/services/api/marketplace-api';
 
 type BusinessCardProps = {
   business: PublicBusiness;
   onPress: () => void;
+  showOpeningStatus?: boolean;
 };
 
-export function BusinessCard({ business, onPress }: BusinessCardProps) {
+export function BusinessCard({ business, onPress, showOpeningStatus = true }: BusinessCardProps) {
   const theme = useAppTheme();
 
   return (
@@ -23,9 +26,9 @@ export function BusinessCard({ business, onPress }: BusinessCardProps) {
       style={({ pressed }) => pressed && styles.pressed}>
       <AppCard style={styles.card}>
         <View style={[styles.logo, { backgroundColor: theme.primarySoft }]}>
-          <AppText style={{ color: theme.primary }} variant="title">
+          {mediaUrl(business.logoUrl) ? <Image source={mediaUrl(business.logoUrl)} style={styles.logo} contentFit="cover" accessibilityLabel={`${business.businessName} logosu`} /> : <AppText style={{ color: theme.primary }} variant="title">
             {business.businessName.slice(0, 1).toLocaleUpperCase('tr-TR')}
-          </AppText>
+          </AppText>}
         </View>
         <View style={styles.copy}>
           <View style={styles.titleRow}>
@@ -35,10 +38,10 @@ export function BusinessCard({ business, onPress }: BusinessCardProps) {
                 {business.category} · {business.district}, {business.city}
               </AppText>
             </View>
-            <StatusPill
+            {showOpeningStatus ? <StatusPill
               label={business.isOpenNow ? 'Şu an açık' : 'Kapalı'}
               tone={business.isOpenNow ? 'success' : 'neutral'}
-            />
+            /> : null}
           </View>
           <View style={styles.metaRow}>
             <AppText variant="bodyStrong">★ {business.averageRating.toFixed(1)}</AppText>

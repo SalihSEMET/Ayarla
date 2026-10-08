@@ -1,3 +1,5 @@
+import { marketplaceReturn } from '@/features/marketplace/navigation';
+
 // Shared, bounded, user-scoped claims for foreground push and SignalR.
 // Background presentation by the operating system is not exactly-once.
 const claims = new Map<string, number>();
@@ -20,6 +22,6 @@ export function forgetNotificationPresentation(userId: string, idempotencyKey: s
 
 export function getSafeNotificationUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  return value === '/notifications' || /^\/(customer|owner|employee)(\/[a-zA-Z0-9_-]+)*$/.test(value)
+  return marketplaceReturn(value) || value === '/notifications' || /^\/(customer|owner|employee)(\/[a-zA-Z0-9_-]+)*$/.test(value)
     ? value : null;
 }

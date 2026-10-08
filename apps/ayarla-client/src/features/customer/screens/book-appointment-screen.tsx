@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppCard } from '@/components/ui/app-card';
+import { AppDateTimeField } from '@/components/ui/app-date-time-field';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { AppTextField } from '@/components/ui/app-text-field';
@@ -22,23 +23,28 @@ import {
   shouldRetryBookingSubmission,
   synchronizeBookingSubmissionDraft,
 } from '@/features/customer/booking/booking-submission';
+import { OperationFeedback } from '@/features/operations/components/operation-fields';
+import { useOperationMutation } from '@/features/operations/use-operations';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
+import { marketplaceApi } from '@/services/api/marketplace-api';
 import { queryKeys } from '@/services/query/query-keys';
-import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
+import { isCurrentSessionQueryScope, useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import {
   formatCurrency,
   formatDateLabel,
   formatTime,
   getDateKey,
 } from '@/utils/formatters';
+import { isValidDateKey } from '@/utils/input-values';
 
-export function BookAppointmentScreen() {
-  const { businessId, employeeId, serviceId } = useLocalSearchParams<{
+function BookingContent() {
+  const { businessId, employeeId, serviceId, date: requestedDate } = useLocalSearchParams<{
     businessId: string;
     employeeId: string;
     serviceId: string;
+    date?: string;
   }>();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -63,9 +69,12 @@ export function BookAppointmentScreen() {
       return getDateKey(value, business.data.timeZoneId);
     });
   }, [business.data]);
-  const activeDate = selectedDate ?? dates[0];
+  const today = dates[0];
+  const lastDate = today ? getDateKey(new Date(new Date(`${today}T12:00:00Z`).getTime() + 90 * 86400000), 'UTC') : undefined;
+  const validDate = (value: string | undefined): value is string => !!value && isValidDateKey(value) && !!today && value >= today && !!lastDate && value <= lastDate;
+  const activeDate = selectedDate ?? (validDate(requestedDate) ? requestedDate : today);
   const slots = useQuery({
-    enabled: Boolean(businessId && employeeId && serviceId && activeDate),
+    enabled: Boolean(businessId && employeeId && serviceId && validDate(activeDate)),
     queryFn: ({ signal }) =>
       customerApi.getAvailableSlots(
         businessId,
@@ -102,6 +111,7 @@ export function BookAppointmentScreen() {
       );
     },
     onSuccess: async () => {
+      if (!isCurrentSessionQueryScope(queryScope)) return;
       bookingSubmission.current = finishBookingSubmissionSuccess();
       await queryClient.invalidateQueries({
         queryKey: queryKeys.customer.appointments(queryScope),
@@ -110,6 +120,7 @@ export function BookAppointmentScreen() {
     },
     retry: shouldRetryBookingSubmission,
   });
+  const waitlist = useOperationMutation(() => marketplaceApi.waitlist({ businessId, employeeId, serviceId, date: activeDate ?? '' }));
   useEffect(() => {
     bookingSubmission.current = synchronizeBookingSubmissionDraft(
       bookingSubmission.current,
@@ -118,7 +129,7 @@ export function BookAppointmentScreen() {
   }, [bookingDraft]);
 
   const submitBooking = () => {
-    if (!bookingDraft) return;
+    if (!bookingDraft || slots.isFetching || slots.error || !slots.data?.some(x => x.startAtUtc === selectedSlot)) return;
 
     const prepared = prepareBookingSubmission(
       bookingSubmission.current,
@@ -177,6 +188,8 @@ export function BookAppointmentScreen() {
 
       <View style={styles.section}>
         <SectionHeading description="Önümüzdeki 14 gün" title="Tarih seç" />
+        <AppDateTimeField label="Başka bir tarih (en fazla 90 gün sonrası)" value={activeDate ?? ''} onChangeText={date => { setSelectedDate(date); setSelectedSlot(null); waitlist.reset(); }} />
+        {!validDate(activeDate) ? <AppText accessibilityRole="alert">Bugün ile önümüzdeki 90 gün arasında bir tarih seç.</AppText> : null}
         <View style={styles.choiceGrid}>
           {dates.map((date) => {
             const active = activeDate === date;
@@ -189,6 +202,7 @@ export function BookAppointmentScreen() {
                 onPress={() => {
                   setSelectedDate(date);
                   setSelectedSlot(null);
+                  waitlist.reset();
                 }}
                 style={[
                   styles.choice,
@@ -208,18 +222,24 @@ export function BookAppointmentScreen() {
 
       <View style={styles.section}>
         <SectionHeading title="Uygun saat" />
-        {slots.isPending ? <LoadingState label="Uygun saatler aranıyor…" /> : null}
+        {validDate(activeDate) && slots.isPending ? <LoadingState label="Uygun saatler aranıyor…" /> : null}
         {slots.isError ? (
           <ErrorState
             message={slots.error instanceof ApiError ? slots.error.message : undefined}
             onRetry={() => void slots.refetch()}
           />
         ) : null}
-        {slots.data?.length === 0 ? (
+        {!slots.error && !slots.isFetching && slots.data?.length === 0 ? (
+          <View style={styles.section}>
           <EmptyState
             description="Başka bir tarih seçerek tekrar deneyebilirsin."
             title="Bu gün için uygun saat kalmamış"
           />
+          <AppText muted>Bu tarihte bir saat boşalınca tek seferlik uygunluk bildirimi isteyebilirsin. Bu işlem randevu oluşturmaz veya yer ayırmaz.</AppText>
+          <AppButton label="Yer açılınca bana bildir" variant="secondary" disabled={!validDate(activeDate) || waitlist.isSuccess} loading={waitlist.isPending} onPress={() => waitlist.mutate()} />
+          <OperationFeedback error={waitlist.error} />
+          {waitlist.isSuccess ? <AppText accessibilityLiveRegion="polite">Bekleme isteğin kaydedildi. Koleksiyonum ekranından yönetebilirsin.</AppText> : null}
+          </View>
         ) : null}
         <View style={styles.choiceGrid}>
           {slots.data?.map((slot) => {
@@ -265,7 +285,7 @@ export function BookAppointmentScreen() {
           </AppText>
         ) : null}
         <AppButton
-          disabled={!bookingDraft}
+          disabled={!bookingDraft || slots.isFetching || !!slots.error || !slots.data?.some(x => x.startAtUtc === selectedSlot)}
           fullWidth
           label="Randevuyu oluştur"
           loading={booking.isPending}
@@ -277,6 +297,12 @@ export function BookAppointmentScreen() {
       </AppCard>
     </AppScreen>
   );
+}
+
+export function BookAppointmentScreen() {
+  const scope = useSessionQueryScope();
+  const params = useLocalSearchParams();
+  return <BookingContent key={`${JSON.stringify(scope)}:${params.businessId}:${params.employeeId}:${params.serviceId}:${params.date ?? ''}`} />;
 }
 
 const styles = StyleSheet.create({

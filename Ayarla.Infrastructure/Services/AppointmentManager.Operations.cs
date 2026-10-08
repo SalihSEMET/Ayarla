@@ -17,8 +17,10 @@ public sealed partial class AppointmentManager
         var zone = ResolveTimeZone(access.TimeZoneId);
         var start = BusinessOperationsManager.LocalUtc(from, TimeOnly.MinValue, zone);
         var end = BusinessOperationsManager.LocalUtc(to.AddDays(1), TimeOnly.MinValue, zone);
-        var rows = await _context.Appointments.AsNoTracking().Include(x => x.Customer).Include(x => x.Employee).ThenInclude(x => x.User)
-            .Include(x => x.EmployeeService).Where(x => x.StartAtUtc < end && x.EndAtUtc > start &&
+        // Keep historical calendar rows when a staff/service account was deactivated.
+        // Ignoring navigation filters requires an explicit tenant AND active appointment boundary.
+        var rows = await _context.Appointments.IgnoreQueryFilters().AsNoTracking().Include(x => x.Customer).Include(x => x.Employee).ThenInclude(x => x.User)
+            .Include(x => x.EmployeeService).Where(x => x.IsActive && x.TenantId == access.TenantId && x.StartAtUtc < end && x.EndAtUtc > start &&
                 (employeeId == null || x.EmployeeId == employeeId) && (status == null || x.Status == status))
             .OrderBy(x => x.StartAtUtc).ThenBy(x => x.Id).Take(1001).ToListAsync(ct);
         if (rows.Count > 1000) throw new RequestValidationException("Narrow the calendar range or employee filter (maximum 1000 appointments).");
@@ -27,7 +29,7 @@ public sealed partial class AppointmentManager
         return new(access.TimeZoneId, rows.Select(x => new CalendarAppointmentDto(x.Id, x.EmployeeId, x.EmployeeServiceId,
             x.Customer.FirstName + " " + x.Customer.LastName, x.Employee.User.FirstName + " " + x.Employee.User.LastName,
             x.EmployeeService.ServiceName, new(x.StartAtUtc), new(x.EndAtUtc), x.Status, Convert.ToBase64String(x.RowVersion),
-            canManage && IsMovable(x, now), (access.Permissions & BusinessPermission.ViewFinance) != 0 ? x.TotalPrice : null,
+            canManage && x.Employee.IsActive && x.Employee.User.IsActive && !x.Employee.User.IsTrustSuspended && x.EmployeeService.IsActive && IsMovable(x, now), (access.Permissions & BusinessPermission.ViewFinance) != 0 ? x.TotalPrice : null,
             canManage ? AppointmentLifecyclePolicy.GetStaffAllowedActions(x, now, _noShowOptions) : [])).ToArray());
     }
 
@@ -124,7 +126,8 @@ public sealed partial class AppointmentManager
         var service = await _context.EmployeeServices.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == appointment.TenantId && x.Id == appointment.EmployeeServiceId)
             .Select(x => x.ServiceName).SingleAsync(ct);
         var business = await _context.Businesses.AsNoTracking().Where(x => x.TenantId == appointment.TenantId).Select(x => x.Name).SingleAsync(ct);
-        var sequence = await _context.AppointmentMoves.IgnoreQueryFilters().CountAsync(x => x.TenantId == appointment.TenantId && x.AppointmentId == id, ct);
+        var sequence = await _context.AppointmentMoves.IgnoreQueryFilters().CountAsync(x => x.TenantId == appointment.TenantId && x.AppointmentId == id, ct)
+            + await _context.AppointmentStatusHistories.IgnoreQueryFilters().CountAsync(x => x.TenantId == appointment.TenantId && x.AppointmentId == id, ct);
         return new($"ayarla-{id:N}.ics", AppointmentCalendarFormatter.Format(id, appointment.StartAtUtc, appointment.EndAtUtc,
             DateTime.SpecifyKind(appointment.UpdatedAt ?? appointment.CreatedAt, DateTimeKind.Utc), business + " — " + service, appointment.Status, sequence));
     }

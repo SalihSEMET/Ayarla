@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Ayarla.WebAPI.Controllers;
 
 [ApiController, Route("api/marketplace")]
-public sealed class MarketplaceController(IMarketplaceManager manager) : ControllerBase
+public sealed class MarketplaceController(IMarketplaceManager manager, IDiscoveryManager discovery) : ControllerBase
 {
     [AllowAnonymous, HttpGet("media/{id:guid}"), EnableRateLimiting(RateLimitPolicies.Discovery)]
     public async Task<IActionResult> Media(Guid id, CancellationToken ct)
@@ -34,6 +34,10 @@ public sealed class MarketplaceController(IMarketplaceManager manager) : Control
     public async Task<IActionResult> Remove(Guid id, CancellationToken ct) { await manager.RemoveMediaAsync(User.GetRequiredUserId(), id, ct); return NoContent(); }
     [Authorize(Policy = AuthorizationPolicies.Customer), HttpGet("library")]
     public async Task<IActionResult> Library(CancellationToken ct) => Ok(await manager.GetLibraryAsync(User.GetRequiredUserId(), ct));
+    [Authorize(Policy = AuthorizationPolicies.Customer), HttpGet("favorites"), EnableRateLimiting(RateLimitPolicies.Discovery)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Favorites([FromQuery] BusinessSearchRequestDto request, CancellationToken ct) =>
+        Ok(await discovery.SearchFavoriteBusinessesAsync(User.GetRequiredUserId(), request, ct));
     [Authorize(Policy = AuthorizationPolicies.Customer), HttpPut("favorites/{business:guid}")]
     public async Task<IActionResult> Favorite(Guid business, [FromBody] bool favorite, CancellationToken ct) { await manager.BookmarkAsync(User.GetRequiredUserId(), business, favorite, ct); return NoContent(); }
     [Authorize(Policy = AuthorizationPolicies.Customer), HttpPut("recent/{business:guid}")]

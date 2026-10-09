@@ -21,14 +21,10 @@ function LibraryContent() {
   const [confirm, setConfirm] = useState('');
   const remove = useOperationMutation((id: string) => marketplaceApi.deleteSearch(id), () => setConfirm(''));
   const cancel = useOperationMutation((id: string) => marketplaceApi.cancelWaitlist(id));
-  const unfavorite = useOperationMutation((id: string) => marketplaceApi.favorite(id, false));
   return <AppScreen contentStyle={{ gap: 24 }}>
-    <AppTopBar eyebrow="Müşteri" title="Koleksiyonum" actions={<AppButton label="Keşfet" variant="ghost" onPress={() => router.push('/discover' as Href)} />} />
-    <OperationFeedback error={remove.error ?? cancel.error ?? unfavorite.error} />
+    <AppTopBar eyebrow="Müşteri" title="Koleksiyonum" actions={<AppButton label="Geri" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/customer' as Href)} />} />
+    <OperationFeedback error={remove.error ?? cancel.error} />
     {library.isPending ? <LoadingState label="Koleksiyonun yükleniyor…" /> : library.error ? <ErrorState message={library.error.message} onRetry={() => void library.refetch()} /> : <>
-      <AppText variant="heading">Favorilerim</AppText>
-      {!library.data?.favorites.length ? <AppText muted>Henüz favori işletmen yok.</AppText> : null}
-      {library.data?.favorites.map(b => <View key={b.businessId} style={opsStyles.stack}><BusinessCard business={b} showOpeningStatus={false} onPress={() => router.push(`/business/${b.businessId}` as Href)} /><AppButton label="Favorilerimden çıkar" variant="ghost" loading={unfavorite.isPending} onPress={() => unfavorite.mutate(b.businessId)} /></View>)}
       <AppText variant="heading">Son görüntülenenler</AppText>
       <AppText muted>En son 30 işletme gösterilir. Yayından kaldırılan işletmeler listelenmez.</AppText>
       {library.data?.recent.map(b => <BusinessCard key={b.businessId} business={b} showOpeningStatus={false} onPress={() => router.push(`/business/${b.businessId}` as Href)} />)}

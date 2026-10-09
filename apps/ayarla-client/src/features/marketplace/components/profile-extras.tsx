@@ -25,7 +25,7 @@ export function ProfileExtras({ detail: d }: { detail: PublicBusinessDetail }) {
   const router = useRouter(); const client = useQueryClient(); const library = useMarketplaceLibrary();
   const favorite = !library.error && !!library.data?.favorites.some(x => x.businessId === d.businessId);
   const save = useMutation({ mutationFn: () => marketplaceApi.favorite(d.businessId, !favorite), onSuccess: async () => {
-    if (scope && isCurrentSessionQueryScope(scope)) await client.invalidateQueries({ queryKey: queryKeys.marketplace.library(scope) });
+    if (scope && isCurrentSessionQueryScope(scope)) await client.invalidateQueries({ queryKey: queryKeys.marketplace.all(scope) });
   } });
   const share = useMutation({ mutationFn: async () => {
     const url = Platform.OS === 'web' && typeof window !== 'undefined' ? new URL(`/business/${d.businessId}`, window.location.origin).href : Linking.createURL(`/business/${d.businessId}`);

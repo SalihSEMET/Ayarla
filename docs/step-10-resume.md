@@ -1,5 +1,17 @@
 # Adım 10 — Güncel devam notu (2026-10-09)
 
+## Güncel ek paket — müşteri favorileri ve ayarlar
+
+Kullanıcının manuel kontrolündeki iki arayüz isteği
+`codex/customer-favorites-navigation` branch'inde tamamlandı:
+işletme ayarlarında buton aralığı; panelde Keşfet altında ayrı, sunucuda
+kişiye özel ayrıntılı filtrelenen Favorilerim; koleksiyonda yalnız Geri.
+[Paket kaydı](customer-favorites-navigation.md) kapsam ve statik kontrolleri
+anlatır. Yeni davranış testleri yalnız taslaktır; çalıştırılmadı.
+API/frontend kullanıcının manuel kontrolü için **açık** bırakılır; aşağıdaki
+kabul kapanışındaki “kapalı” ifadesi o kapanış anının tarihçesidir.
+Main'e gönderildikten sonra yeni talimatı bekle; son teslim düzenine geçme.
+
 ## Son kullanıcı talimatı — geliştirme sonrası kabul
 
 Kullanıcı son teslim düzenini erteledi ve ilk üç kabul aşamasını birlikte

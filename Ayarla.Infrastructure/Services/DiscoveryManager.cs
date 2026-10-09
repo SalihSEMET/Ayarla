@@ -25,8 +25,22 @@ public sealed class DiscoveryManager : IDiscoveryManager
         _timeProvider = timeProvider;
     }
 
-    public async Task<PagedResultDto<PublicBusinessDto>> SearchBusinessesAsync(
-        BusinessSearchRequestDto request)
+    public Task<PagedResultDto<PublicBusinessDto>> SearchBusinessesAsync(
+        BusinessSearchRequestDto request) => SearchBusinessesAsync(request, null, default);
+
+    public async Task<PagedResultDto<PublicBusinessDto>> SearchFavoriteBusinessesAsync(
+        Guid customerId, BusinessSearchRequestDto request, CancellationToken cancellationToken = default)
+    {
+        if (!await _context.UserRoleAssignments.AnyAsync(x => x.UserId == customerId &&
+            x.Role == UserRole.Customer && x.TenantId == null && x.User.IsActive && !x.User.IsTrustSuspended,
+            cancellationToken))
+            throw new ForbiddenException("An active customer account is required.");
+
+        return await SearchBusinessesAsync(request, customerId, cancellationToken);
+    }
+
+    private async Task<PagedResultDto<PublicBusinessDto>> SearchBusinessesAsync(
+        BusinessSearchRequestDto request, Guid? customerId, CancellationToken cancellationToken)
     {
         ValidateSearchRequest(request);
         var origin = CreateOrigin(request.Latitude, request.Longitude);
@@ -34,22 +48,27 @@ public sealed class DiscoveryManager : IDiscoveryManager
             ? null
             : request.RadiusKilometers ?? DefaultRadiusKilometers;
         var query = ApplyFilters(_context.Businesses.AsNoTracking().Where(x => x.VerificationStatus == BusinessVerificationStatus.Verified && x.Tenant.IsActive && x.Owner.IsActive && !x.Owner.IsTrustSuspended), request, origin, radiusKilometers);
+        // Constrain to the authenticated customer's favorites before filtering/counting/paging.
+        // Public discovery never accepts a user ID or a favorites flag from query parameters.
+        if (customerId.HasValue)
+            query = query.Where(b => _context.CustomerBusinessBookmarks.Any(mark =>
+                mark.UserId == customerId.Value && mark.BusinessId == b.Id && mark.IsFavorite));
         var atUtc = _timeProvider.GetUtcNow();
 
         if (request.OpenNow)
         {
-            var zones = await query.Select(b => b.TimeZoneId).Distinct().ToListAsync();
+            var zones = await query.Select(b => b.TimeZoneId).Distinct().ToListAsync(cancellationToken);
             query = query.Where(DiscoveryOpenFilter.Build(_context, zones, atUtc));
         }
 
         var candidateQuery = ProjectCandidates(query, origin);
-        var count = await candidateQuery.CountAsync();
+        var count = await candidateQuery.CountAsync(cancellationToken);
         var candidatesOnPage = await OrderCandidates(candidateQuery, request.Sort, origin is not null)
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize)
-            .ToListAsync();
-        var hoursOnPage = await GetOpeningHoursAsync(candidatesOnPage.Select(item => item.BusinessId));
-        var closedOnPage = await ClosedBusinessesAt(candidatesOnPage.Select(x => x.BusinessId), atUtc);
+            .ToListAsync(cancellationToken);
+        var hoursOnPage = await GetOpeningHoursAsync(candidatesOnPage.Select(item => item.BusinessId), cancellationToken);
+        var closedOnPage = await ClosedBusinessesAt(candidatesOnPage.Select(x => x.BusinessId), atUtc, cancellationToken);
         var items = candidatesOnPage
             .Select(candidate => ToDto(
                 candidate,
@@ -278,7 +297,8 @@ public sealed class DiscoveryManager : IDiscoveryManager
         });
     }
 
-    private async Task<HashSet<Guid>> ClosedBusinessesAt(IEnumerable<Guid> businessIds, DateTimeOffset now)
+    private async Task<HashSet<Guid>> ClosedBusinessesAt(
+        IEnumerable<Guid> businessIds, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         var ids = businessIds.Distinct().ToArray();
         if (ids.Length == 0) return [];
@@ -286,11 +306,11 @@ public sealed class DiscoveryManager : IDiscoveryManager
             join e in _context.AvailabilityExceptions.IgnoreQueryFilters().AsNoTracking() on b.TenantId equals e.TenantId
             where ids.Contains(b.Id) && e.IsActive && e.Kind == AvailabilityExceptionKind.BusinessClosure &&
                 e.StartsAtUtc <= now.UtcDateTime && e.EndsAtUtc > now.UtcDateTime
-            select b.Id).Distinct().ToListAsync()).ToHashSet();
+            select b.Id).Distinct().ToListAsync(cancellationToken)).ToHashSet();
     }
 
     private async Task<Dictionary<Guid, IReadOnlyList<BusinessOpeningHour>>> GetOpeningHoursAsync(
-        IEnumerable<Guid> businessIds)
+        IEnumerable<Guid> businessIds, CancellationToken cancellationToken = default)
     {
         var ids = businessIds.Distinct().ToArray();
         if (ids.Length == 0)
@@ -302,7 +322,7 @@ public sealed class DiscoveryManager : IDiscoveryManager
             .AsNoTracking()
             .Where(item => ids.Contains(item.BusinessId))
             .OrderBy(item => item.DayOfWeek)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
         return openingHours
             .GroupBy(item => item.BusinessId)
             .ToDictionary(

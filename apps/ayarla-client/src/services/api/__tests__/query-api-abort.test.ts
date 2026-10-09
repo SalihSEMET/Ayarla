@@ -3,6 +3,7 @@ import { apiRequest } from '../api-client';
 import { authenticatedRequest } from '../authenticated-api';
 import { customerApi } from '../customer-api';
 import { employeeApi } from '../employee-api';
+import { marketplaceApi } from '../marketplace-api';
 import { ownerApi } from '../owner-api';
 import { queueApi } from '../queue-api';
 
@@ -47,6 +48,14 @@ describe('query API cancellation', () => {
         signal,
       },
     );
+  });
+
+  it('uses authenticated favorite search with filters and cancellation', async () => {
+    const signal = new AbortController().signal;
+    const filters = { city: 'Giresun', categoryId: 'hair', minimumRating: 4, page: 2, pageSize: 12 };
+    await marketplaceApi.favorites(filters, signal);
+    expect(authenticatedRequestMock).toHaveBeenCalledWith('/api/marketplace/favorites', { query: filters, signal });
+    expect(apiRequestMock).not.toHaveBeenCalled();
   });
 
   it('passes signals through authenticated owner and employee requests', async () => {

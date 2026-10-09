@@ -1,5 +1,5 @@
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { AppointmentStatus, AppointmentStatusReason, type CustomerAppointment } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
@@ -39,7 +39,10 @@ function mount(screen: React.ReactNode) {
 describe('critical customer accessibility contracts', () => {
   beforeAll(() => notifyManager.setScheduler(callback => queueMicrotask(callback)));
   afterAll(() => notifyManager.setScheduler(callback => setTimeout(callback, 0)));
-  afterEach(() => clients.splice(0).forEach(client => client.clear()));
+  afterEach(async () => {
+    await cleanup();
+    clients.splice(0).forEach(client => client.clear());
+  });
   beforeEach(() => jest.resetAllMocks());
 
   it('requires an explicit star choice and exposes the selected rating', async () => {

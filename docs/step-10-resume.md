@@ -1,6 +1,19 @@
 # Adım 10 — Güncel devam notu (2026-10-09)
 
-## Öncelikli güncel durum
+## Son kullanıcı talimatı — geliştirme sonrası kabul
+
+Kullanıcı son teslim düzenini erteledi ve ilk üç kabul aşamasını birlikte
+onayladı. İşlev testleri, gerçek web/tek-instance sentetik yük kontrolü ve
+bulgu düzeltmeleri tamamlandı; [güncel kabul kaydı](post-development-acceptance.md)
+sonuçları ve branch'leri içerir. .NET 684, native-preset 356, web 4 ve opt-in
+yük 1 test geçti. Gerçek DB/sırlar korundu, API/frontend kapalı.
+Son teslim/portföy çalışmasına veya yeni teste/sunucuya **başlama**; kullanıcı
+talimatını bekle. Aşağıdaki geliştirme kapanışındaki “yerel test yok/yasak”
+ifadeleri o tarihteki tarihçedir; bu onaylı kabul çalışmasını tanımlamaz.
+Gerçek cihaz/SMTP gelen kutusu/çoklu-instance/büyük veri plan ölçümü geçmiş
+sayılmaz. Test yasağı başka bir gelecekteki kapsam için otomatik kaldırılmaz.
+
+## Tarihçe — 10. adım geliştirme kapanışı
 
 Kullanıcı 2026-10-09'da **“Tamamdır 10.adım için onay veriyorum”** dedi.
 10. adım aynı `codex/step-10-scale-performance` branch'inde geliştirme olarak
@@ -31,7 +44,7 @@ O bölümdeki “migration uygulanmadı/paket yarım” ifadeleri artık geçerl
   değişmedi, gerçek e-posta yok. GitHub otomatik CI sonucu görülmeden başarı denmez.
 - Limit kapanış okuması %62 kullanılmış / %38 kalan; yalnız o anki gözlem.
 
-## Sonraki kullanıcı talimatında
+## Geliştirme kapanışında kaydedilen sonraki sıra (tarihçe)
 
 1. Git durumu/uzak main ve bu notun güncel bölümünü oku; kullanıcı değişikliklerini
    koru. Geliştirme paketi yeniden başlamaz; 7. adım eğitim kararıyla atlanmıştır.

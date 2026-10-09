@@ -7,8 +7,6 @@ module.exports = {
   preset: 'jest-expo/web',
   testPathIgnorePatterns: ['/node_modules/'],
   testMatch: ['**/__tests__/**/*.web.test.ts?(x)'],
-  transformIgnorePatterns: shared.transformIgnorePatterns.map(pattern =>
-    pattern.replace('react-native-svg)', 'react-native-svg|decode-uri-component)')),
   // SDK 57's platform preset supplies the web caller but drops the default Babel
   // preset when the app has no babel.config.js. Retain the caller and TS/JSX transform.
   transform: {

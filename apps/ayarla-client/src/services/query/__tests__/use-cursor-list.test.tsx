@@ -34,7 +34,7 @@ describe('cursor list boundaries (deferred)', () => {
       await hook.rerender({ scope: 'a' });
       expect(hook.result.current.pageNumber).toBe(1);
       await waitFor(() => expect(hook.result.current.data).toEqual(['first']));
-    } finally { hook.unmount(); client.clear(); }
+    } finally { await hook.unmount(); client.clear(); }
   });
 
   it('hides cached private rows when the current page refetch fails', async () => {
@@ -49,6 +49,6 @@ describe('cursor list boundaries (deferred)', () => {
       await waitFor(() => expect(hook.result.current.isError).toBe(true));
       expect(hook.result.current.data).toBeUndefined();
       expect(hook.result.current.hasNext).toBe(false);
-    } finally { hook.unmount(); client.clear(); }
+    } finally { await hook.unmount(); client.clear(); }
   });
 });

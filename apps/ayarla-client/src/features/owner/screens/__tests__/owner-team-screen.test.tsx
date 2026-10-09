@@ -1,5 +1,5 @@
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { ApiError } from '@/services/api/api-client';
 import { ServiceApprovalStatus, type EmployeeService } from '@/services/api/contracts';
@@ -79,7 +79,10 @@ async function prepareReview() {
 describe('OwnerTeamScreen service mutations', () => {
   beforeAll(() => { notifyManager.setScheduler((callback) => { queueMicrotask(callback); }); });
   afterAll(() => { notifyManager.setScheduler((callback) => { setTimeout(callback, 0); }); });
-  afterEach(() => { queryClients.splice(0).forEach((client) => client.clear()); });
+  afterEach(async () => {
+    await cleanup();
+    queryClients.splice(0).forEach((client) => client.clear());
+  });
   beforeEach(() => {
     jest.resetAllMocks();
     api.getEmployees.mockResolvedValue([{

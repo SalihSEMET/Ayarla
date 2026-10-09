@@ -1,5 +1,5 @@
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { ApiError } from '@/services/api/api-client';
 import { QueueEntryStatus, QueuePeriod, type StaffQueueEntry } from '@/services/api/contracts';
@@ -43,7 +43,10 @@ function renderPanel() {
 describe('QueueOperationsPanel', () => {
   beforeAll(() => { notifyManager.setScheduler((callback) => { queueMicrotask(callback); }); });
   afterAll(() => { notifyManager.setScheduler((callback) => { setTimeout(callback, 0); }); });
-  afterEach(() => { queryClients.splice(0).forEach((client) => client.clear()); });
+  afterEach(async () => {
+    await cleanup();
+    queryClients.splice(0).forEach((client) => client.clear());
+  });
   beforeEach(() => {
     jest.clearAllMocks();
     api.getStaffEntries.mockResolvedValue([entry]);

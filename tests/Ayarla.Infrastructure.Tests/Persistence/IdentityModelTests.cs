@@ -89,7 +89,13 @@ public class IdentityModelTests
             .Where(entity => typeof(ITenantOwned).IsAssignableFrom(entity.ClrType))
             .ToList();
 
-        Assert.Equal(14, operationalEntities.Count);
+        Type[] expectedTypes = [typeof(Appointment), typeof(AppointmentMove), typeof(AppointmentReminder),
+            typeof(AppointmentStatusHistory), typeof(AttendanceScan), typeof(AttendanceShift),
+            typeof(AvailabilityException), typeof(ChatMessage), typeof(Conversation), typeof(Employee),
+            typeof(EmployeeQueuePolicy), typeof(EmployeeSchedule), typeof(EmployeeService), typeof(QueueEntry),
+            typeof(Review), typeof(SecurityAuditEvent), typeof(WeeklyScheduleDay), typeof(WeeklyScheduleTemplate)];
+        Assert.Equal(expectedTypes.OrderBy(type => type.FullName),
+            operationalEntities.Select(entity => entity.ClrType).OrderBy(type => type.FullName));
         Assert.All(operationalEntities, entity =>
         {
             Assert.Equal("ops", entity.GetSchema());
@@ -365,8 +371,9 @@ public class IdentityModelTests
 
         var appointmentIndex = Assert.Single(reminder.GetIndexes(), index =>
             index.Properties.Select(property => property.Name)
-                .SequenceEqual(["TenantId", "AppointmentId", "Type"]));
+                .SequenceEqual(["TenantId", "AppointmentId", "Type", "ScheduleRevision"]));
         Assert.True(appointmentIndex.IsUnique);
+        Assert.False(reminder.FindProperty(nameof(AppointmentReminder.ScheduleRevision))?.IsNullable);
         Assert.Contains(reminder.GetForeignKeys(), foreignKey =>
             foreignKey.PrincipalEntityType.ClrType == typeof(Appointment) &&
             foreignKey.Properties.Select(property => property.Name)

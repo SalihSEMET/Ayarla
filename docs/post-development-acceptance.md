@@ -55,8 +55,8 @@ durduruldu; normal temiz kapanış başarısı olarak sayılmaz.
 
 ### Üçüncü aşamaya aktarılan bulgular
 
-- QA-01: Eşzamanlı randevu reddi/audit senaryosunda beklenen başarı yerine
-  optimistic concurrency çatışması; uygulama ve fixture birlikte incelenecek.
+- QA-01: Eşzamanlı randevu/audit senaryosunda beklenen başarı raporlanamadı;
+  yarış sonuçları ve fixture birlikte incelenecek (kök neden aşağıda).
 - QA-02: Mesai silme fixture'inde işletme/timezone satırı bulunmuyor.
 - QA-03: Ops entity sayısı ve reminder unique index beklentileri güncel modele uymuyor.
 - QA-04: Üç işletme kayıt senaryosu güncel katalog dışında kategori kullandığından
@@ -105,4 +105,47 @@ fixture normal dispose ile kendi veritabanını temizledi.
 
 ## Aşama 3 — düzeltmeler ve yeniden kabul
 
-Henüz tamamlanmadı.
+`codex/acceptance-03-regression-fixes` tamamlandı. Üretim iş kuralları,
+güvenlik kontrolleri, DB modeli veya cache süresi değiştirilmedi.
+
+- QA-01/02: SQL fixture'lerine gerçek şemaya uygun işletme, sahip ve zaman
+  dilimi eklendi. Yarışta bir geçiş commit ediyordu, ancak eksik işletme satırı
+  yüzünden başarılı cevabın DTO'su üretilemiyordu; diğer geçişin concurrency
+  reddi beklenen davranıştı. Bir başarı/bir conflict ve kalıcı/tenant-safe audit
+  assertion'ları korundu; optimistic concurrency gevşetilmedi.
+- QA-03: Tenant entity testi 18 türü isimleriyle karşılaştırıyor; hepsi için
+  zorunlu TenantId, ops schema ve filter assertion'ları sürüyor. Reminder
+  unique index'i ScheduleRevision dahil doğrulanıyor.
+- QA-04: Üç kimlik reddi fixture'i geçerli `barber` kategorisi kullanıyor;
+  yanlış parola/non-customer/mevcut owner reddi ve role değişmeme kontrolleri geçiyor.
+- QA-05: Native/web Jest ortak ESM transform allowlist'ine
+  `decode-uri-component` eklendi; gerçek AppScreen/router import'u mock'la gizlenmedi.
+- QA-06: RNTL 14 async unmount/cleanup tamamlanmadan QueryClient.clear
+  çalışıyordu. Sonradan unmount üç 60 saniyelik GC timer'ı yeniden kuruyordu.
+  Cursor hook unmount'u await edildi; ekran fixture'leri önce cleanup, sonra
+  cache clear yapıyor. Geçici async-hooks teşhisi yalnız sentetik testlerdeydi.
+  Son normal Jest çalışması 20 saniyede exit 0; geç kapanış uyarısı/forceExit yok.
+
+Odaklı arka yüz tekrarında 29/29, son toplu .NET çalışmasında **684/684** geçti:
+Architecture 317, Domain 183, Infrastructure 184. SQL testleri atlanmadı.
+Opt-in süreli yük testi ayrı çalıştırıldı (1/1); gerçek Gmail testi açıkça
+hariç. Son native-preset **54 suite / 356 test**, web **1 suite / 4 test** geçti.
+TypeScript ve projenin `expo lint --max-warnings 0` komutu exit 0.
+Doğrudan bütün dizini tarayan ek ESLint denemesi generated `.expo/types/router.d.ts`
+uyarısı verdi; resmi lint kaynak kapsamı kullanıldı, üretilmiş dosya/kurallar değiştirilmedi.
+
+Ham kanıt: `artifacts/acceptance/regression/regression_*.trx`,
+`artifacts/acceptance-native-clean.json`, `artifacts/acceptance-web-final.json`
+ve `artifacts/acceptance-runtime-final.log`/`runtime-final.trx` (Git dışında).
+Gerçek Ayarla DB ONLINE; 24 migration, 2 hesap, 1 işletme korundu. Salt okunur
+son kontrolünde `Ayarla_*` test DB'si ve 5165/5185/8081 dinleyicisi yok.
+Geçici browser/test/önyüz süreçleri normal kapanışla veya doğrulanmış PID ile kapatıldı.
+
+## Sonraki talimat sınırı
+
+Bu üç yerel kabul/düzeltme aşaması tamamlandı; son teslim/portföy düzeni
+**yapılmadı**. Yeni geliştirme, sunucu açma veya test kendiliğinden başlamaz.
+10k/100k sorgu-plan/IO/outbox ölçümü, gerçek cihaz kamera/GPS/push,
+çoklu-instance ve Gmail gelen-kutusu teslimi geçmiş kabul edilmez; bunlar için
+ayrı uygun ortam/kapsam ve kullanıcı talimatı gerekir. 7. paket hâlâ atlanmış,
+halka açık yayın/ücretli altyapı hâlâ kapsam dışıdır.

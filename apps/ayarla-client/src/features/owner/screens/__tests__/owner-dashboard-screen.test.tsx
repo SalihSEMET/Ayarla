@@ -1,5 +1,5 @@
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render } from '@testing-library/react-native';
+import { cleanup, fireEvent, render } from '@testing-library/react-native';
 
 import { ApiError } from '@/services/api/api-client';
 import { AppointmentStatus, AppointmentStatusReason } from '@/services/api/contracts';
@@ -31,7 +31,10 @@ async function mount() {
 describe('owner dashboard response presentation', () => {
   beforeAll(() => notifyManager.setScheduler(callback => queueMicrotask(callback)));
   afterAll(() => notifyManager.setScheduler(callback => setTimeout(callback, 0)));
-  afterEach(() => clients.splice(0).forEach(client => client.clear()));
+  afterEach(async () => {
+    await cleanup();
+    clients.splice(0).forEach(client => client.clear());
+  });
   beforeEach(() => {
     jest.resetAllMocks();
     api.getStats.mockResolvedValue({ totalAppointments: 3, completedAppointments: 2, canceledAppointments: 1, totalRevenue: 900 });

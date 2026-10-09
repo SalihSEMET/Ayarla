@@ -294,9 +294,17 @@ public sealed class SqlServerEmployeeAvailabilityIntegrityTests
         await context.Database.MigrateAsync();
 
         var tenant = Tenant.Create("Availability Tenant", $"availability-{Guid.NewGuid():N}");
+        var owner = CreateUser($"owner-{Guid.NewGuid():N}@ayarla.test");
         var employeeUser = CreateUser($"employee-{Guid.NewGuid():N}@ayarla.test");
         var employee = Employee.Create(tenant.Id, employeeUser.Id, "Stylist");
-        context.AddRange(tenant, employeeUser, employee);
+        var business = new Business
+        {
+            TenantId = tenant.Id, OwnerId = owner.Id, Name = tenant.Name,
+            Category = "Berber", CategoryId = "barber", TimeZoneId = "Europe/Istanbul",
+            Location = new NetTopologySuite.Geometries.Point(0, 0) { SRID = 4326 }
+        };
+        context.AddRange(tenant, owner, employeeUser, employee, business,
+            UserRoleAssignment.Create(owner.Id, UserRole.BusinessOwner, tenant.Id));
         await context.SaveChangesAsync();
 
         return new EmployeeScenario(

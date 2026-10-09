@@ -494,12 +494,19 @@ native build gereksinimi, ertelenen testler ve devam sınırları
 
 ## 10. Ölçek, performans ve ürün büyümesi
 
-- [ ] Dashboard, review, admin ve chat listelerine cursor pagination ekle.
-- [ ] `openNow` ve arama sorgularını DB tarafında ölçeklendir.
-- [ ] API versioning ve mobil geriye uyumluluk politikasını ekle.
-- [ ] Çoklu instance, bağlantı ve yük testleri çalıştır.
-- [ ] Ürün analytics event sözleşmesini ve gizlilik sınırlarını tanımla.
-- [ ] Ödeme/depozito/abonelik kararını gerçek iş modeli doğrulandıktan sonra ver.
+- [x] Dashboard, review, admin, moderation ve chat listelerine cursor pagination ekle.
+- [x] `openNow` sorgusunu SQL'e taşı; şehir/ilçe ve liste sorgularına indeks ekle.
+- [x] API versioning ve mobil geriye uyumluluk politikasını ekle.
+- [x] Tek-instance sınırlarını ve çoklu instance/bağlantı/yük kabul planını belgele.
+- [ ] Kullanıcı onayıyla ertelenmiş çoklu instance, bağlantı ve yük testlerini çalıştır.
+- [x] Varsayılan kapalı ürün analytics event sözleşmesini ve veri sınırlarını tanımla.
+- [x] Eğitim/portföy hedefinde ödeme/depozito/abonelik eklememe kararını kaydet.
+
+2026-10-09: 10. paket geliştirmesi tamamlandı; yerel davranış testi/ölçülmüş hız
+iddiası değildir. Yedek sonrası üç migration uygulandı, gerçek hesaplar korundu,
+derleme/tip/lint/export/model/SQL metadata kontrolleri tamamlandı. Ayrıntılar:
+[10. adım teslim kaydı](step-10-scale-performance.md). Toplu testler sonraki
+kullanıcı talimatını bekler; 7. paket atlanmış ve yayın kapsamı dışındadır.
 
 ## Yayın kapıları
 
@@ -570,7 +577,9 @@ Son geliştirilen ana paket **9 — Marketplace ve görsel ürün deneyimi**dir.
 vitrin/görseller, müşteri koleksiyonları ve uygunluk bildirimleri geliştirildi;
 yedek sonrası additive migration uygulandı. Yerel davranış testleri hâlâ
 çalıştırılmadı. İngilizce commit'ler ve main teslimi sonrası durulur.
-10. paket 2026-10-08'de kullanıcı tarafından onaylandı. Cursor/v1 ve SQL discovery
-taslakları `codex/step-10-scale-performance` branch'inde geliştirildi; kullanıcı
-isteğiyle ara verildi. **10. paket tamamlanmadı ve main'e birleştirilmedi.**
-Devam noktası ve yapılmamış kontroller [10. adım devam notundadır](step-10-resume.md).
+10. paket 2026-10-08'de başladı; verilen ara 2026-10-09'da kullanıcı izniyle bitti.
+**Son tamamlanan geliştirme paketi 10 — Ölçek ve performans**tır. Ayrı branch
+`codex/step-10-scale-performance`, İngilizce commit'ler ve normal main teslimiyle
+kapatılır. API/frontend kapalı kalır. Yeni geliştirme veya test kendiliğinden
+başlatılmaz; sırada kullanıcı talimatıyla toplu kabul ve hata düzeltme vardır.
+[Güncel devam notu](step-10-resume.md) test yasağını ve teslim sınırlarını korur.

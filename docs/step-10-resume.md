@@ -1,4 +1,56 @@
-# Adım 10 — Kesinti sonrası devam notu
+# Adım 10 — Güncel devam notu (2026-10-09)
+
+## Öncelikli güncel durum
+
+Kullanıcı 2026-10-09'da **“Tamamdır 10.adım için onay veriyorum”** dedi.
+10. adım aynı `codex/step-10-scale-performance` branch'inde geliştirme olarak
+tamamlandı. Aşağıdaki 2026-10-08 kesinti kaydı **tarihçedir**, güncel durum değildir.
+O bölümdeki “migration uygulanmadı/paket yarım” ifadeleri artık geçerli değildir.
+
+- SQL cursor/v1, bounded UI, moderation batch/evidence, scope reset ve discovery
+  TVF kaynakları tamamlandı. v2'ye nested alias/yanıltıcı header verilmez.
+- API/mobile uyumluluk politikası, disabled strict analytics sözleşmesi ve
+  tek-instance/yük/bağlantı kabul planı eklendi. Collector/ödeme/ücretli servis yok.
+- Önemli commit'ler: `998be5f` routing/batch/SQL specs, `f047776` sözleşme/politika/
+  SQL batch-collation düzeltmesi, `22ef130` A→B→A sayfa reset, `df4d4b7` archived
+  moderation kararlarını koruyan index coverage. Kapanış doküman commit'i ve
+  normal main merge ayrı; kesin main SHA son teslim mesajı/uzak ref'ten okunur.
+- DB `localhost\SQLEXPRESS` / `Ayarla`, Windows auth. SQL varsayılan backup
+  dizininde `Ayarla_before_scale_20261009_1022.bak` COPY_ONLY/CHECKSUM başarılı.
+  Restore testi yapılmadı. Gerçek hesap **2**, işletme **1** korundu.
+- Son uygulanan migration `20261009101811_AlignModerationCursorIndexCoverage`;
+  öncesinde `20261008111435_AddScaleQueryIndexes` ve
+  `20261009100431_AddModerationCursorIndexes`. Yeni migration'lar uygulanmıştır;
+  yeniden oluşturma veya DB reset/drop yapma.
+- Metadata: inline TVF, 2 persisted Turkish computed sütun, 12 etkin yeni index;
+  moderasyon 3 index unfiltered (archived görünürlük korunur). Model pending yok.
+- Final Release solution/test assembly build 0 uyarı/0 hata; TypeScript, ESLint,
+  web/Android/iOS offline export başarılı. Bunlar davranış testleri değildir.
+- Yerel test **yok**: dotnet test/Jest/verify/HTTP/UI/SQL fixture/SMTP/yük çalışmadı.
+  API/frontend açılmadı; 5165/8081 dinleyici kontrolünde boş. E-posta sırrı/config
+  değişmedi, gerçek e-posta yok. GitHub otomatik CI sonucu görülmeden başarı denmez.
+- Limit kapanış okuması %62 kullanılmış / %38 kalan; yalnız o anki gözlem.
+
+## Sonraki kullanıcı talimatında
+
+1. Git durumu/uzak main ve bu notun güncel bölümünü oku; kullanıcı değişikliklerini
+   koru. Geliştirme paketi yeniden başlamaz; 7. adım eğitim kararıyla atlanmıştır.
+2. **Testler ve sunucular için yeni açık kullanıcı talimatı gerekir.** Ana adımların
+   bitmesi kendiliğinden test yasağını kaldırmaz. Kullanıcı manuel kontrol isterse
+   yalnız API/frontend başlat; kapsamlı test izni verilmeden fixture/SMTP çalıştırma.
+3. Toplu kabul için [ölçek kabul planı](scale-acceptance-plan.md) ile daha önceki
+   paketlerin ertelenmiş oturum/booking/queue/QR/inbox/e-posta/media/cihaz
+   senaryolarını sıraya koy. Synthetic isolated DB; gerçek hesapları silme.
+4. Hata düzeltme gerekirse ayrı `codex/` branch, önemli İngilizce Conventional
+   Commit, tamamlanınca normal main merge/push/uzak SHA doğrulama ve durma.
+5. Public launch/paid infra/collector/ödeme yeni kapsam kararı olmadan eklenmez.
+
+Tam kapsam ve kanıt: [10. adım kaydı](step-10-scale-performance.md),
+[API politikası](api-compatibility.md), [ürün olayı sınırları](product-analytics-contract.md).
+
+---
+
+# Arşiv: 2026-10-08 kesinti kaydı
 
 ## Durum ve kullanıcı talimatı
 

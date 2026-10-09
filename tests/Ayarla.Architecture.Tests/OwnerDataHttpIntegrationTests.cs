@@ -26,7 +26,7 @@ namespace Ayarla.Architecture.Tests;
 
 // These tests use the real login, JWT events, authorization, controllers and SQL filters.
 // No mocked tenant/authentication handler: that would hide the construction-order bug.
-public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
+public sealed partial class OwnerDataHttpIntegrationTests : IAsyncLifetime
 {
     private const string DatabasePrefix = "Ayarla_OwnerHttp_";
     private const string Password = "Synthetic-test-password!234";
@@ -90,10 +90,12 @@ public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
             db.AddRange(service, appointment);
         }
         await db.SaveChangesAsync();
-        _factory = new TestApiFactory(_connectionString);
+        var network = Environment.GetEnvironmentVariable("AYARLA_ACCEPTANCE_RUNTIME") == "1";
+        _factory = new TestApiFactory(_connectionString, network);
+        if (network) _factory.UseKestrel(5185);
         _client = _factory.CreateClient(new WebApplicationFactoryClientOptions
         {
-            BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false
+            BaseAddress = new Uri(network ? "http://localhost:5185" : "https://localhost"), AllowAutoRedirect = false
         });
         using var scope = _factory.Services.CreateScope();
         var actual = new SqlConnectionStringBuilder(scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetConnectionString());
@@ -275,7 +277,7 @@ public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
     private sealed class EmptyTenant : ITenantService { public Guid? GetTenantId() => null; }
     private sealed class FixedTime(DateTimeOffset time) : TimeProvider { public override DateTimeOffset GetUtcNow() => time; }
 
-    private sealed class TestApiFactory(string connection) : WebApplicationFactory<Program>
+    private sealed class TestApiFactory(string connection, bool network = false) : WebApplicationFactory<Program>
     {
         protected override IHost CreateHost(IHostBuilder builder)
         {
@@ -299,7 +301,8 @@ public sealed class OwnerDataHttpIntegrationTests : IAsyncLifetime
             builder.ConfigureTestServices(services =>
             {
                 // No SMTP, push, background reconciliations, or persistent local key files in tests.
-                services.RemoveAll<IHostedService>();
+                foreach (var descriptor in services.Where(x => x.ServiceType == typeof(IHostedService)).ToArray())
+                    if (!network || descriptor.ImplementationType?.Name != "GenericWebHostService") services.Remove(descriptor);
                 services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
             });
         }

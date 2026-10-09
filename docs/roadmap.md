@@ -583,3 +583,10 @@ yedek sonrası additive migration uygulandı. Yerel davranış testleri hâlâ
 kapatılır. API/frontend kapalı kalır. Yeni geliştirme veya test kendiliğinden
 başlatılmaz; sırada kullanıcı talimatıyla toplu kabul ve hata düzeltme vardır.
 [Güncel devam notu](step-10-resume.md) test yasağını ve teslim sınırlarını korur.
+
+2026-10-09 sonraki kullanıcı talimatı: üç yerel kabul aşaması birlikte onaylandı
+ve tamamlandı (işlev, web/tek-instance yük, bulgu düzeltme/regresyon).
+[Kabul kaydı](post-development-acceptance.md): .NET 684/684, istemci 356/356,
+web 4/4, süreli yük 1/1. Son teslim/portföy düzeni kullanıcı tarafından ertelendi;
+API/frontend kapalı, yeni talimat beklenir. Çoklu-instance/gerçek cihaz ve
+büyük veri sorgu-plan kabulü bu sonuçlarla tamamlanmış sayılmaz.

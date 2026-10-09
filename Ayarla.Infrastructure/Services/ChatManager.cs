@@ -1,5 +1,6 @@
 using System.Data;
 using Ayarla.Application.DTOs.Chat;
+using Ayarla.Application.DTOs.Common;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Application.Models.Chat;
@@ -82,8 +83,18 @@ public sealed class ChatManager : IChatManager
     }
 
     public async Task<IReadOnlyList<ConversationDto>> GetConversationsAsync(ChatActor actor)
+        => (await GetConversationsCoreAsync(actor, null, CancellationToken.None)).Items;
+
+    public Task<CursorPageDto<ConversationDto>> GetConversationsPageAsync(ChatActor actor,
+        CursorPageRequestDto request, CancellationToken cancellationToken = default)
+        => GetConversationsCoreAsync(actor, request, cancellationToken);
+
+    private async Task<CursorPageDto<ConversationDto>> GetConversationsCoreAsync(ChatActor actor,
+        CursorPageRequestDto? request, CancellationToken cancellationToken)
     {
         var scope = await ResolveActorScopeAsync(actor);
+        var cursorScope = $"conversations:{actor.UserId}:{scope.TenantId}";
+        var cursor = request is null ? null : KeysetPagination.Decode(request, cursorScope);
         var query = _context.Conversations
             .IgnoreQueryFilters()
             .AsNoTracking()
@@ -91,8 +102,11 @@ public sealed class ChatManager : IChatManager
         query = scope.TenantId.HasValue
             ? query.Where(conversation => conversation.TenantId == scope.TenantId.Value)
             : query.Where(conversation => conversation.CustomerId == actor.UserId);
+        // Null-last legacy ordering is retained; empty conversations sort at MinValue.
+        if (request is not null)
+            query = KeysetPagination.Seek(query, cursor, c => c.LastMessageAtUtc ?? DateTime.MinValue);
 
-        var conversations = await query
+        var ordered = query
             .Join(
                 _context.Businesses,
                 conversation => conversation.TenantId,
@@ -121,10 +135,11 @@ public sealed class ChatManager : IChatManager
                             notification.ConversationId == conversation.Id &&
                             notification.ReadAtUtc == null)
                 })
-            .OrderByDescending(item => item.LastMessageAtUtc)
-            .ThenBy(item => item.ConversationId)
-            .ToListAsync();
-        return conversations
+            .OrderByDescending(item => item.LastMessageAtUtc);
+        ordered = request is null ? ordered.ThenBy(item => item.ConversationId) : ordered.ThenByDescending(item => item.ConversationId);
+        var conversations = await (request is null ? ordered : ordered.Take(request.PageSize + 1))
+            .ToListAsync(cancellationToken);
+        var rows = conversations
             .Select(item => new ConversationDto
             {
                 ConversationId = item.ConversationId,
@@ -140,6 +155,8 @@ public sealed class ChatManager : IChatManager
                     : null
             })
             .ToList();
+        return request is null ? new(rows, null) : KeysetPagination.Page(rows, request, cursorScope,
+            c => c.LastMessageAtUtc?.UtcDateTime ?? DateTime.MinValue, c => c.ConversationId);
     }
 
     public async Task EnsureConversationAccessAsync(ChatActor actor, Guid conversationId)

@@ -1,5 +1,6 @@
 using System.Data;
 using Ayarla.Application.DTOs.Review;
+using Ayarla.Application.DTOs.Common;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
 using Ayarla.Application.Models.Auditing;
@@ -162,5 +163,24 @@ public sealed class ReviewManager : IReviewManager
                 CreatedAt = review.CreatedAt
             })
             .ToListAsync();
+    }
+
+    public async Task<CursorPageDto<ReviewDto>> GetBusinessReviewsPageAsync(Guid businessId,
+        CursorPageRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var scope = $"reviews:{businessId}";
+        var cursor = KeysetPagination.Decode(request, scope);
+        var tenantId = await _context.Businesses.AsNoTracking()
+            .Where(b => b.Id == businessId && b.VerificationStatus == BusinessVerificationStatus.Verified &&
+                b.Tenant.IsActive && b.Owner.IsActive && !b.Owner.IsTrustSuspended)
+            .Select(b => (Guid?)b.TenantId).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new ResourceNotFoundException("Business not found.");
+        var query = _context.Reviews.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.TenantId == tenantId && r.IsActive && !r.IsModerationHidden);
+        var rows = await KeysetPagination.Seek(query, cursor, r => r.CreatedAt)
+            .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).Take(request.PageSize + 1)
+            .Select(r => new ReviewDto { Id = r.Id, CustomerName = r.Customer.FirstName + " " + r.Customer.LastName,
+                Rating = r.Rating, Comment = r.Comment, CreatedAt = r.CreatedAt }).ToListAsync(cancellationToken);
+        return KeysetPagination.Page(rows, request, scope, r => r.CreatedAt, r => r.Id);
     }
 }

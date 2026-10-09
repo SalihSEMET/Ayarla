@@ -11,9 +11,11 @@ import { AppText } from '@/components/ui/app-text';
 import { AppTextField } from '@/components/ui/app-text-field';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { ErrorState, LoadingState } from '@/components/ui/async-state';
+import { CursorPageControls } from '@/components/ui/cursor-page-controls';
 import { spacing } from '@/constants/theme';
 import { trustApi, type Invitation, type TrustReport } from '@/services/api/trust-api';
 import { queryKeys, type SessionQueryScope } from '@/services/query/query-keys';
+import { useCursorList } from '@/services/query/use-cursor-list';
 import { isCurrentSessionQueryScope, useOptionalSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { hasPrivilegedAccountAccess } from '@/services/session/session-assurance';
 import { useSessionStore } from '@/services/session/session-store';
@@ -58,7 +60,7 @@ function TrustCenterContent({ scope }: { scope: SessionQueryScope }) {
   const invitations = useQuery({ queryKey: queryKeys.trust.invitations(scope, false, tokenHash),
     enabled: !suspended && (!token || Boolean(tokenHash)), queryFn: ({ signal }) => trustApi.invitations(false, signal, token) });
   const sent = useQuery({ queryKey: queryKeys.trust.invitations(scope, true), enabled: owner, queryFn: ({ signal }) => trustApi.invitations(true, signal) });
-  const reports = useQuery({ queryKey: queryKeys.trust.reports(scope, admin), queryFn: ({ signal }) => trustApi.reports(admin, signal) });
+  const reports = useCursorList({ queryKey: queryKeys.trust.reports(scope, admin), queryFn: (cursor, signal) => trustApi.reportsPage(admin, cursor, signal) });
   const blocks = useQuery({ queryKey: queryKeys.trust.blocks(scope), enabled: !suspended, queryFn: ({ signal }) => trustApi.blocks(signal) });
   const business = useQuery({ queryKey: queryKeys.trust.business(scope), enabled: owner, queryFn: ({ signal }) => trustApi.business(signal) });
   const report = useMutation({ mutationFn: () => trustApi.report(kind, targetId.trim(), reason.trim()), onSuccess: refresh });
@@ -115,6 +117,7 @@ function TrustCenterContent({ scope }: { scope: SessionQueryScope }) {
         {reports.isPending ? <LoadingState /> : null}
         {reports.isError ? <MutationError error={reports.error} /> : null}
         {reports.data?.map(item => <ReportCard key={`${item.id}:${item.status}`} report={item} admin={admin} onChanged={refresh} />)}
+        <CursorPageControls list={reports} />
       </AppCard>
       {!suspended ? <AppCard style={gap}>
         <AppText variant="heading">Engellediğin kullanıcılar</AppText>

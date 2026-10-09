@@ -52,6 +52,7 @@ public partial class AppDbContext : DbContext
         ConfigureTrustOperationsModel(modelBuilder);
         ConfigureBusinessOperationsModel(modelBuilder);
         ConfigureMarketplaceModel(modelBuilder);
+        ConfigureScaleModel(modelBuilder);
         ConfigureCommonRules(modelBuilder);
     }
 
@@ -764,6 +765,7 @@ public partial class AppDbContext : DbContext
     {
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
+            if (entityType.FindProperty("Id") is null) continue;
             modelBuilder.Entity(entityType.ClrType)
                 .Property("Id")
                 .HasDefaultValueSql("NEWSEQUENTIALID()");

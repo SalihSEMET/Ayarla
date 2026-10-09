@@ -19,7 +19,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('@/components/ui/app-screen', () => ({ AppScreen: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/services/api/customer-api', () => ({ customerApi: {
-  getAppointments: jest.fn(), createReview: jest.fn(), searchBusinesses: jest.fn(), getBusiness: jest.fn(), getReviews: jest.fn(),
+  getAppointments: jest.fn(), createReview: jest.fn(), searchBusinesses: jest.fn(), getBusiness: jest.fn(), getReviewsPage: jest.fn(),
 } }));
 const api = jest.mocked(customerApi);
 const clients: QueryClient[] = [];
@@ -74,7 +74,7 @@ describe('critical customer accessibility contracts', () => {
       neighborhood: 'Neighborhood', street: 'Street', addressDetail: '1', timeZoneId: 'Europe/Istanbul', logoUrl: null, latitude: 0, longitude: 0,
       averageRating: 0, reviewCount: 0, isOpenNow: true, openingHours: [], employees: [{ id: 'employee-a', firstName: 'Test', lastName: 'Employee', title: 'Expert',
         services: [{ id: 'service-a', employeeId: 'employee-a', serviceName: 'Service', durationInMinutes: 30, bufferInMinutes: 0, price: 100, queueEnabled: true }] }] });
-    api.getReviews.mockResolvedValue([]);
+    api.getReviewsPage.mockResolvedValue({ items: [], nextCursor: null, hasMore: false });
     const view = await mount(<BusinessDetailScreen />);
     expect(await view.findByRole('button', { name: 'Randevu al' })).toBeEnabled();
     expect(view.getByRole('button', { name: 'Canlı sıraya katıl' })).toBeEnabled();

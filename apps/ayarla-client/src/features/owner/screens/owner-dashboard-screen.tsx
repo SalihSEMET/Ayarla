@@ -9,6 +9,7 @@ import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
+import { CursorPageControls } from '@/components/ui/cursor-page-controls';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { StatusPill } from '@/components/ui/status-pill';
 import { spacing } from '@/constants/theme';
@@ -34,6 +35,7 @@ import {
   refreshAppointmentQueryAfterConflict,
 } from '@/services/query/appointment-query-freshness';
 import { queryKeys } from '@/services/query/query-keys';
+import { useCursorList } from '@/services/query/use-cursor-list';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 import { isValidDateKey } from '@/utils/input-values';
@@ -70,9 +72,9 @@ export function OwnerDashboardScreen() {
       endDate,
     ),
   });
-  const appointments = useQuery({
+  const appointments = useCursorList({
     ...appointmentForegroundFreshness,
-    queryFn: ({ signal }) => ownerApi.getAppointments(signal),
+    queryFn: (cursor, signal) => ownerApi.getAppointmentsPage(cursor, signal),
     queryKey: queryKeys.owner.appointments(queryScope),
   });
   const transitionAppointment = useMutation({
@@ -86,7 +88,7 @@ export function OwnerDashboardScreen() {
       const refreshed = await refreshAppointmentQueryAfterConflict({
         error,
         queryClient,
-        queryKey: queryKeys.owner.appointments(queryScope),
+        queryKey: appointments.pageQueryKey,
       });
       if (refreshed) {
         setPendingTransition(null);
@@ -281,6 +283,7 @@ export function OwnerDashboardScreen() {
             </AppCard>
           );
         })}
+        <CursorPageControls list={appointments} />
       </View>
     </AppScreen>
   );

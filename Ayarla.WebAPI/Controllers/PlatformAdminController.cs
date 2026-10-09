@@ -29,11 +29,21 @@ public sealed class PlatformAdminController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<PlatformBusinessDto>>> GetBusinesses() =>
         Ok(await _adminService.GetBusinessesAsync());
 
+    [HttpGet("businesses/page")]
+    public async Task<IActionResult> GetBusinessesPage(
+        [FromQuery] Ayarla.Application.DTOs.Common.CursorPageRequestDto request,
+        [FromQuery] string? search, CancellationToken cancellationToken)
+        => Ok(await _adminService.GetBusinessesPageAsync(request, search, cancellationToken));
+
     [HttpPost("businesses/{id:guid}/decision")]
     public async Task<IActionResult> BusinessDecision(Guid id, BusinessDecisionDto request, [FromServices] BusinessTrustService service)
     { await service.DecideAsync(User.GetRequiredUserId(), id, request); return NoContent(); }
     [HttpGet("reports")]
     public async Task<IActionResult> Reports([FromServices] ModerationService service) => Ok(await service.ListAsync(User.GetRequiredUserId(), true));
+    [HttpGet("reports/page")]
+    public async Task<IActionResult> ReportsPage([FromServices] ModerationService service,
+        [FromQuery] Ayarla.Application.DTOs.Common.CursorPageRequestDto request, CancellationToken cancellationToken)
+        => Ok(await service.ListPageAsync(User.GetRequiredUserId(), true, request, cancellationToken));
     [HttpPost("reports/{id:guid}/decision")]
     public async Task<IActionResult> ReportDecision(Guid id, ModerationDecisionDto request, [FromServices] ModerationService service)
     { await service.DecideAsync(User.GetRequiredUserId(), id, request, false); return NoContent(); }

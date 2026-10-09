@@ -24,4 +24,9 @@ public class DashboardController : ControllerBase
         var appointments = await _dashboardManager.GetAppointmentsAsync();
         return Ok(appointments);
     }
+
+    [HttpGet("appointments/page")]
+    public async Task<IActionResult> GetAppointmentsPage(
+        [FromQuery] Ayarla.Application.DTOs.Common.CursorPageRequestDto request, CancellationToken cancellationToken)
+        => Ok(await _dashboardManager.GetAppointmentsPageAsync(request, cancellationToken));
 }

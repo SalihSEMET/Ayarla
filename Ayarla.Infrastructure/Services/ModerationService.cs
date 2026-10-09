@@ -1,4 +1,5 @@
 using Ayarla.Application.DTOs.Trust;
+using Ayarla.Application.DTOs.Common;
 using Ayarla.Application.Exceptions;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Enums;
@@ -34,18 +35,34 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
     }
 
     public async Task<IReadOnlyList<ModerationReportDto>> ListAsync(Guid actor, bool admin)
+        => (await ListCoreAsync(actor, admin, null, CancellationToken.None)).Items;
+
+    public Task<CursorPageDto<ModerationReportDto>> ListPageAsync(Guid actor, bool admin,
+        CursorPageRequestDto request, CancellationToken cancellationToken = default)
+        => ListCoreAsync(actor, admin, request, cancellationToken);
+
+    private async Task<CursorPageDto<ModerationReportDto>> ListCoreAsync(Guid actor, bool admin,
+        CursorPageRequestDto? request, CancellationToken cancellationToken)
     {
         if (admin) await EnsureAdminAsync(actor);
+        var scope = $"moderation:{actor}:{admin}";
+        var cursor = request is null ? null : KeysetPagination.Decode(request, scope);
         var query = context.ModerationReports.AsNoTracking();
         if (!admin) query = query.Where(x => x.ReporterId == actor ||
             (x.TargetKind == "User" && x.TargetId == actor) ||
             (x.TargetKind == "Review" && context.Reviews.IgnoreQueryFilters().Any(r => r.Id == x.TargetId && r.CustomerId == actor)) ||
             (x.TargetKind == "ChatMessage" && context.ChatMessages.IgnoreQueryFilters().Any(m => m.Id == x.TargetId && m.SenderId == actor)));
-        var rows = await query.OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync();
+        if (request is not null) query = KeysetPagination.Seek(query, cursor, x => x.CreatedAt);
+        var rows = await query.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(request is null ? 100 : request.PageSize + 1).ToListAsync(cancellationToken);
+        var page = request is null ? new CursorPageDto<ModerationReport>(rows, null) :
+            KeysetPagination.Page(rows, request, scope, x => x.CreatedAt, x => x.Id);
+        var targets = await ResolvePageTargetsAsync(page.Items, admin, cancellationToken);
         var result = new List<ModerationReportDto>();
-        foreach (var report in rows)
+        foreach (var report in page.Items)
         {
-            var target = await ResolveTargetAsync(report.TargetKind, report.TargetId, includeArchived: true);
+            var target = targets.GetValueOrDefault((report.TargetKind, report.TargetId))
+                ?? throw new ResourceNotFoundException("Hedef bulunamadı.");
             var canAppeal = report.Status == "Resolved" && report.AppealReason is null &&
                 (report.Decision == "Dismiss" ? actor == report.ReporterId : actor == target.UserId);
             result.Add(new(report.Id, report.TargetKind, report.TargetId,
@@ -54,6 +71,33 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
                 report.Status, report.Decision, report.DecisionReason, report.AppealReason,
                 report.AppealDecisionReason, report.CreatedAt, canAppeal, admin ? target.Evidence : null));
         }
+        return new(result, page.NextCursor);
+    }
+
+    // Only authorized page IDs enter these three bounded projections. Never resolve
+    // all reports, and do not load private evidence for a non-admin list.
+    private async Task<Dictionary<(string Kind, Guid Id), Target>> ResolvePageTargetsAsync(
+        IReadOnlyList<ModerationReport> page, bool admin, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<(string, Guid), Target>();
+        Guid[] Ids(string kind) => page.Where(r => r.TargetKind == kind).Select(r => r.TargetId).Distinct().ToArray();
+        var users = Ids("User");
+        if (users.Length > 0)
+            foreach (var row in await context.Users.IgnoreQueryFilters().AsNoTracking().Where(x => users.Contains(x.Id))
+                .Select(x => new { x.Id, Evidence = admin ? x.FirstName + " " + x.LastName : "" }).ToListAsync(cancellationToken))
+                result.Add(("User", row.Id), new(row.Id, null, null, row.Evidence));
+        var reviews = Ids("Review");
+        if (reviews.Length > 0)
+            foreach (var row in await context.Reviews.IgnoreQueryFilters().AsNoTracking().Where(x => reviews.Contains(x.Id))
+                .Select(x => new { x.Id, x.CustomerId, x.TenantId, Evidence = admin ? x.Rating + " / 5: " + x.Comment : "" })
+                .ToListAsync(cancellationToken))
+                result.Add(("Review", row.Id), new(row.CustomerId, row.TenantId, row.CustomerId, row.Evidence));
+        var messages = Ids("ChatMessage");
+        if (messages.Length > 0)
+            foreach (var row in await context.ChatMessages.IgnoreQueryFilters().AsNoTracking().Where(x => messages.Contains(x.Id))
+                .Select(x => new { x.Id, x.SenderId, x.TenantId, x.Conversation.CustomerId, Evidence = admin ? x.Body : "" })
+                .ToListAsync(cancellationToken))
+                result.Add(("ChatMessage", row.Id), new(row.SenderId, row.TenantId, row.CustomerId, row.Evidence));
         return result;
     }
 

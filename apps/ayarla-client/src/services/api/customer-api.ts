@@ -2,6 +2,7 @@ import { apiRequest } from './api-client';
 import { authenticatedRequest } from './authenticated-api';
 import type {
   ApiMessage,
+  CursorPage,
   AppointmentReminder,
   AvailableAppointmentSlot,
   BusinessSearchRequest,
@@ -18,6 +19,10 @@ import type {
 } from './contracts';
 
 export const customerApi = {
+  getReviewsPage: (businessId: string, cursor: string | undefined, signal?: AbortSignal) =>
+    apiRequest<CursorPage<Review>>(`/api/v1/review/business/${businessId}/page`, { query: { cursor, pageSize: 30 }, signal }),
+  getConversationsPage: (cursor: string | undefined, signal?: AbortSignal) =>
+    authenticatedRequest<CursorPage<Conversation>>('/api/v1/chat/conversations/page', { query: { cursor, pageSize: 30 }, signal }),
   searchBusinesses: (request: BusinessSearchRequest, signal?: AbortSignal) =>
     apiRequest<PagedResult<PublicBusiness>>('/api/discovery/businesses', {
       query: request,

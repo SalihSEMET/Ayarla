@@ -9,6 +9,7 @@ import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { AppTopBar } from '@/components/ui/app-top-bar';
 import { ErrorState, LoadingState } from '@/components/ui/async-state';
+import { CursorPageControls } from '@/components/ui/cursor-page-controls';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
 import { ProfileExtras } from '@/features/marketplace/components/profile-extras';
@@ -18,6 +19,7 @@ import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
 import { mediaUrl } from '@/services/api/marketplace-api';
 import { queryKeys } from '@/services/query/query-keys';
+import { useCursorList } from '@/services/query/use-cursor-list';
 import { useOptionalSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
@@ -45,9 +47,9 @@ export function BusinessDetailScreen() {
     queryFn: ({ signal }) => customerApi.getBusiness(businessId, signal),
     queryKey: queryKeys.public.business.detail(businessId),
   });
-  const reviews = useQuery({
+  const reviews = useCursorList({
     enabled: Boolean(businessId),
-    queryFn: ({ signal }) => customerApi.getReviews(businessId, signal),
+    queryFn: (cursor, signal) => customerApi.getReviewsPage(businessId, cursor, signal),
     queryKey: queryKeys.public.business.reviews(businessId),
   });
   const conversation = useMutation({
@@ -214,6 +216,7 @@ export function BusinessDetailScreen() {
             </AppText>
           </AppCard>
         ))}
+        <CursorPageControls list={reviews} />
       </View>
     </AppScreen>
   );

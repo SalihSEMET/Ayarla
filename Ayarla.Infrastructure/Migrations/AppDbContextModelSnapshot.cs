@@ -457,6 +457,20 @@ namespace Ayarla.Infrastructure.Migrations
                     b.Property<int>("ReviewCount")
                         .HasColumnType("int");
 
+                    b.Property<string>("SearchCity")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComputedColumnSql("[City]", true)
+                        .UseCollation("Turkish_100_CI_AI");
+
+                    b.Property<string>("SearchDistrict")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComputedColumnSql("[District]", true)
+                        .UseCollation("Turkish_100_CI_AI");
+
                     b.Property<string>("Street")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -513,11 +527,20 @@ namespace Ayarla.Infrastructure.Migrations
                     b.HasIndex("TenantId")
                         .IsUnique();
 
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasFilter("[IsActive] = 1");
+
+                    b.HasIndex("TimeZoneId", "Id")
+                        .HasFilter("[IsActive] = 1");
+
                     b.HasIndex("VerificationStatus", "CreatedAt");
 
                     b.HasIndex("CategoryId", "City", "District", "AverageRating");
 
                     b.HasIndex("City", "District", "Category", "AverageRating");
+
+                    b.HasIndex("SearchCity", "SearchDistrict", "CategoryId", "AverageRating", "Id")
+                        .HasFilter("[IsActive] = 1");
 
                     b.ToTable("Businesses", "dbo", t =>
                         {
@@ -970,10 +993,16 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt", "Id");
+
                     b.HasIndex("Status", "CreatedAt");
+
+                    b.HasIndex("ReporterId", "CreatedAt", "Id");
 
                     b.HasIndex("ReporterId", "TargetKind", "TargetId")
                         .IsUnique();
+
+                    b.HasIndex("TargetKind", "TargetId", "CreatedAt", "Id");
 
                     b.ToTable("ModerationReports", "dbo", t =>
                         {
@@ -1596,6 +1625,9 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "EmployeeId", "StartAtUtc");
 
+                    b.HasIndex("TenantId", "StartAtUtc", "Id")
+                        .HasFilter("[IsActive] = 1");
+
                     b.ToTable("Appointments", "ops", t =>
                         {
                             t.HasCheckConstraint("CK_Appointments_ApprovalDeadline", "[ApprovalDeadlineAtUtc] >= [CreatedAt] AND [ApprovalDeadlineAtUtc] <= [StartAtUtc]");
@@ -1930,6 +1962,9 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "StartsAtUtc", "EndsAtUtc");
 
+                    b.HasIndex(new[] { "TenantId", "StartsAtUtc", "EndsAtUtc" }, "IX_AvailabilityExceptions_BusinessClosures")
+                        .HasFilter("[IsActive] = 1 AND [Kind] = 3");
+
                     b.ToTable("AvailabilityExceptions", "ops", t =>
                         {
                             t.HasCheckConstraint("CK_AvailabilityExceptions_Scope", "([Kind] IN (1,2) AND [EmployeeId] IS NOT NULL) OR ([Kind] = 3 AND [EmployeeId] IS NULL)");
@@ -1986,6 +2021,9 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "ConversationId", "SentAtUtc");
 
+                    b.HasIndex("TenantId", "ConversationId", "SentAtUtc", "Id")
+                        .HasFilter("[IsActive] = 1 AND [IsModerationHidden] = 0");
+
                     b.ToTable("ChatMessages", "ops", t =>
                         {
                             t.HasCheckConstraint("CK_ChatMessages_Body", "LEN([Body]) BETWEEN 1 AND 2000");
@@ -2019,12 +2057,16 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CustomerId");
-
                     b.HasIndex("TenantId", "CustomerId")
                         .IsUnique();
 
                     b.HasIndex("TenantId", "LastMessageAtUtc");
+
+                    b.HasIndex("CustomerId", "LastMessageAtUtc", "Id")
+                        .HasFilter("[IsActive] = 1");
+
+                    b.HasIndex("TenantId", "LastMessageAtUtc", "Id")
+                        .HasFilter("[IsActive] = 1");
 
                     b.ToTable("Conversations", "ops");
                 });
@@ -2426,6 +2468,9 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "EmployeeId");
 
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .HasFilter("[IsActive] = 1 AND [IsModerationHidden] = 0");
+
                     b.ToTable("Reviews", "ops");
                 });
 
@@ -2559,6 +2604,16 @@ namespace Ayarla.Infrastructure.Migrations
                     b.HasIndex("TenantId", "EmployeeId");
 
                     b.ToTable("WeeklyScheduleTemplates", "ops");
+                });
+
+            modelBuilder.Entity("Ayarla.Infrastructure.Persistence.Contexts.DiscoveryOpenState", b =>
+                {
+                    b.Property<bool>("IsOpen")
+                        .HasColumnType("bit");
+
+                    b.ToTable((string)null);
+
+                    b.ToFunction("DiscoveryOpenAt");
                 });
 
             modelBuilder.Entity("Ayarla.Domain.Entities.Shared.AuthSession", b =>

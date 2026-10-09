@@ -50,6 +50,8 @@ namespace Ayarla.Infrastructure.Migrations
                 SELECT CAST(1 AS bit) AS IsOpen FROM Zoned
                 -- A skipped DST boundary fails closed, never silently shifts the hours.
                 WHERE CONVERT(datetime2(7), StartZoned) = StartLocal AND CONVERT(datetime2(7), EndZoned) = EndLocal
+                    AND NOT EXISTS (SELECT 1 FROM Zoned z WHERE
+                        CONVERT(datetime2(7), z.StartZoned) <> z.StartLocal OR CONVERT(datetime2(7), z.EndZoned) <> z.EndLocal)
                     AND CONVERT(datetime2(7), SWITCHOFFSET(StartZoned, '+00:00')) <= @atUtc
                     AND CONVERT(datetime2(7), SWITCHOFFSET(EndZoned, '+00:00')) > @atUtc;
                 """);

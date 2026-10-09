@@ -57,10 +57,12 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
             .Take(request is null ? 100 : request.PageSize + 1).ToListAsync(cancellationToken);
         var page = request is null ? new CursorPageDto<ModerationReport>(rows, null) :
             KeysetPagination.Page(rows, request, scope, x => x.CreatedAt, x => x.Id);
+        var targets = await ResolvePageTargetsAsync(page.Items, admin, cancellationToken);
         var result = new List<ModerationReportDto>();
         foreach (var report in page.Items)
         {
-            var target = await ResolveTargetAsync(report.TargetKind, report.TargetId, includeArchived: true);
+            var target = targets.GetValueOrDefault((report.TargetKind, report.TargetId))
+                ?? throw new ResourceNotFoundException("Hedef bulunamadı.");
             var canAppeal = report.Status == "Resolved" && report.AppealReason is null &&
                 (report.Decision == "Dismiss" ? actor == report.ReporterId : actor == target.UserId);
             result.Add(new(report.Id, report.TargetKind, report.TargetId,
@@ -70,6 +72,33 @@ public sealed class ModerationService(AppDbContext context, TimeProvider time)
                 report.AppealDecisionReason, report.CreatedAt, canAppeal, admin ? target.Evidence : null));
         }
         return new(result, page.NextCursor);
+    }
+
+    // Only authorized page IDs enter these three bounded projections. Never resolve
+    // all reports, and do not load private evidence for a non-admin list.
+    private async Task<Dictionary<(string Kind, Guid Id), Target>> ResolvePageTargetsAsync(
+        IReadOnlyList<ModerationReport> page, bool admin, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<(string, Guid), Target>();
+        Guid[] Ids(string kind) => page.Where(r => r.TargetKind == kind).Select(r => r.TargetId).Distinct().ToArray();
+        var users = Ids("User");
+        if (users.Length > 0)
+            foreach (var row in await context.Users.IgnoreQueryFilters().AsNoTracking().Where(x => users.Contains(x.Id))
+                .Select(x => new { x.Id, Evidence = admin ? x.FirstName + " " + x.LastName : "" }).ToListAsync(cancellationToken))
+                result.Add(("User", row.Id), new(row.Id, null, null, row.Evidence));
+        var reviews = Ids("Review");
+        if (reviews.Length > 0)
+            foreach (var row in await context.Reviews.IgnoreQueryFilters().AsNoTracking().Where(x => reviews.Contains(x.Id))
+                .Select(x => new { x.Id, x.CustomerId, x.TenantId, Evidence = admin ? x.Rating + " / 5: " + x.Comment : "" })
+                .ToListAsync(cancellationToken))
+                result.Add(("Review", row.Id), new(row.CustomerId, row.TenantId, row.CustomerId, row.Evidence));
+        var messages = Ids("ChatMessage");
+        if (messages.Length > 0)
+            foreach (var row in await context.ChatMessages.IgnoreQueryFilters().AsNoTracking().Where(x => messages.Contains(x.Id))
+                .Select(x => new { x.Id, x.SenderId, x.TenantId, x.Conversation.CustomerId, Evidence = admin ? x.Body : "" })
+                .ToListAsync(cancellationToken))
+                result.Add(("ChatMessage", row.Id), new(row.SenderId, row.TenantId, row.CustomerId, row.Evidence));
+        return result;
     }
 
     public async Task AppealAsync(Guid actor, Guid id, string reason)

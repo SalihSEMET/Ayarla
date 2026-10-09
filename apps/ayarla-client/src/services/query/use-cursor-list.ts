@@ -26,10 +26,11 @@ export function useCursorList<T>(options: {
   });
   return {
     ...query,
-    data: query.data?.items,
+    // Refetch authorization failures must not leave cached private rows visible.
+    data: query.isError ? undefined : query.data?.items,
     pageNumber: current.previous.length + 1,
     hasPrevious: current.previous.length > 0,
-    hasNext: Boolean(query.data?.nextCursor),
+    hasNext: !query.isError && Boolean(query.data?.nextCursor),
     previous: () => setPosition({ identity, cursor: current.previous.at(-1), previous: current.previous.slice(0, -1) }),
     next: () => {
       if (!query.isFetching && query.data?.nextCursor)

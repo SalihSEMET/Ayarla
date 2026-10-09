@@ -34,5 +34,8 @@ public partial class AppDbContext
             .HasFilter("[IsActive] = 1 AND [IsModerationHidden] = 0");
         model.Entity<AvailabilityException>().HasIndex(x => new { x.TenantId, x.StartsAtUtc, x.EndsAtUtc }, "IX_AvailabilityExceptions_BusinessClosures")
             .HasFilter("[IsActive] = 1 AND [Kind] = 3");
+        model.Entity<ModerationReport>().HasIndex(x => new { x.CreatedAt, x.Id }).HasFilter("[IsActive] = 1");
+        model.Entity<ModerationReport>().HasIndex(x => new { x.ReporterId, x.CreatedAt, x.Id }).HasFilter("[IsActive] = 1");
+        model.Entity<ModerationReport>().HasIndex(x => new { x.TargetKind, x.TargetId, x.CreatedAt, x.Id }).HasFilter("[IsActive] = 1");
     }
 }

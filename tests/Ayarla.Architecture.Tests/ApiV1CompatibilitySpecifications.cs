@@ -23,7 +23,32 @@ public sealed class ApiV1CompatibilitySpecifications
         Assert.Equal(template, controller.Selectors[0].AttributeRouteModel!.Template);
         Assert.Equal(expected, controller.Selectors[1].AttributeRouteModel!.Template);
         Assert.Contains("permission-marker", controller.Selectors[1].EndpointMetadata);
+        new ApiV1RouteConvention().Apply(controller);
+        Assert.Equal(2, controller.Selectors.Count);
     }
+
+    [Theory]
+    [InlineData("api/v1/chat")]
+    [InlineData("api/v2/chat")]
+    [InlineData("api/v{version}/chat")]
+    public void ExplicitVersionRoutesNeverAcquireNestedV1Aliases(string template)
+    {
+        var controller = new ControllerModel(typeof(ChatController).GetTypeInfo(), []);
+        controller.Selectors.Add(new SelectorModel { AttributeRouteModel = new(new RouteAttribute(template)) });
+        new ApiV1RouteConvention().Apply(controller);
+        Assert.Single(controller.Selectors);
+    }
+
+    [Theory]
+    [InlineData("/api/chat", ApiPathKind.Legacy)]
+    [InlineData("/api/v1/chat", ApiPathKind.V1)]
+    [InlineData("/API/V1/chat", ApiPathKind.V1)]
+    [InlineData("/api/v2/chat", ApiPathKind.UnsupportedVersion)]
+    [InlineData("/api/v1evil/chat", ApiPathKind.UnsupportedVersion)]
+    [InlineData("/apiary/chat", ApiPathKind.NonApi)]
+    [InlineData("/hubs/chat", ApiPathKind.NonApi)]
+    public void UnknownVersionsDoNotClaimTheV1OrLegacyContract(string path, ApiPathKind expected)
+        => Assert.Equal(expected, ApiVersionPath.Classify(path));
 
     [Theory]
     [InlineData("/api/trust-center/reports", "GET", true)]

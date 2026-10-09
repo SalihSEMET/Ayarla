@@ -33,4 +33,19 @@ describe('cursor list boundaries (deferred)', () => {
       expect(fetchPage).toHaveBeenCalledWith(undefined, expect.any(AbortSignal));
     } finally { hook.unmount(); client.clear(); }
   });
+
+  it('hides cached private rows when the current page refetch fails', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const fetchPage = jest.fn().mockResolvedValueOnce({ items: ['private'], nextCursor: 'seek', hasMore: true })
+      .mockRejectedValue(new Error('Access denied'));
+    const wrapper = ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const hook = await renderHook(() => useCursorList({ queryKey: ['session', 'a', 'list'], queryFn: fetchPage }), { wrapper });
+    try {
+      await waitFor(() => expect(hook.result.current.data).toEqual(['private']));
+      await act(async () => { await hook.result.current.refetch(); });
+      await waitFor(() => expect(hook.result.current.isError).toBe(true));
+      expect(hook.result.current.data).toBeUndefined();
+      expect(hook.result.current.hasNext).toBe(false);
+    } finally { hook.unmount(); client.clear(); }
+  });
 });

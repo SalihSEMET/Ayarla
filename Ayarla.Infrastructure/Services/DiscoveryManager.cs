@@ -330,26 +330,6 @@ public sealed class DiscoveryManager : IDiscoveryManager
                 .ThenBy(item => item.BusinessId)
         };
 
-    private static IOrderedEnumerable<BusinessCandidate> OrderCandidates(
-        IEnumerable<BusinessCandidate> candidates,
-        BusinessSortOption sort,
-        bool hasOrigin) =>
-        (sort, hasOrigin) switch
-        {
-            (BusinessSortOption.Distance, true) or (BusinessSortOption.Recommended, true) =>
-                candidates.OrderBy(item => item.DistanceMeters)
-                    .ThenByDescending(item => item.AverageRating)
-                    .ThenBy(item => item.BusinessName)
-                    .ThenBy(item => item.BusinessId),
-            (BusinessSortOption.Name, _) =>
-                candidates.OrderBy(item => item.BusinessName)
-                    .ThenBy(item => item.BusinessId),
-            _ => candidates.OrderByDescending(item => item.AverageRating)
-                .ThenByDescending(item => item.ReviewCount)
-                .ThenBy(item => item.BusinessName)
-                .ThenBy(item => item.BusinessId)
-        };
-
     private static bool IsOpenAt(
         string timeZoneId,
         IReadOnlyList<BusinessOpeningHour> openingHours,
@@ -369,7 +349,13 @@ public sealed class DiscoveryManager : IDiscoveryManager
             return false;
         }
 
-        return BusinessHoursEvaluator.IsOpenAt(openingHours, atUtc, timeZone);
+        try { return BusinessHoursEvaluator.IsOpenAt(openingHours, atUtc, timeZone); }
+        catch (InvalidOperationException)
+        {
+            // Invalid DST boundaries fail closed, just like the SQL discovery TVF.
+            // Booking's strict domain validation is intentionally unchanged.
+            return false;
+        }
     }
 
     private static PublicBusinessDto ToDto(BusinessCandidate candidate, bool isOpenNow) => new()

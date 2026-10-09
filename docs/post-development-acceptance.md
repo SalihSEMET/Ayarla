@@ -36,11 +36,37 @@ kaldırır. Son teslim/portföy düzeni bu çalışmanın dışında ve sonraki 
 
 ## Aşama 1 — sonuçlar
 
-Çalışıyor. Ham TRX/Jest çıktıları Git dışında `artifacts/acceptance*` altında.
+İlk ölçüm tamamlandı. Ham TRX/Jest çıktıları Git dışında `artifacts/acceptance*` altında.
 İlk istemci denemesi sandbox transform-cache `EPERM` nedeniyle testleri hiç
 çalıştıramadı; bu uygulama hatası olarak sayılmadı. Normal Windows ortamında,
 proje içi önbellekle tekrarlandı. Başarısız testler üçüncü aşamada ele alınacak;
 bu ilk ölçüm sıfır hata kabulü değildir.
+
+| Paket | Geçen | Başarısız | Durum |
+| --- | ---: | ---: | --- |
+| Architecture / gerçek HTTP + SQL | 317 | 0 | Tamamlandı |
+| Domain | 183 | 0 | Tamamlandı |
+| Infrastructure / SQL | 177 | 7 | Düzeltme gerekli |
+| İstemci native-preset | 353 | 0 test, 1 suite yükleme hatası | 53/54 suite çalıştı |
+
+Canlı Gmail testi açıkça filtre dışındadır. SQL'e bağlı testler atlanmadan
+çalıştı. İstemci sonuç yazdıktan sonra kapanmayan async handle için süreç
+durduruldu; normal temiz kapanış başarısı olarak sayılmaz.
+
+### Üçüncü aşamaya aktarılan bulgular
+
+- QA-01: Eşzamanlı randevu reddi/audit senaryosunda beklenen başarı yerine
+  optimistic concurrency çatışması; uygulama ve fixture birlikte incelenecek.
+- QA-02: Mesai silme fixture'inde işletme/timezone satırı bulunmuyor.
+- QA-03: Ops entity sayısı ve reminder unique index beklentileri güncel modele uymuyor.
+- QA-04: Üç işletme kayıt senaryosu güncel katalog dışında kategori kullandığından
+  kimlik kuralına ulaşmadan doğrulamada reddediliyor.
+- QA-05: Native Jest, `expo-router/js-tabs` üzerinden gelen ESM
+  `decode-uri-component` paketini transform etmiyor.
+- QA-06: Native Jest tamamlandıktan sonra açık async handle kalıyor.
+
+Bu bulgulara göre üretim güvenliği gevşetilmez; yanlış/eskimiş fixture veya
+beklenti uygulama kusuru olarak gösterilmez.
 
 ## Aşama 2 — sonuçlar
 

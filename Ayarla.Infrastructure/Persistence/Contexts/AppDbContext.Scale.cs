@@ -23,9 +23,9 @@ public partial class AppDbContext
         model.Entity<Business>().HasIndex(x => new { x.CreatedAt, x.Id }).HasFilter("[IsActive] = 1");
         model.Entity<Business>().HasIndex(x => new { x.TimeZoneId, x.Id }).HasFilter("[IsActive] = 1");
         model.Entity<Business>().Property<string>("SearchCity").HasMaxLength(100)
-            .UseCollation("Turkish_100_CI_AI").HasComputedColumnSql("[City] COLLATE Turkish_100_CI_AI", stored: true);
+            .UseCollation("Turkish_100_CI_AI").HasComputedColumnSql("[City]", stored: true);
         model.Entity<Business>().Property<string>("SearchDistrict").HasMaxLength(100)
-            .UseCollation("Turkish_100_CI_AI").HasComputedColumnSql("[District] COLLATE Turkish_100_CI_AI", stored: true);
+            .UseCollation("Turkish_100_CI_AI").HasComputedColumnSql("[District]", stored: true);
         model.Entity<Business>().HasIndex("SearchCity", "SearchDistrict", "CategoryId", "AverageRating", "Id")
             .HasFilter("[IsActive] = 1");
         model.Entity<Conversation>().HasIndex(x => new { x.TenantId, x.LastMessageAtUtc, x.Id }).HasFilter("[IsActive] = 1");

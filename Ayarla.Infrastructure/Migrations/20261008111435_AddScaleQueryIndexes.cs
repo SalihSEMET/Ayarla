@@ -12,7 +12,7 @@ namespace Ayarla.Infrastructure.Migrations
         {
             // Inline TVF: count/order/page stay composable in SQL. Never loads
             // candidate businesses or all opening-hour rows into the API process.
-            migrationBuilder.Sql("""
+            var openHoursFunction = """
                 CREATE FUNCTION [ops].[DiscoveryOpenAt]
                 (@businessId uniqueidentifier, @atUtc datetime2(7), @localDate date, @windowsTimeZone nvarchar(100))
                 RETURNS TABLE
@@ -54,7 +54,10 @@ namespace Ayarla.Infrastructure.Migrations
                         CONVERT(datetime2(7), z.StartZoned) <> z.StartLocal OR CONVERT(datetime2(7), z.EndZoned) <> z.EndLocal)
                     AND CONVERT(datetime2(7), SWITCHOFFSET(StartZoned, '+00:00')) <= @atUtc
                     AND CONVERT(datetime2(7), SWITCHOFFSET(EndZoned, '+00:00')) > @atUtc;
-                """);
+                """;
+            // CREATE FUNCTION must be the first statement in its batch. Nest it
+            // so generated (including transactional/idempotent) scripts are valid.
+            migrationBuilder.Sql("EXEC(N'" + openHoursFunction.Replace("'", "''") + "');");
             migrationBuilder.DropIndex(
                 name: "IX_Conversations_CustomerId",
                 schema: "ops",
@@ -67,7 +70,7 @@ namespace Ayarla.Infrastructure.Migrations
                 type: "nvarchar(100)",
                 maxLength: 100,
                 nullable: true,
-                computedColumnSql: "[City] COLLATE Turkish_100_CI_AI",
+                computedColumnSql: "[City]",
                 stored: true,
                 collation: "Turkish_100_CI_AI");
 
@@ -78,7 +81,7 @@ namespace Ayarla.Infrastructure.Migrations
                 type: "nvarchar(100)",
                 maxLength: 100,
                 nullable: true,
-                computedColumnSql: "[District] COLLATE Turkish_100_CI_AI",
+                computedColumnSql: "[District]",
                 stored: true,
                 collation: "Turkish_100_CI_AI");
 

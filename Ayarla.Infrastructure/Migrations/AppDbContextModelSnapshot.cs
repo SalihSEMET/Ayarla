@@ -461,14 +461,14 @@ namespace Ayarla.Infrastructure.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)")
-                        .HasComputedColumnSql("[City] COLLATE Turkish_100_CI_AI", true)
+                        .HasComputedColumnSql("[City]", true)
                         .UseCollation("Turkish_100_CI_AI");
 
                     b.Property<string>("SearchDistrict")
                         .ValueGeneratedOnAddOrUpdate()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)")
-                        .HasComputedColumnSql("[District] COLLATE Turkish_100_CI_AI", true)
+                        .HasComputedColumnSql("[District]", true)
                         .UseCollation("Turkish_100_CI_AI");
 
                     b.Property<string>("Street")

@@ -374,6 +374,18 @@ public sealed class SqlServerLifecycleAuditIntegrationTests
             firstTenant,
             secondTenant,
             owner,
+            new Business
+            {
+                TenantId = firstTenant.Id, OwnerId = owner.Id, Name = firstTenant.Name,
+                Category = "Berber", CategoryId = "barber", TimeZoneId = "Europe/Istanbul",
+                Location = new NetTopologySuite.Geometries.Point(0, 0) { SRID = 4326 }
+            },
+            new Business
+            {
+                TenantId = secondTenant.Id, OwnerId = owner.Id, Name = secondTenant.Name,
+                Category = "Berber", CategoryId = "barber", TimeZoneId = "Europe/Istanbul",
+                Location = new NetTopologySuite.Geometries.Point(0, 0) { SRID = 4326 }
+            },
             assignedEmployeeUser,
             otherEmployeeUser,
             secondEmployeeUser,

@@ -1,3 +1,4 @@
+import type { BusinessSearchRequest } from '@/services/api/contracts';
 import type { SessionMode } from '@/services/session/session-routing';
 
 export type SessionQueryScope = Readonly<{
@@ -68,6 +69,8 @@ export const queryKeys = {
   marketplace: {
     all: (scope: SessionQueryScope) => [...sessionScope(scope), 'marketplace'] as const,
     library: (scope: SessionQueryScope) => [...sessionScope(scope), 'marketplace', 'library'] as const,
+    favorites: (scope: SessionQueryScope, filters: BusinessSearchRequest) =>
+      [...sessionScope(scope), 'marketplace', 'favorites', filters] as const,
     profile: (scope: SessionQueryScope) => [...sessionScope(scope), 'marketplace', 'profile'] as const,
   },
   operations: {

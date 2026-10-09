@@ -3,7 +3,7 @@ import type { Href } from 'expo-router';
 const uuid = '[a-f\\d]{8}-[a-f\\d]{4}-[a-f\\d]{4}-[a-f\\d]{4}-[a-f\\d]{12}';
 // A narrow route allowlist prevents open redirects and rejects protocol/encoded-path tricks.
 export function marketplaceReturn(value: unknown): Href | null {
-  if (typeof value === 'string' && (value === '/discover' || value === '/customer/library' || new RegExp(`^/business/${uuid}$`, 'i').test(value))) return value as Href;
+  if (typeof value === 'string' && (value === '/discover' || value === '/customer/library' || value === '/customer/favorites' || new RegExp(`^/business/${uuid}$`, 'i').test(value))) return value as Href;
   if (typeof value !== 'string' || value.length > 400 || !new RegExp(`^/customer/business/${uuid}/(book|queue)\\?`).test(value)) return null;
   const [path, query] = value.split('?');
   if (!path || !query || value.split('?').length !== 2) return null;

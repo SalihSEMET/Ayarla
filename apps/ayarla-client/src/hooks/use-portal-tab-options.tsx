@@ -5,7 +5,7 @@ import { PortalTabIcon, type PortalTabIconName } from '@/components/ui/portal-ta
 
 import { useAppTheme } from './use-app-theme';
 
-const icons: Record<string, PortalTabIconName> = { account: 'account', appointments: 'calendar', attendance: 'qr',
+const icons: Record<string, PortalTabIconName> = { account: 'account', appointments: 'calendar', attendance: 'qr', favorites: 'favorites',
   messages: 'messages', more: 'settings', services: 'services', team: 'team' };
 
 export function usePortalTabOptions(home: PortalTabIconName) {

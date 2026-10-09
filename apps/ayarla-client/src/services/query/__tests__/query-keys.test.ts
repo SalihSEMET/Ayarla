@@ -13,6 +13,15 @@ const ownerScope: SessionQueryScope = {
 };
 
 describe('queryKeys', () => {
+  it('isolates favorite filters by customer scope and supports collection invalidation', () => {
+    const scope: SessionQueryScope = { mode: 'customer', tenantId: null, userId: 'customer-a', sessionEpoch: 1 };
+    const key = queryKeys.marketplace.favorites(scope, { city: 'Giresun', page: 1 });
+    expect(key.slice(0, -2)).toEqual(queryKeys.marketplace.all(scope));
+    expect(queryKeys.marketplace.favorites({ ...scope, userId: 'customer-b' }, { city: 'Giresun', page: 1 })).not.toEqual(key);
+    expect(queryKeys.marketplace.favorites({ ...scope, sessionEpoch: 2 }, { city: 'Giresun', page: 1 })).not.toEqual(key);
+    expect(queryKeys.marketplace.favorites(scope, { city: 'Giresun', page: 2 })).not.toEqual(key);
+  });
+
   it('isolates sensitive data by session epoch, user, tenant, and mode', () => {
     const baseKey = queryKeys.chat.conversations(ownerScope);
 

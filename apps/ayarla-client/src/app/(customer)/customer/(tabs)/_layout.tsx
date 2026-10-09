@@ -9,6 +9,7 @@ export default function CustomerTabsLayout() {
   return (
     <Tabs screenLayout={navigationScreenLayout} screenOptions={screenOptions}>
       <Tabs.Screen name="index" options={{ title: 'Keşfet' }} />
+      <Tabs.Screen name="favorites" options={{ title: 'Favorilerim' }} />
       <Tabs.Screen name="appointments" options={{ title: 'Randevular' }} />
       <Tabs.Screen name="messages" options={{ title: 'Mesajlar' }} />
       <Tabs.Screen name="account" options={{ title: 'Hesabım' }} />

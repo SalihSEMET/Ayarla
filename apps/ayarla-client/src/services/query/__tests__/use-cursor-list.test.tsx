@@ -31,6 +31,9 @@ describe('cursor list boundaries (deferred)', () => {
       expect(hook.result.current.data).not.toEqual(['second']);
       await waitFor(() => expect(hook.result.current.data).toEqual(['first']));
       expect(fetchPage).toHaveBeenCalledWith(undefined, expect.any(AbortSignal));
+      await hook.rerender({ scope: 'a' });
+      expect(hook.result.current.pageNumber).toBe(1);
+      await waitFor(() => expect(hook.result.current.data).toEqual(['first']));
     } finally { hook.unmount(); client.clear(); }
   });
 

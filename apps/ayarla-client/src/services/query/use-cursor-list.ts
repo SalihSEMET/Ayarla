@@ -14,6 +14,8 @@ export function useCursorList<T>(options: {
   const client = useQueryClient();
   const identity = JSON.stringify(options.queryKey);
   const [position, setPosition] = useState<{ identity: string; previous: (string | undefined)[]; cursor?: string }>({ identity, previous: [] });
+  // Remember the reset as well: A -> B -> A must not resurrect A's old page.
+  if (position.identity !== identity) setPosition({ identity, previous: [] });
   const current = position.identity === identity ? position : { identity, previous: [], cursor: undefined };
   const key = [...options.queryKey, 'cursor-page', current.cursor ?? null];
   const query = useQuery({

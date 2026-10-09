@@ -23,7 +23,7 @@
 
 ## Sayfa sözleşmesi
 
-`GET /api/v1/dashboard/appointments/page`, `reviews/business/{id}/page`,
+`GET /api/v1/dashboard/appointments/page`, `review/business/{id}/page`,
 `chat/conversations/page`, `platform-admin/businesses/page`,
 `platform-admin/reports/page`, `trust-center/reports/page`:
 

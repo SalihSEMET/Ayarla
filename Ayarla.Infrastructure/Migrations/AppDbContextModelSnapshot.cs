@@ -993,19 +993,16 @@ namespace Ayarla.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt", "Id")
-                        .HasFilter("[IsActive] = 1");
+                    b.HasIndex("CreatedAt", "Id");
 
                     b.HasIndex("Status", "CreatedAt");
 
-                    b.HasIndex("ReporterId", "CreatedAt", "Id")
-                        .HasFilter("[IsActive] = 1");
+                    b.HasIndex("ReporterId", "CreatedAt", "Id");
 
                     b.HasIndex("ReporterId", "TargetKind", "TargetId")
                         .IsUnique();
 
-                    b.HasIndex("TargetKind", "TargetId", "CreatedAt", "Id")
-                        .HasFilter("[IsActive] = 1");
+                    b.HasIndex("TargetKind", "TargetId", "CreatedAt", "Id");
 
                     b.ToTable("ModerationReports", "dbo", t =>
                         {

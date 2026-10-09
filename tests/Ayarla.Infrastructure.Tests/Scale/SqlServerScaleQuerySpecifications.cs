@@ -145,7 +145,7 @@ public sealed class SqlServerScaleQuerySpecifications
             var actor = User(); var reporter = User(); var admin = User();
             db.AddRange(actor, reporter, admin, UserRoleAssignment.Create(admin.Id, UserRole.SuperAdmin));
             var incoming = new ModerationReport { ReporterId = reporter.Id, TargetKind = "User", TargetId = actor.Id,
-                Reason = "Private reporter narrative", Status = "Resolved", Decision = "Suspend", DecisionReason = "Policy decision" };
+                Reason = "Private reporter narrative", Status = "Resolved", Decision = "Suspend", DecisionReason = "Policy decision", IsActive = false };
             var mine = new ModerationReport { ReporterId = actor.Id, TargetKind = "User", TargetId = reporter.Id, Reason = "My report narrative" };
             var privateReport = new ModerationReport { ReporterId = reporter.Id, TargetKind = "User", TargetId = admin.Id, Reason = "Not actor's report" };
             db.AddRange(incoming, mine, privateReport); await db.SaveChangesAsync();

@@ -1,8 +1,10 @@
 using Ayarla.Application.DTOs.Business;
 using Ayarla.Application.DTOs.Discovery;
 using Ayarla.Application.Interfaces;
+using Ayarla.Application.Exceptions;
 using Ayarla.Domain.Entities.Shared;
 using Ayarla.Domain.Entities.Tenant;
+using Ayarla.Domain.Enums;
 using Ayarla.Infrastructure.Persistence.Contexts;
 using Ayarla.Infrastructure.Services;
 using Ayarla.Infrastructure.Tests;
@@ -34,6 +36,7 @@ public sealed class SqlServerMarketplaceIntegrationTests
             await AssertSpatialIndexExistsAsync(databaseConnectionString);
             await AssertDiscoveryQueriesAsync(databaseConnectionString, scenario);
             await AssertPlatformAdminQueriesAsync(databaseConnectionString, scenario);
+            await AssertFavoriteDiscoveryQueriesAsync(databaseConnectionString, scenario);
         }
         finally
         {
@@ -306,6 +309,55 @@ public sealed class SqlServerMarketplaceIntegrationTests
         var service = Assert.Single(employee.Services);
         Assert.Equal(scenario.ApprovedServiceId, service.Id);
         Assert.Equal(10, service.BufferInMinutes);
+    }
+
+    // Deferred specification: shares the isolated fixture; no real customer data is touched.
+    private static async Task AssertFavoriteDiscoveryQueriesAsync(string connectionString, MarketplaceScenario scenario)
+    {
+        await using var context = CreateContext(connectionString, null);
+        var customer = CreateUser("favorites-customer@ayarla.test");
+        var other = CreateUser("favorites-other@ayarla.test");
+        var far = await context.Businesses.SingleAsync(b => b.TenantId == scenario.FarTenantId);
+        context.AddRange(customer, other,
+            UserRoleAssignment.Create(customer.Id, UserRole.Customer),
+            UserRoleAssignment.Create(other.Id, UserRole.Customer),
+            new CustomerBusinessBookmark { UserId = customer.Id, BusinessId = scenario.OpenBusinessId, IsFavorite = true },
+            new CustomerBusinessBookmark { UserId = customer.Id, BusinessId = scenario.ClosedBusinessId, IsFavorite = true },
+            new CustomerBusinessBookmark { UserId = customer.Id, BusinessId = far.Id, IsFavorite = false, ViewedAtUtc = Now.UtcDateTime },
+            new CustomerBusinessBookmark { UserId = other.Id, BusinessId = far.Id, IsFavorite = true });
+        await context.SaveChangesAsync();
+        var manager = new DiscoveryManager(context, new FixedTimeProvider(Now));
+
+        var page = await manager.SearchFavoriteBusinessesAsync(customer.Id, new() { PageSize = 1, Sort = BusinessSortOption.Rating });
+        Assert.Equal(2, page.TotalCount);
+        Assert.Equal(2, page.TotalPages);
+        Assert.Equal(scenario.ClosedBusinessId, Assert.Single(page.Items).BusinessId);
+        var nextPage = await manager.SearchFavoriteBusinessesAsync(customer.Id, new() { Page = 2, PageSize = 1, Sort = BusinessSortOption.Rating });
+        Assert.Equal(scenario.OpenBusinessId, Assert.Single(nextPage.Items).BusinessId);
+        var theirs = await manager.SearchFavoriteBusinessesAsync(other.Id, new());
+        Assert.Equal(far.Id, Assert.Single(theirs.Items).BusinessId);
+        var filtered = await manager.SearchFavoriteBusinessesAsync(customer.Id, new()
+        {
+            Search = "barber", City = "Istanbul", District = "Kadikoy", MinimumRating = 4,
+            Latitude = 40.9900, Longitude = 29.0260, RadiusKilometers = 5,
+            OpenNow = true, Sort = BusinessSortOption.Distance
+        });
+        Assert.Equal(scenario.OpenBusinessId, Assert.Single(filtered.Items).BusinessId);
+        Assert.True(filtered.Items[0].IsOpenNow);
+        Assert.InRange(filtered.Items[0].DistanceKilometers!.Value, 0, 1);
+        Assert.Empty((await manager.SearchFavoriteBusinessesAsync(customer.Id, new() { MinimumRating = 5 })).Items);
+        Assert.Empty((await manager.SearchFavoriteBusinessesAsync(customer.Id, new() { CategoryId = "spa" })).Items);
+        await Assert.ThrowsAsync<ForbiddenException>(() => manager.SearchFavoriteBusinessesAsync(Guid.NewGuid(), new()));
+        await Assert.ThrowsAsync<RequestValidationException>(() => manager.SearchFavoriteBusinessesAsync(customer.Id, new() { PageSize = 51 }));
+
+        var bookmark = await context.CustomerBusinessBookmarks.SingleAsync(x => x.UserId == customer.Id && x.BusinessId == scenario.OpenBusinessId);
+        bookmark.IsFavorite = false;
+        await context.SaveChangesAsync();
+        Assert.Equal(scenario.ClosedBusinessId, Assert.Single((await manager.SearchFavoriteBusinessesAsync(customer.Id, new())).Items).BusinessId);
+        await context.Tenants.Where(x => x.Id == scenario.ClosedTenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false));
+        Assert.Empty((await manager.SearchFavoriteBusinessesAsync(customer.Id, new())).Items);
+        await context.Users.Where(x => x.Id == other.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsTrustSuspended, true));
+        await Assert.ThrowsAsync<ForbiddenException>(() => manager.SearchFavoriteBusinessesAsync(other.Id, new()));
     }
 
     private static async Task AssertPlatformAdminQueriesAsync(

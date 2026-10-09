@@ -3,12 +3,27 @@ using Ayarla.WebAPI.Authorization;
 using Ayarla.WebAPI.Controllers;
 using Ayarla.WebAPI.Hubs;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace Ayarla.Architecture.Tests;
 
 public class AuthorizationMetadataTests
 {
+    [Fact]
+    public void Favorite_search_requires_customer_access_and_never_caches_private_results()
+    {
+        var action = typeof(MarketplaceController).GetMethod(nameof(MarketplaceController.Favorites))!;
+        AssertPolicy(action, AuthorizationPolicies.Customer);
+        Assert.Empty(action.GetCustomAttributes(typeof(AllowAnonymousAttribute), true));
+        var cache = Assert.Single(action.GetCustomAttributes(typeof(ResponseCacheAttribute), true).Cast<ResponseCacheAttribute>());
+        Assert.True(cache.NoStore);
+        Assert.Equal(ResponseCacheLocation.None, cache.Location);
+        Assert.Single(action.GetCustomAttributes(typeof(EnableRateLimitingAttribute), true));
+        Assert.Null(typeof(Ayarla.Application.DTOs.Discovery.BusinessSearchRequestDto).GetProperty("UserId"));
+        Assert.Null(typeof(Ayarla.Application.DTOs.Discovery.BusinessSearchRequestDto).GetProperty("CustomerId"));
+    }
+
     [Theory]
     [InlineData(typeof(EmployeeController))]
     [InlineData(typeof(EmployeeScheduleController))]

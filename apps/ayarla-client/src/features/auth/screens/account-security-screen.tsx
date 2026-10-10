@@ -14,7 +14,7 @@ import { spacing } from '@/constants/theme';
 import { accountSecurityApi, type MfaEnrollment } from '@/services/api/account-security-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { isCurrentSessionQueryScope, useSessionQueryScope } from '@/services/query/use-session-query-scope';
-import { getSessionHome } from '@/services/session/session-routing';
+import { getSessionAccount } from '@/services/session/session-routing';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
 
@@ -48,7 +48,7 @@ function AccountSecurityContent() {
   const passwordValid = hasPassword && newPassword.length >= 10 && newPassword.length <= 200 && newPassword === repeatPassword;
 
   if (recoveryCodes) return <AppScreen contentStyle={styles.content}>
-    <AppTopBar title="Kurtarma kodlarını sakla" />
+    <AppTopBar title="Kurtarma kodlarını sakla" actions={<AppButton label="Geri" variant="ghost" onPress={() => run(signOut)} loading={operation.isPending} />} />
     <AppCard style={styles.card}>
       <AppText>Bu kodlar yalnız şimdi gösterilir. Güvenli, çevrimdışı bir yerde sakla. Her kod bir defa kullanılabilir. Eski oturumların kapatıldı.</AppText>
       {recoveryCodes.map(value => <AppText selectable key={value} variant="caption">{value}</AppText>)}
@@ -58,8 +58,7 @@ function AccountSecurityContent() {
   </AppScreen>;
 
   return <AppScreen contentStyle={styles.content}>
-    <AppTopBar title="Hesap güvenliği" />
-    <AppButton label="Hesabına dön" variant="ghost" onPress={() => router.replace(getSessionHome(useSessionStore.getState().mode))} />
+    <AppTopBar title="Hesap güvenliği" backHref={getSessionAccount(scope.mode)} />
     {profile.isPending ? <LoadingState label="Güvenlik bilgileri yükleniyor…" /> : null}
     {profile.isError ? <ErrorState message={profile.error.message} onRetry={() => void profile.refetch()} /> : null}
     {profile.data ? <AppCard style={styles.card}>

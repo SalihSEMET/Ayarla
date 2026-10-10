@@ -1,4 +1,5 @@
-import { StyleSheet, View } from 'react-native';
+import { Link, useRouter } from 'expo-router';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { palette, radii, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
@@ -11,19 +12,26 @@ type BrandMarkProps = {
 
 export function BrandMark({ compact = false }: BrandMarkProps) {
   const theme = useAppTheme();
-  return (
-    <View accessibilityLabel="Ayarla" style={styles.wrapper}>
+  const router = useRouter();
+  const mark = (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel="Ayarla · Keşfet"
+      onPress={Platform.OS === 'web' ? undefined : () => router.navigate('/discover')}
+      style={styles.wrapper}>
       <View style={styles.symbol}>
         <View style={styles.symbolDot} />
         <View style={styles.symbolBar} />
       </View>
       {!compact ? (
         <AppText style={[styles.wordmark, { color: theme.primary }]} variant="heading">
-          ayarla
+          Ayarla
         </AppText>
       ) : null}
-    </View>
+    </Pressable>
   );
+  // A real href makes keyboard navigation and browser link behavior work on web.
+  return Platform.OS === 'web' ? <Link href="/discover" asChild>{mark}</Link> : mark;
 }
 
 const styles = StyleSheet.create({

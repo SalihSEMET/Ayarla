@@ -33,3 +33,10 @@ export function getSessionHome(mode: SessionMode | null) {
 
   return mode ? routes[mode] : '/';
 }
+
+export function getSessionAccount(mode: SessionMode | null) {
+  if (!mode) return '/discover';
+  if (mode === 'selection') return '/select-access';
+  if (mode === 'owner') return '/owner/more';
+  return `${getSessionHome(mode)}/account` as '/customer/account' | '/employee/account' | '/admin/account';
+}

@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { AppTopBar } from '@/components/ui/app-top-bar';
 import { spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
 
@@ -12,6 +13,7 @@ export default function NotFoundScreen() {
   return (
     <AppScreen scroll={false}>
       <Stack.Screen options={{ title: 'Sayfa bulunamadı' }} />
+      <AppTopBar backHref="/discover" />
       <View style={styles.content}>
         <AppText variant="title">Bu sayfa bulunamadı.</AppText>
         <AppText muted>Bağlantı değişmiş veya kaldırılmış olabilir.</AppText>

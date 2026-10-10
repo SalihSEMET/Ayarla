@@ -27,6 +27,8 @@ import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
 import { isValidDateKey, isValidTimeKey } from '@/utils/input-values';
 
+import { BusinessPublicationStatus } from '../components/business-publication-status';
+
 const dayOrder = [1, 2, 3, 4, 5, 6, 0];
 const dayNames = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 
@@ -61,6 +63,8 @@ function OpeningHoursEditor({
       await queryClient.invalidateQueries({
         queryKey: queryKeys.owner.profile(queryScope),
       });
+      await queryClient.invalidateQueries({ queryKey: ['public', 'discovery'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.public.business.detail(profile.businessId) });
     },
   });
 
@@ -209,6 +213,7 @@ export function OwnerMoreScreen() {
   return (
     <AppScreen>
       <AppTopBar eyebrow="İşletme yöneticisi" title="İşletme ayarları" />
+      <BusinessPublicationStatus />
       <View style={styles.navigationActions}>
         <AppButton label="Vitrin, görseller ve hizmet açıklamaları" variant="secondary" onPress={() => router.push('/owner/marketplace' as Href)} />
         <AppButton label="Takvim, çalışma programı ve personel yetkileri" variant="secondary" onPress={() => router.push('/owner/operations' as Href)} />

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -47,6 +47,7 @@ function BookingContent() {
     date?: string;
   }>();
   const router = useRouter();
+  const backHref: Href = businessId ? `/business/${businessId}` as Href : '/discover';
   const queryClient = useQueryClient();
   const queryScope = useSessionQueryScope();
   const theme = useAppTheme();
@@ -145,6 +146,7 @@ function BookingContent() {
   if (business.isPending) {
     return (
       <AppScreen>
+        <AppTopBar title="Randevu oluştur" backHref={backHref} />
         <LoadingState label="Randevu bilgileri hazırlanıyor…" />
       </AppScreen>
     );
@@ -152,6 +154,7 @@ function BookingContent() {
   if (business.isError) {
     return (
       <AppScreen>
+        <AppTopBar title="Randevu oluştur" backHref={backHref} />
         <ErrorState
           message={business.error instanceof ApiError ? business.error.message : undefined}
           onRetry={() => void business.refetch()}
@@ -165,6 +168,7 @@ function BookingContent() {
   if (!employee || !service) {
     return (
       <AppScreen>
+        <AppTopBar title="Randevu oluştur" backHref={backHref} />
         <ErrorState message="Seçtiğin çalışan veya hizmet artık aktif değil." />
       </AppScreen>
     );
@@ -175,7 +179,7 @@ function BookingContent() {
   return (
     <AppScreen>
       <AppTopBar
-        actions={<AppButton label="Geri" onPress={() => router.back()} variant="ghost" />}
+        backHref={backHref}
         eyebrow="Randevu oluştur"
         title={business.data.businessName}
       />

@@ -24,6 +24,7 @@ import { isCurrentSessionQueryScope, useSessionQueryScope } from '@/services/que
 import { appendChatMessage, type MessageCursor } from '@/services/realtime/chat-cache';
 import { realtimeEnvironment } from '@/services/realtime/realtime-environment';
 import { useChatRealtime } from '@/services/realtime/use-chat-realtime';
+import { getSessionHome } from '@/services/session/session-routing';
 import { useSessionStore } from '@/services/session/session-store';
 import { formatDateTime } from '@/utils/formatters';
 
@@ -110,13 +111,13 @@ export function ConversationScreen() {
   return (
     <AppScreen scroll={false}>
       <AppTopBar
+        backHref={`${getSessionHome(queryScope.mode)}/messages` as Href}
         actions={
           <View style={styles.topActions}>
             <StatusPill
               label={realtime.status.label}
               tone={realtime.status.tone}
             />
-            <AppButton label="Geri" onPress={() => router.back()} variant="ghost" />
           </View>
         }
         eyebrow="Mesajlar"

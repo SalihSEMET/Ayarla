@@ -1,15 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { AppTopBar } from '@/components/ui/app-top-bar';
 import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { operationsApi, permission, type OperationsAccess } from '@/services/api/operations-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
+import { getSessionAccount } from '@/services/session/session-routing';
 
 import { BusinessCalendar } from '../components/business-calendar';
 import { BusinessFinance, BusinessPermissions } from '../components/business-permissions';
@@ -40,10 +41,9 @@ function OperationsContent({ access }: { access: OperationsAccess }) {
 }
 function OperationsSessionScreen() {
   const scope = useSessionQueryScope();
-  const router = useRouter();
   const access = useQuery({ queryKey: queryKeys.operations.resource(scope, 'access'), queryFn: ({ signal }) => operationsApi.access(signal), staleTime: 0, refetchOnWindowFocus: 'always' });
   return <AppScreen contentStyle={{ gap: 20, maxWidth: 1440 }}>
-    <AppButton label="Panele dön" variant="ghost" onPress={() => router.back()} />
+    <AppTopBar title="İşletme operasyonları" backHref={getSessionAccount(scope.mode)} />
     <AppText variant="display">İşletme operasyonları</AppText>
     {access.isPending ? <LoadingState /> : null}
     {access.error ? <ErrorState message={access.error.message} onRetry={() => void access.refetch()} /> : null}

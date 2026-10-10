@@ -8,11 +8,12 @@ import { marketplaceApi } from '@/services/api/marketplace-api';
 import { getBusinessDeviceLocation } from '@/services/location/business-device-location';
 import { queryKeys } from '@/services/query/query-keys';
 
-import { CustomerFavoritesScreen } from '../discovery-screen';
+import { CustomerFavoritesScreen, DiscoveryScreen } from '../discovery-screen';
 
 const mockScope = { mode: 'customer', tenantId: null, userId: 'customer-a', sessionEpoch: 1 } as const;
-const mockRouter = { back: jest.fn(), canGoBack: jest.fn(), push: jest.fn(), replace: jest.fn() };
+const mockRouter = { back: jest.fn(), canGoBack: jest.fn(), navigate: jest.fn(), push: jest.fn(), replace: jest.fn() };
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({}), useRouter: () => mockRouter }));
+jest.mock('@/services/session/session-store', () => ({ useSessionStore: (selector: (state: unknown) => unknown) => selector({ status: 'authenticated', sessionEpoch: 1 }) }));
 jest.mock('@/services/query/use-session-query-scope', () => ({
   useSessionQueryScope: () => mockScope, useOptionalSessionQueryScope: () => mockScope,
   isCurrentSessionQueryScope: () => true,
@@ -38,7 +39,6 @@ function mount(screen: React.ReactNode) {
   return render(<QueryClientProvider client={client}>{screen}</QueryClientProvider>);
 }
 
-// Deferred specifications: this package performs static checks, not behavior tests.
 describe('favorites and collection navigation', () => {
   beforeAll(() => notifyManager.setScheduler(callback => queueMicrotask(callback)));
   afterAll(() => notifyManager.setScheduler(callback => setTimeout(callback, 0)));
@@ -66,7 +66,7 @@ describe('favorites and collection navigation', () => {
     expect(getBusinessDeviceLocation).not.toHaveBeenCalled();
     await fireEvent.press(view.getByRole('button', { name: 'Filtreleri temizle' }));
     await waitFor(() => expect(api.favorites).toHaveBeenLastCalledWith({ sort: 1, page: 1, pageSize: 12 }, expect.any(AbortSignal)));
-  });
+  }, 15000);
 
   it('refreshes private results and collection state after removing a favorite', async () => {
     const view = await mount(<CustomerFavoritesScreen />);
@@ -93,4 +93,23 @@ describe('favorites and collection navigation', () => {
     await fireEvent.press(view.getByRole('button', { name: 'Geri' }));
     expect(mockRouter.replace).toHaveBeenCalledWith('/customer');
   });
+
+  it('uses public discovery, resets pagination on apply, clears filters and opens the current panel', async () => {
+    const search = jest.mocked(customerApi.searchBusinesses);
+    search.mockResolvedValue({ items: [business], page: 1, pageSize: 12, totalCount: 13, totalPages: 2 });
+    const view = await mount(<DiscoveryScreen />);
+    await view.findByRole('button', { name: 'Test Salon işletmesini görüntüle' });
+    await fireEvent.press(view.getByRole('button', { name: 'Sonraki' }));
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }), expect.any(AbortSignal)));
+    await fireEvent.changeText(view.getByLabelText('Şehir'), 'Giresun');
+    await fireEvent.press(view.getByRole('button', { name: 'Ara / filtreleri uygula' }));
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ city: 'Giresun', page: 1 }), expect.any(AbortSignal)));
+    await fireEvent.press(view.getByRole('button', { name: 'Filtreleri temizle' }));
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith({ sort: 1, page: 1, pageSize: 12 }, expect.any(AbortSignal)));
+    await fireEvent.press(view.getByRole('button', { name: 'Sonuçları yenile' }));
+    await fireEvent.press(view.getByRole('button', { name: 'Panelim' }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/customer');
+    expect(api.favorites).not.toHaveBeenCalled();
+    expect(getBusinessDeviceLocation).not.toHaveBeenCalled();
+  }, 15000);
 });

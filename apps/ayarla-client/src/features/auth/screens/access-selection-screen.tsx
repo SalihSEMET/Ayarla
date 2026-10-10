@@ -52,6 +52,7 @@ export function AccessSelectionScreen() {
 
   return (
     <AuthShell
+      backHref="/discover"
       description="Bu oturumda kullanmak istediğin çalışma alanını seç. Daha sonra tekrar değiştirebilirsin."
       title="Nasıl devam edeceksin?">
       <AppButton

@@ -19,6 +19,7 @@ import { marketplaceApi } from '@/services/api/marketplace-api';
 import { getBusinessDeviceLocation } from '@/services/location/business-device-location';
 import { queryKeys } from '@/services/query/query-keys';
 import { isCurrentSessionQueryScope, useOptionalSessionQueryScope, useSessionQueryScope } from '@/services/query/use-session-query-scope';
+import { getSessionHome } from '@/services/session/session-routing';
 import { useSessionStore } from '@/services/session/session-store';
 
 import { BusinessCard } from '../components/business-card';
@@ -59,6 +60,8 @@ function DiscoveryContent({ favoritesOnly = false }: { favoritesOnly?: boolean }
       : ['public', 'discovery', epoch, applied, page],
     queryFn: ({ signal }) => favoritesOnly ? marketplaceApi.favorites({ ...applied, page }, signal) : customerApi.searchBusinesses({ ...applied, page }, signal),
     enabled: !favoritesOnly || scope?.mode === 'customer',
+    staleTime: 0,
+    refetchOnMount: 'always',
     placeholderData: keepPreviousData,
   });
   // Removing the last result on a page should return to the last remaining page.
@@ -85,10 +88,15 @@ function DiscoveryContent({ favoritesOnly = false }: { favoritesOnly?: boolean }
     finally { if (!controller.signal.aborted) setLocating(false); }
   };
   const rows = businesses.data?.items ?? [];
+  const clearFilters = () => {
+    locationRequest.current?.abort(); setLocating(false); setLocationError(null);
+    setSearch(''); setCategory(''); setCity(''); setDistrict(''); setRating(0); setSort(1); setOpen(false);
+    setCoordinates(null); setRadius(25); setPage(1); setMapId(''); setApplied({ sort: 1, page: 1, pageSize: 12 });
+  };
   const selected = rows.find(x => x.businessId === mapId) ?? rows[0];
   return <AppScreen contentStyle={{ maxWidth: 1280, gap: 24 }}>
-    <AppTopBar eyebrow={favoritesOnly ? 'Müşteri' : 'Ayarla · Keşfet'} title={favoritesOnly ? 'Favorilerim' : 'Kendine zaman ayır.'} actions={favoritesOnly ? undefined : <AppButton label={scope ? 'Panelim' : 'Giriş yap'} variant="ghost" onPress={() => router.push((scope ? '/select-access' : '/sign-in') as Href)} />} />
-    <AppText muted>{favoritesOnly ? 'Favori işletmelerini kategori, konum, puan ve çalışma saatlerine göre filtrele. Yalnız yayındaki işletmeler gösterilir.' : 'İşletmeleri üye olmadan keşfet. Randevu, canlı sıra ve kişisel listeler için müşteri hesabınla devam et.'}</AppText>
+    <AppTopBar eyebrow={favoritesOnly ? 'Müşteri' : 'Ayarla · Keşfet'} title={favoritesOnly ? 'Favorilerim' : 'Kendine zaman ayır.'} actions={favoritesOnly ? undefined : <AppButton label={scope ? 'Panelim' : 'Giriş yap'} variant="ghost" onPress={() => router.push(scope ? getSessionHome(scope.mode) : '/sign-in')} />} />
+    <AppText muted>{favoritesOnly ? 'Favori işletmelerini kategori, konum, puan ve çalışma saatlerine göre filtrele. Yalnız yayındaki işletmeler gösterilir.' : 'Yalnız platform tarafından onaylanmış, yayındaki işletmeler gösterilir. Randevu, canlı sıra ve kişisel listeler için müşteri hesabınla devam et.'}</AppText>
     <AppCard style={opsStyles.stack}>
       <AppText variant="heading">{favoritesOnly ? 'Favorilerinde ara' : 'Bugün ne ayarlamak istersin?'}</AppText>
       <AppTextField label="İşletme, kategori veya mahalle ara" maxLength={200} value={search} onChangeText={setSearch} returnKeyType="search" onSubmitEditing={() => { setApplied(request); setPage(1); }} />
@@ -109,11 +117,8 @@ function DiscoveryContent({ favoritesOnly = false }: { favoritesOnly?: boolean }
         <AppButton label="Ara / filtreleri uygula" onPress={() => { setApplied(request); setPage(1); setMapId(''); }} />
         <AppButton label={coordinates ? 'Konumu yenile' : 'Konumumu kullan'} variant="secondary" loading={locating} onPress={() => void locate()} />
         {coordinates ? <AppButton label="Konumu temizle" variant="ghost" onPress={() => { setCoordinates(null); if (sort === 2) setSort(1); setApplied(x => ({ ...x, latitude: undefined, longitude: undefined, radiusKilometers: undefined, sort: x.sort === 2 ? 1 : x.sort, openNow: x.openNow && !!x.city })); setPage(1); }} /> : null}
-        {favoritesOnly ? <AppButton label="Filtreleri temizle" variant="ghost" onPress={() => {
-          locationRequest.current?.abort(); setLocating(false); setLocationError(null);
-          setSearch(''); setCategory(''); setCity(''); setDistrict(''); setRating(0); setSort(1); setOpen(false);
-          setCoordinates(null); setRadius(25); setPage(1); setMapId(''); setApplied({ sort: 1, page: 1, pageSize: 12 });
-        }} /> : <AppButton label="Favorilerim" variant="ghost" onPress={() => router.push('/customer/favorites' as Href)} />}
+        <AppButton label="Filtreleri temizle" variant="ghost" onPress={clearFilters} />
+        {!favoritesOnly ? <AppButton label="Favorilerim" variant="ghost" onPress={() => router.push('/customer/favorites' as Href)} /> : null}
         <AppButton label="Koleksiyonum" variant="ghost" onPress={() => router.push('/customer/library' as Href)} />
       </View>
       <AppText muted>Konum yalnız açık isteğinle alınır. Filtre değişikliklerinden sonra “Uygula”ya bas.</AppText>
@@ -121,10 +126,10 @@ function DiscoveryContent({ favoritesOnly = false }: { favoritesOnly?: boolean }
       {!favoritesOnly && scope?.mode === 'customer' ? <View style={opsStyles.row}><View style={opsStyles.grow}><AppTextField label="Uygulanan aramayı kaydet" maxLength={80} value={searchName} onChangeText={setSearchName} placeholder="Örn. Merkez kuaförler" /></View><AppButton label="Aramayı kaydet" disabled={!searchName.trim()} loading={save.isPending} variant="secondary" onPress={() => save.mutate()} /></View> : null}
       <OperationFeedback error={favoritesOnly ? unfavorite.error : save.error} success={!favoritesOnly && save.isSuccess} />
     </AppCard>
-    <View style={opsStyles.row}><AppText variant="heading">{businesses.data?.totalCount ?? '…'} {favoritesOnly ? 'favori işletme' : 'işletme'}</AppText><AppButton label={map ? 'Liste görünümü' : 'Harita görünümü'} selected={map} variant="secondary" onPress={() => setMap(!map)} /></View>
+    <View style={opsStyles.row}><AppText variant="heading">{businesses.data?.totalCount ?? '…'} {favoritesOnly ? 'favori işletme' : 'işletme'}</AppText><AppButton label="Sonuçları yenile" variant="ghost" loading={businesses.isFetching} onPress={() => void businesses.refetch()} /><AppButton label={map ? 'Liste görünümü' : 'Harita görünümü'} selected={map} variant="secondary" onPress={() => setMap(!map)} /></View>
     {businesses.isFetching ? <LoadingState label={businesses.isPlaceholderData ? 'Önceki sonuçlar gösteriliyor · yenileniyor…' : 'İşletmeler yükleniyor…'} /> : null}
     {businesses.error ? <ErrorState message={businesses.error.message} onRetry={() => void businesses.refetch()} /> : null}
-    {!businesses.error && !businesses.isPending && !rows.length ? <EmptyState title={favoritesOnly ? 'Gösterilecek favori işletme yok' : 'Bu filtrelerle işletme bulunamadı'} description={favoritesOnly ? 'Filtreleri temizleyebilir veya Keşfet’te bir işletmenin detayından favorilerine ekleyebilirsin.' : 'Kategori, şehir veya puan aralığını genişletebilirsin.'} /> : null}
+    {!businesses.error && !businesses.isPending && !rows.length ? <EmptyState title={favoritesOnly ? 'Gösterilecek favori işletme yok' : 'Bu filtrelerle işletme bulunamadı'} description={favoritesOnly ? 'Filtreleri temizleyebilir veya Keşfet’te bir işletmenin detayından favorilerine ekleyebilirsin.' : 'Filtreleri temizleyip yeniden deneyebilirsin. Onay bekleyen işletmeler, çalışma saatleri kaydedilmiş olsa da listelenmez.'} /> : null}
     {map && selected && !businesses.error ? <><AppText muted>Seçili işletme haritada gösterilir. © OpenStreetMap katkıda bulunanlar. Cihaz konumu bu haritaya gönderilmez.</AppText><BusinessMap latitude={selected.latitude} longitude={selected.longitude} name={selected.businessName} /></> : null}
     {!businesses.error ? <View style={{ flexDirection: width >= 900 ? 'row' : 'column', flexWrap: 'wrap', gap: 16 }}>{rows.map(b => <View key={b.businessId} style={{ width: width >= 900 ? '48%' : '100%', gap: 8 }}><BusinessCard business={b} onPress={() => router.push(`/business/${b.businessId}` as Href)} />{favoritesOnly ? <AppButton label={`${b.businessName} · Favorilerimden çıkar`} variant="ghost" loading={unfavorite.isPending && unfavorite.variables === b.businessId} disabled={unfavorite.isPending || businesses.isPlaceholderData} onPress={() => unfavorite.mutate(b.businessId)} /> : null}{map ? <AppButton label={`${b.businessName} haritada`} selected={selected?.businessId === b.businessId} variant="ghost" onPress={() => setMapId(b.businessId)} /> : null}</View>)}</View> : null}
     <View style={opsStyles.row}><AppButton label="Önceki" variant="ghost" disabled={page <= 1 || businesses.isPlaceholderData} onPress={() => setPage(x => x - 1)} /><AppText>Sayfa {page} / {Math.max(1, businesses.data?.totalPages ?? 1)}</AppText><AppButton label="Sonraki" variant="ghost" disabled={page >= (businesses.data?.totalPages ?? 1) || businesses.isPlaceholderData} onPress={() => setPage(x => x + 1)} /></View>

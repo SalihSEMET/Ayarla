@@ -1,6 +1,7 @@
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 
+import { ApiError } from '@/services/api/api-client';
 import { AppointmentStatus, AppointmentStatusReason, type CustomerAppointment } from '@/services/api/contracts';
 import { customerApi } from '@/services/api/customer-api';
 
@@ -9,13 +10,14 @@ import { CreateReviewScreen } from '../create-review-screen';
 import { DiscoveryScreen } from '../discovery-screen';
 
 const mockScope = { mode: 'customer', sessionEpoch: 1, tenantId: null, userId: 'customer-a' } as const;
+const mockRouter = { back: jest.fn(), canGoBack: jest.fn(), navigate: jest.fn(), push: jest.fn(), replace: jest.fn() };
 jest.mock('@/services/query/use-session-query-scope', () => ({ useSessionQueryScope: () => mockScope, useOptionalSessionQueryScope: () => mockScope, isCurrentSessionQueryScope: () => true }));
 jest.mock('@/features/marketplace/components/profile-extras', () => ({ ProfileExtras: () => null }));
 jest.mock('@/features/marketplace/components/business-map', () => ({ BusinessMap: () => null }));
 jest.mock('@/services/api/marketplace-api', () => ({ marketplaceApi: { catalog: async () => ({ categories: [], amenities: [] }) }, mediaUrl: () => undefined }));
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ appointmentId: 'appointment-a', businessId: 'business-a' }),
-  useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+  useRouter: () => mockRouter,
 }));
 jest.mock('@/components/ui/app-screen', () => ({ AppScreen: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/services/api/customer-api', () => ({ customerApi: {
@@ -43,7 +45,26 @@ describe('critical customer accessibility contracts', () => {
     await cleanup();
     clients.splice(0).forEach(client => client.clear());
   });
-  beforeEach(() => jest.resetAllMocks());
+  beforeEach(() => {
+    jest.resetAllMocks();
+    api.getReviewsPage.mockResolvedValue({ items: [], nextCursor: null, hasMore: false });
+  });
+
+  it('keeps Back available while business details are loading', async () => {
+    api.getBusiness.mockReturnValue(new Promise(() => {}));
+    const view = await mount(<BusinessDetailScreen />);
+    expect(view.getByText('İşletme hazırlanıyor…')).toBeTruthy();
+    await fireEvent.press(view.getByRole('button', { name: 'Geri' }));
+    expect(mockRouter.replace).toHaveBeenCalledWith('/discover');
+  });
+
+  it('keeps Back available for a missing/unpublished business', async () => {
+    api.getBusiness.mockRejectedValue(new ApiError(404, 'İşletme bulunamadı.'));
+    const view = await mount(<BusinessDetailScreen />);
+    await view.findByText('İşletme bulunamadı.');
+    await fireEvent.press(view.getByRole('button', { name: 'Geri' }));
+    expect(mockRouter.replace).toHaveBeenCalledWith('/discover');
+  });
 
   it('requires an explicit star choice and exposes the selected rating', async () => {
     api.getAppointments.mockResolvedValue([appointment]);

@@ -10,6 +10,8 @@ import { OwnerDashboardScreen } from '../owner-dashboard-screen';
 jest.mock('@/components/ui/app-screen', () => ({ AppScreen: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/components/ui/app-date-time-field', () => ({ AppDateTimeField: () => null }));
 jest.mock('@/features/queue/components/queue-operations-panel', () => ({ QueueOperationsPanel: () => null }));
+jest.mock('@/features/owner/components/business-publication-status', () => ({ BusinessPublicationStatus: () => null }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ navigate: jest.fn() }) }));
 jest.mock('@/hooks/use-business-date', () => ({
   useBusinessDate: (offset?: number) => [offset ? '2026-09-08' : '2026-10-07', jest.fn(), 'Europe/Istanbul'],
 }));

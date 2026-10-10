@@ -50,7 +50,7 @@ export function NotificationInboxScreen() {
   };
   const items = [...new Map(inbox.data?.pages.flatMap(page => page.items).map(item => [item.id, item]) ?? []).values()];
   return <AppScreen>
-    <AppTopBar title="Bildirimler" actions={<AppButton label="Geri" variant="ghost" onPress={() => router.replace(getSessionHome(scope.mode))} />} />
+    <AppTopBar title="Bildirimler" backHref={getSessionHome(scope.mode)} />
     <View style={styles.actions}>
       <AppButton label="Yenile" variant="secondary" onPress={() => void refresh()} />
       <AppButton label="Tümünü okundu işaretle" variant="ghost" loading={read.isPending} onPress={() => read.mutate(undefined)} />

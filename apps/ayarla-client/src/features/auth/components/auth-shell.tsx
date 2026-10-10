@@ -1,29 +1,28 @@
-import { Link } from 'expo-router';
+import { type Href } from 'expo-router';
 import { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppCard } from '@/components/ui/app-card';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
-import { BrandMark } from '@/components/ui/brand-mark';
+import { AppTopBar } from '@/components/ui/app-top-bar';
 import { layout, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
 
 type AuthShellProps = {
   children: ReactNode;
+  backHref?: Href;
   description: string;
   footer?: ReactNode;
   title: string;
 };
 
-export function AuthShell({ children, description, footer, title }: AuthShellProps) {
+export function AuthShell({ children, backHref = '/sign-in', description, footer, title }: AuthShellProps) {
   const theme = useAppTheme();
 
   return (
     <AppScreen contentStyle={styles.screen}>
-      <Link accessibilityLabel="Ana sayfaya dön" href="/">
-        <BrandMark />
-      </Link>
+      <AppTopBar backHref={backHref} />
       <View style={styles.centerColumn}>
         <View style={styles.heading}>
           <AppText variant="title">{title}</AppText>

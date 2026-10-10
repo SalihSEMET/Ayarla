@@ -62,6 +62,7 @@ export function CreateReviewScreen() {
   if (appointments.isPending) {
     return (
       <AppScreen>
+        <AppTopBar title="Değerlendirme" backHref="/customer/appointments" />
         <LoadingState label="Randevu yükleniyor…" />
       </AppScreen>
     );
@@ -69,6 +70,7 @@ export function CreateReviewScreen() {
   if (appointments.isError || !appointment || !appointment.canReview) {
     return (
       <AppScreen>
+        <AppTopBar title="Değerlendirme" backHref="/customer/appointments" />
         <ErrorState
           message={
             appointments.error instanceof ApiError
@@ -86,7 +88,7 @@ export function CreateReviewScreen() {
   return (
     <AppScreen contentStyle={styles.content}>
       <AppTopBar
-        actions={<AppButton label="Geri" onPress={() => router.back()} variant="ghost" />}
+        backHref="/customer/appointments"
         eyebrow="Değerlendirme"
         title={appointment.businessName}
       />

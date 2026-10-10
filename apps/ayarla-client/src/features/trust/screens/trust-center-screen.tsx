@@ -18,6 +18,7 @@ import { queryKeys, type SessionQueryScope } from '@/services/query/query-keys';
 import { useCursorList } from '@/services/query/use-cursor-list';
 import { isCurrentSessionQueryScope, useOptionalSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { hasPrivilegedAccountAccess } from '@/services/session/session-assurance';
+import { getSessionAccount } from '@/services/session/session-routing';
 import { useSessionStore } from '@/services/session/session-store';
 
 const gap = { gap: spacing.md };
@@ -68,7 +69,7 @@ function TrustCenterContent({ scope }: { scope: SessionQueryScope }) {
   const unblock = useMutation({ mutationFn: (id: string) => trustApi.block(id, reason.trim(), true), onSuccess: refresh });
   const businessAppeal = useMutation({ mutationFn: () => trustApi.businessAppeal(reason.trim()), onSuccess: refresh });
   return <AppScreen contentStyle={{ maxWidth: 960 }}>
-    <AppTopBar title="Güven merkezi" eyebrow={admin ? 'Platform moderasyonu' : 'Davetler ve itirazlar'} />
+    <AppTopBar title="Güven merkezi" backHref={getSessionAccount(scope.mode)} eyebrow={admin ? 'Platform moderasyonu' : 'Davetler ve itirazlar'} />
     <View style={{ gap: spacing.lg, paddingVertical: spacing.lg }}>
       {suspended ? <AppCard style={gap}>
         <AppText variant="heading">Hesabın askıya alındı</AppText>

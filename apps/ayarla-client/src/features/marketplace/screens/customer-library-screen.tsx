@@ -22,7 +22,7 @@ function LibraryContent() {
   const remove = useOperationMutation((id: string) => marketplaceApi.deleteSearch(id), () => setConfirm(''));
   const cancel = useOperationMutation((id: string) => marketplaceApi.cancelWaitlist(id));
   return <AppScreen contentStyle={{ gap: 24 }}>
-    <AppTopBar eyebrow="Müşteri" title="Koleksiyonum" actions={<AppButton label="Geri" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/customer' as Href)} />} />
+    <AppTopBar eyebrow="Müşteri" title="Koleksiyonum" backHref="/customer" />
     <OperationFeedback error={remove.error ?? cancel.error} />
     {library.isPending ? <LoadingState label="Koleksiyonun yükleniyor…" /> : library.error ? <ErrorState message={library.error.message} onRetry={() => void library.refetch()} /> : <>
       <AppText variant="heading">Son görüntülenenler</AppText>

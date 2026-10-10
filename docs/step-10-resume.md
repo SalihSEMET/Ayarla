@@ -1,6 +1,24 @@
-# Adım 10 — Güncel devam notu (2026-10-09)
+# Adım 10 — Güncel devam notu (2026-10-10)
 
-## Güncel ek paket — müşteri favorileri ve ayarlar
+## Güncel ek paket — Keşfet, Ayarla ve Geri
+
+Kullanıcının API/frontend kapatma, marka bağlantısı, Keşfet doğrulama ve alt
+sayfa geri dönüş isteği `codex/discovery-brand-back-navigation` branch'inde
+tamamlandı. [Paket kaydı](discovery-brand-back-navigation.md) kapsamı ve kanıtı
+anlatır. 41 hedefli istemci testi, 2 SQL/HTTP entegrasyon senaryosu, tarayıcı
+kontrolü, TypeScript/lint ve offline web/Android/iOS export başarılı.
+
+Keşfet'te görünmeyen gerçek işletme pending/onay bekliyor; yedi günü 24 saat
+açık kaydı mevcut. Saat kaydı yayın onayı değildir. Durum özet ve ayarlara
+eklendi; yayın/güvenlik kuralı veya gerçek DB değiştirilmedi. Otomatik onay,
+yönetici hesabı oluşturma, DB reset, migration ya da gerçek e-posta yok.
+
+**API ve frontend kapalı**; geçici browser fixture API'si de durduruldu ve
+test DB'leri temizlendi. Paket main'e normal merge/push sonrası dur; yeni
+talimatı bekle. Son teslim düzenine veya yeni teste/sunucuya kendiliğinden
+başlama. Aşağıdaki önceki paketlerin açık/kapalı ve test ifadeleri tarihçedir.
+
+## Önceki ek paket — müşteri favorileri ve ayarlar
 
 Kullanıcının manuel kontrolündeki iki arayüz isteği
 `codex/customer-favorites-navigation` branch'inde tamamlandı:

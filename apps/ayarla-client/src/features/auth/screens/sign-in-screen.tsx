@@ -58,6 +58,7 @@ export function SignInScreen() {
 
   return (
     <AuthShell
+      backHref="/discover"
       description="Randevularına ve işletme operasyonlarına güvenle devam et."
       footer={
         <View style={styles.footerRow}>

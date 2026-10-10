@@ -1,18 +1,21 @@
+import { type Href } from 'expo-router';
 import { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@/constants/theme';
 
+import { AppBackButton } from './app-back-button';
 import { AppText } from './app-text';
 import { BrandMark } from './brand-mark';
 
 type AppTopBarProps = {
   actions?: ReactNode;
+  backHref?: Href;
   eyebrow?: string;
   title?: string;
 };
 
-export function AppTopBar({ actions, eyebrow, title }: AppTopBarProps) {
+export function AppTopBar({ actions, backHref, eyebrow, title }: AppTopBarProps) {
   return (
     <View style={styles.bar}>
       <View style={styles.brandArea}>
@@ -28,7 +31,12 @@ export function AppTopBar({ actions, eyebrow, title }: AppTopBarProps) {
           </View>
         ) : null}
       </View>
-      {actions ? <View style={styles.actions}>{actions}</View> : null}
+      {actions || backHref ? (
+        <View style={styles.actions}>
+          {actions}
+          {backHref ? <AppBackButton fallbackHref={backHref} /> : null}
+        </View>
+      ) : null}
     </View>
   );
 }

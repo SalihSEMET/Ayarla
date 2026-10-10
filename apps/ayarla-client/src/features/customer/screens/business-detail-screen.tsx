@@ -65,6 +65,7 @@ export function BusinessDetailScreen() {
   if (business.isPending) {
     return (
       <AppScreen>
+        <AppTopBar title="İşletme" backHref="/discover" />
         <LoadingState label="İşletme hazırlanıyor…" />
       </AppScreen>
     );
@@ -73,6 +74,7 @@ export function BusinessDetailScreen() {
   if (business.isError) {
     return (
       <AppScreen>
+        <AppTopBar title="İşletme" backHref="/discover" />
         <ErrorState
           message={business.error instanceof ApiError ? business.error.message : undefined}
           onRetry={() => void business.refetch()}
@@ -88,7 +90,7 @@ export function BusinessDetailScreen() {
   return (
     <AppScreen>
       <AppTopBar
-        actions={<AppButton label="Geri" onPress={() => router.back()} variant="ghost" />}
+        backHref="/discover"
         eyebrow={detail.category}
         title={detail.businessName}
       />

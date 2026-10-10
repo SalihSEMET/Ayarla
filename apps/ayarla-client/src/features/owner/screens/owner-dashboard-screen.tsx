@@ -40,6 +40,7 @@ import { useSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 import { isValidDateKey } from '@/utils/input-values';
 
+import { BusinessPublicationStatus } from '../components/business-publication-status';
 import { MetricCard } from '../components/metric-card';
 
 export function OwnerDashboardScreen() {
@@ -120,6 +121,7 @@ export function OwnerDashboardScreen() {
   return (
     <AppScreen>
       <AppTopBar eyebrow="İşletme yöneticisi" title="Kontrol merkezi" />
+      <BusinessPublicationStatus />
       <View style={styles.hero}>
         <SectionHeading
           description="Randevular, gelir ve ekip performansı tek görünümde."

@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -90,10 +89,10 @@ function MediaEditor({ profile }: { profile: MarketplaceProfile }) {
   </AppCard>;
 }
 function OwnerContent() {
-  const scope = useSessionQueryScope(); const router = useRouter();
+  const scope = useSessionQueryScope();
   const profile = useQuery({ queryKey: queryKeys.marketplace.profile(scope), queryFn: ({ signal }) => marketplaceApi.profile(signal) });
   return <AppScreen contentStyle={{ gap: 24 }}>
-    <AppTopBar eyebrow="İşletme yöneticisi" title="Vitrin ve görseller" actions={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />} />
+    <AppTopBar eyebrow="İşletme yöneticisi" title="Vitrin ve görseller" backHref="/owner/more" />
     {profile.isPending ? <LoadingState label="Vitrin yükleniyor…" /> : profile.error ? <ErrorState message={profile.error.message} onRetry={() => void profile.refetch()} /> : <>
       <ProfileEditor profile={profile.data} />
       <MediaEditor profile={profile.data} />

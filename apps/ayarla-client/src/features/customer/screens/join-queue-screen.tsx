@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
@@ -61,7 +61,7 @@ export function JoinQueueScreen() {
   return (
     <AppScreen>
       <AppTopBar
-        actions={<AppButton label="Geri" onPress={() => router.back()} variant="ghost" />}
+        backHref={businessId ? `/business/${businessId}` as Href : '/discover'}
         eyebrow="Canlı sıra"
         title="Sıraya katıl"
       />

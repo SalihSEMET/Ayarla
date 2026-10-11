@@ -12,14 +12,15 @@ using Ayarla.Infrastructure.Persistence.Contexts;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Geometries;
-using SkiaSharp;
+using static Ayarla.DemoSeeder.DemoMediaAssets;
 
 // Opt-in local tooling, never called by WebAPI, migrations, or application startup.
 const string connection = "Server=localhost\\SQLEXPRESS;Database=Ayarla;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True;";
 if (!args.Contains("--confirm-local-demo") ||
     Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") != "Development" ||
-    args.Any(x => x is not ("--confirm-local-demo" or "--migrate-only")))
-    throw new InvalidOperationException("Set DOTNET_ENVIRONMENT=Development and explicitly pass --confirm-local-demo. Only --migrate-only is optional.");
+    args.Any(x => x is not ("--confirm-local-demo" or "--migrate-only" or "--refresh-demo-media")) ||
+    (args.Contains("--migrate-only") && args.Contains("--refresh-demo-media")))
+    throw new InvalidOperationException("Set DOTNET_ENVIRONMENT=Development and explicitly pass --confirm-local-demo. Optional modes --migrate-only and --refresh-demo-media are mutually exclusive.");
 var workspace = Path.GetFullPath(Directory.GetCurrentDirectory());
 if (!File.Exists(Path.Combine(workspace, "Ayarla.slnx")))
     throw new InvalidOperationException("Run from the Ayarla repository root.");
@@ -29,6 +30,11 @@ if (cs.DataSource != "localhost\\SQLEXPRESS" || cs.InitialCatalog != "Ayarla" ||
 var options = new DbContextOptionsBuilder<AppDbContext>()
     .UseSqlServer(connection, sql => sql.UseNetTopologySuite().CommandTimeout(180)).Options;
 await using var db = new AppDbContext(options, new NoTenant());
+if (args.Contains("--refresh-demo-media"))
+{
+    await DemoMediaRefresh.RunAsync(db, workspace);
+    return;
+}
 await db.Database.MigrateAsync();
 Console.WriteLine($"Local Ayarla migrations applied: {(await db.Database.GetAppliedMigrationsAsync()).Count()}.");
 if (args.Contains("--migrate-only")) return;
@@ -48,6 +54,7 @@ var photos = catalog.ToDictionary(x => x.Slug, x => new[]
     ReadPhoto(Path.Combine(assetDirectory, x.Slug + "-cover.png")),
     ReadPhoto(Path.Combine(assetDirectory, x.Slug + "-gallery.png"))
 });
+var portraits = catalog.ToDictionary(x => x.Slug, x => ReadPortraits(assetDirectory, x));
 var now = DateTime.UtcNow;
 var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
 var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, zone));
@@ -120,7 +127,7 @@ for (var businessIndex = 0; businessIndex < catalog.Length; businessIndex++)
             BusinessOpeningHour.CreateOpen(business.Id, weekday, new TimeOnly(spec.Opens, 0),
                 new TimeOnly(weekday == DayOfWeek.Sunday ? Math.Min(spec.Closes, 18) : spec.Closes, 0)));
     }
-    var logo = AddMedia(business, "logo", DrawBadge(spec.Initials, spec.Color), "image/png");
+    var logo = AddMedia(business, "logo", DrawLogo(spec), "image/png");
     business.LogoUrl = "/api/marketplace/media/" + logo.Id;
     AddMedia(business, "cover", photos[spec.Slug][0], "image/jpeg");
     AddMedia(business, "gallery", photos[spec.Slug][1], "image/jpeg");
@@ -138,8 +145,7 @@ for (var businessIndex = 0; businessIndex < catalog.Length; businessIndex++)
         employee.SetOperationPermissions(staffIndex == 0 ? BusinessPermission.ViewCalendar | BusinessPermission.ManageCalendar |
             BusinessPermission.ManageSchedules : BusinessPermission.ViewCalendar, now);
         db.Employees.Add(employee);
-        // Initials are explicit identity badges, not misleading portraits of real people.
-        AddMedia(business, "employee", DrawBadge(staffSpec.First[..1] + staffSpec.Last[..1], spec.Color), "image/png", employee.Id);
+        AddMedia(business, "employee", portraits[spec.Slug][staffIndex], "image/jpeg", employee.Id);
         var services = staffSpec.Services.Select(index =>
         {
             var s = spec.Services[index];
@@ -293,32 +299,4 @@ MarketplaceMedia AddMedia(Business business, string kind, byte[] bytes, string c
 static bool Works(DayOfWeek day, BusinessSpec spec, int staff) => spec.ClosedDay != day && (int)day != (staff + 2) % 7;
 static (TimeOnly Start, TimeOnly End) Window(DayOfWeek day, BusinessSpec spec, int staff) =>
     (new TimeOnly(spec.Opens + staff % 2, 0), new TimeOnly((day == DayOfWeek.Sunday ? Math.Min(spec.Closes, 18) : spec.Closes) - staff % 2, 0));
-static byte[] ReadPhoto(string path)
-{
-    if (!File.Exists(path)) throw new FileNotFoundException("Required demo photograph is missing.", path);
-    using var bitmap = SKBitmap.Decode(path) ?? throw new InvalidOperationException("Invalid demo photograph.");
-    if (bitmap.Width > 4096 || bitmap.Height > 4096 || (long)bitmap.Width * bitmap.Height > 12000000)
-        throw new InvalidOperationException("Demo photograph exceeds supported dimensions.");
-    using var image = SKImage.FromBitmap(bitmap);
-    using var encoded = image.Encode(SKEncodedImageFormat.Jpeg, 85) ?? throw new InvalidOperationException("Could not encode demo photograph.");
-    if (encoded.Size > 2097152) throw new InvalidOperationException("Demo photograph exceeds media quota.");
-    return encoded.ToArray();
-}
-static byte[] DrawBadge(string initials, string color)
-{
-    using var surface = SKSurface.Create(new SKImageInfo(512, 512));
-    var canvas = surface.Canvas;
-    canvas.Clear(SKColor.Parse(color));
-    using var ring = new SKPaint { Color = new SKColor(255, 255, 255, 70), IsAntialias = true,
-        Style = SKPaintStyle.Stroke, StrokeWidth = 4 };
-    canvas.DrawRoundRect(new SKRect(30, 30, 482, 482), 70, 70, ring);
-    using var paint = new SKPaint { Color = SKColors.White, IsAntialias = true };
-    using var typeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold);
-    using var font = new SKFont(typeface, 175);
-    var width = font.MeasureText(initials, out var bounds, paint);
-    canvas.DrawText(initials, (512 - width) / 2, 256 - (bounds.Top + bounds.Bottom) / 2, SKTextAlign.Left, font, paint);
-    using var image = surface.Snapshot();
-    using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
-    return encoded.ToArray();
-}
 internal sealed class NoTenant : ITenantService { public Guid? GetTenantId() => null; }

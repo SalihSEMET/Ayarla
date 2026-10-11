@@ -1,13 +1,11 @@
-import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppCard } from '@/components/ui/app-card';
 import { AppText } from '@/components/ui/app-text';
 import { StatusPill } from '@/components/ui/status-pill';
-import { radii, spacing } from '@/constants/theme';
-import { useAppTheme } from '@/hooks/use-app-theme';
+import { spacing } from '@/constants/theme';
+import { MarketplaceAvatar } from '@/features/marketplace/components/marketplace-avatar';
 import type { PublicBusiness } from '@/services/api/contracts';
-import { mediaUrl } from '@/services/api/marketplace-api';
 
 type BusinessCardProps = {
   business: PublicBusiness;
@@ -16,8 +14,6 @@ type BusinessCardProps = {
 };
 
 export function BusinessCard({ business, onPress, showOpeningStatus = true }: BusinessCardProps) {
-  const theme = useAppTheme();
-
   return (
     <Pressable
       accessibilityLabel={`${business.businessName} işletmesini görüntüle`}
@@ -25,11 +21,7 @@ export function BusinessCard({ business, onPress, showOpeningStatus = true }: Bu
       onPress={onPress}
       style={({ pressed }) => pressed && styles.pressed}>
       <AppCard style={styles.card}>
-        <View style={[styles.logo, { backgroundColor: theme.primarySoft }]}>
-          {mediaUrl(business.logoUrl) ? <Image source={mediaUrl(business.logoUrl)} style={styles.logo} contentFit="cover" accessibilityLabel={`${business.businessName} logosu`} /> : <AppText style={{ color: theme.primary }} variant="title">
-            {business.businessName.slice(0, 1).toLocaleUpperCase('tr-TR')}
-          </AppText>}
-        </View>
+        <MarketplaceAvatar label={`${business.businessName} logosu`} name={business.businessName} path={business.logoUrl} />
         <View style={styles.copy}>
           <View style={styles.titleRow}>
             <View style={styles.titleCopy}>
@@ -69,13 +61,6 @@ const styles = StyleSheet.create({
   copy: {
     flex: 1,
     gap: spacing.sm,
-  },
-  logo: {
-    alignItems: 'center',
-    borderRadius: radii.md,
-    height: 64,
-    justifyContent: 'center',
-    width: 64,
   },
   metaRow: {
     alignItems: 'center',

@@ -44,8 +44,8 @@ the common local demo password for real users.
 - Descriptions, biographies, service detail, TRY prices, durations and buffers;
   seven explicit opening-hour states per business, including closed days.
 - 16 generated photographs (one interior/cover and one team/gallery per business),
-  8 geometric monogram logos and 32 explicit initials badges. The badges are not
-  portraits. Image ingestion decodes/re-encodes pixels to JPEG/PNG under 2 MiB;
+  8 code-native category-symbol logos and 32 individually generated fictional
+  employee portraits. Image ingestion decodes/re-encodes pixels to JPEG/PNG under 2 MiB;
   original generated PNG files remain untouched.
 - Weekly templates and concrete split shifts from 35 days before generation to
   60 days after it, in `Europe/Istanbul`; lunch gaps and personal leave records.
@@ -60,6 +60,35 @@ the common local demo password for real users.
 Dates are relative to the generation date, not permanently renewable schedules.
 Later database/HTTP/user changes may naturally expire pending requests, change
 counts or update notifications. Rerunning is intentionally not an upsert/reset.
+
+## Refresh the original demo badges without reseeding
+
+For an existing **original local demo dataset**, stop API/frontend and make a
+verified database backup first. From the repository root:
+
+```powershell
+$env:DOTNET_ENVIRONMENT = 'Development'
+dotnet run --project tools/Ayarla.DemoSeeder --configuration Release -- --confirm-local-demo --refresh-demo-media
+```
+
+This opt-in mode does not apply migrations or drop/reseed the database. It
+validates all 32 source portraits before opening one serializable transaction,
+then verifies the eight demo tenant/business/owner identities, seeder evidence,
+four employees per business and existing media references. Only the original
+initials badges (or identical already-refreshed assets) are eligible. Windows
+font regeneration has a narrowly bounded glyph-edge pixel tolerance: <=32 of
+262,144 pixels, <=64 RGB-channel difference, no alpha/background/border change.
+This is not a general image-similarity or custom-photo replacement mode.
+
+It replaces 8 logo and 32 employee media rows with new IDs, updates logo URLs,
+and preserves accounts/passwords, business/employee IDs, cover/gallery photos,
+services, schedules, bookings, reviews and other media. Ten record counts are
+compared before committing. Any unexpected identity/content/count change rolls
+back the whole transaction. Repeating an identical refresh is a no-op. It never
+rewrites the existing demo credential/ID artifacts or sends email/push.
+
+The 2026-10-11 refresh and its verified backup are recorded in
+[the media package note](../../docs/responsive-marketplace-media.md).
 
 ## Safety and provenance
 
@@ -80,7 +109,8 @@ workers for the user's subsequent actions.
 
 Photo generation used built-in imagegen, not downloaded real businesses or people.
 The exact prompt set and original workspace filenames are in
-[assets/prompts.md](assets/prompts.md). Photo assets are copied into this project;
+[assets/prompts.md](assets/prompts.md) and
+[assets/employee-portraits.md](assets/employee-portraits.md). Photo assets are copied into this project;
 no running application depends on a Codex cache path.
 
 Build/catalog/row consistency checks are not a claim of broad behavior, SMTP,

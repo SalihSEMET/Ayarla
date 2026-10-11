@@ -1,6 +1,32 @@
 # Adım 10 — Güncel devam notu (2026-10-11)
 
-## Güncel ek paket — ayrıntılı yerel demo veritabanı
+## Güncel ek paket — responsive fotoğraflar, logolar ve çalışan portreleri
+
+Kullanıcının beş maddelik görsel düzenleme talimatı
+`codex/responsive-marketplace-media` branch'inde tamamlandı.
+[Paket kaydı](responsive-marketplace-media.md) nedenleri, kapsamı ve yedeği anlatır.
+Masaüstü galeri içerik genişliğine göre iki sütun; mobilde tek sütun. Fotoğraflar
+sabit yükseklikte kırpılmaz, kapak önce gelir. Keşfet'teki harfli görseller hata
+değil önceki demo monogramlarıydı; sekiz sembollü logo ile yenilendi. 32 çalışanın
+ayrı kurgusal AI portresi eklendi. Gelecekteki seed de yeni görselleri kullanır.
+
+Yerel DB DROP/reset **yapılmadı**. Doğrulanmış COPY_ONLY/CHECKSUM yedeği sonrası
+yalnız 40 eski demo medya kaydı yeni ID'li görsellerle değişti. 89 hesap, parolalar,
+8 işletme, 32 çalışan, 96 hizmet ilişkisi, 4.704 çalışma aralığı, 160 randevu ve
+64 yorum korundu. Demo giriş dosyası aynı: `artifacts/runtime/demo-accounts.md`.
+Gmail/User Secrets değişmedi; gerçek e-posta/push gönderilmedi.
+
+TypeScript, hedefli ESLint, Release seeder build ve offline web/Android/iOS
+bundle export başarılı. NuGet audit erişim uyarısı var; uygulama hatası değildir.
+Bu pakette HTTP/tarayıcı/SMTP/davranış testleri çalıştırılmadı.
+
+**API ve frontend kapalı.** Main'e normal merge/push sonrası dur ve kullanıcının
+yeni talimatını bekle. Kendiliğinden sunucu, yeni test veya son teslim düzeni
+başlatma. Sonraki açılış istenirse frontend'i güncel main kaynakları ve temiz
+Metro cache ile aç; geçmiş PID'leri körlemesine kullanma. Aşağıdaki açık/kapalı
+ifadeleri önceki paketlerin tarihçesidir.
+
+## Önceki ek paket — ayrıntılı yerel demo veritabanı
 
 Kullanıcının açık reset/demo/manuel kontrol talimatıyla
 `codex/development-showcase-dataset` branch'inde yerel Ayarla DB'si checksum

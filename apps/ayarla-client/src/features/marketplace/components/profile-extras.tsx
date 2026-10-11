@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -9,7 +8,7 @@ import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
 import { OperationFeedback, opsStyles } from '@/features/operations/components/operation-fields';
 import type { PublicBusinessDetail } from '@/services/api/contracts';
-import { marketplaceApi, mediaUrl } from '@/services/api/marketplace-api';
+import { marketplaceApi } from '@/services/api/marketplace-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { isCurrentSessionQueryScope, useOptionalSessionQueryScope } from '@/services/query/use-session-query-scope';
 import { useSessionStore } from '@/services/session/session-store';
@@ -17,6 +16,7 @@ import { useSessionStore } from '@/services/session/session-store';
 import { useMarketplaceLibrary } from '../use-marketplace-library';
 
 import { BusinessMap } from './business-map';
+import { ProfileGallery } from './profile-gallery';
 
 export function ProfileExtras({ detail: d }: { detail: PublicBusinessDetail }) {
   const [map, setMap] = useState(false);
@@ -39,7 +39,7 @@ export function ProfileExtras({ detail: d }: { detail: PublicBusinessDetail }) {
     if (scope && isCurrentSessionQueryScope(scope)) void client.invalidateQueries({ queryKey: queryKeys.marketplace.library(scope) });
   }).catch(() => undefined); }, [customer, d.businessId, client, scope]);
   return <View style={opsStyles.stack}>
-    {d.media?.filter(x => x.kind === 'cover' || x.kind === 'gallery').map(x => <Image key={x.id} source={mediaUrl(x.url)} accessibilityLabel={x.kind === 'cover' ? `${d.businessName} kapak görseli` : `${d.businessName} galeri fotoğrafı`} contentFit="cover" style={{ width: '100%', height: x.kind === 'cover' ? 260 : 180, borderRadius: 16 }} />)}
+    <ProfileGallery businessName={d.businessName} media={d.media} />
     {d.description ? <AppText>{d.description}</AppText> : null}
     {d.amenities?.length ? <AppText muted>Olanaklar: {d.amenities.map(x => ({ wifi: 'Wi-Fi', parking: 'Otopark', accessible: 'Erişilebilir giriş', card: 'Kartla ödeme', waiting: 'Bekleme alanı' })[x] ?? x).join(' · ')}</AppText> : null}
     <View style={opsStyles.row}>

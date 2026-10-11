@@ -16,6 +16,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 
   return {
     ...config,
+    // Dynamic demo entities cannot be enumerated at build time. Keep the normal
+    // static export and native builds unchanged; portfolio hosting uses a SPA.
+    web: {
+      ...config.web,
+      ...(process.env.AYARLA_PORTFOLIO_BUILD === 'true' ? { output: 'single' as const } : {}),
+    },
     extra: { ...config.extra, allowManualAttendance },
     android: {
       ...config.android,

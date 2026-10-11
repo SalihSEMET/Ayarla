@@ -70,6 +70,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "export:web": "expo export --platform web",
+    "build:portfolio": "node scripts/build-portfolio.mjs",
     "export:native": "expo export --platform all",
     "lint": "expo lint --max-warnings 0",
     "typecheck": "tsc --noEmit",

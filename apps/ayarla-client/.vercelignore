@@ -1,0 +1,19 @@
+# Deploy only client source/assets; no local authentication or private artifacts.
+.env
+.env.*
+.vercel
+.expo
+node_modules
+dist
+web-build
+coverage
+android
+ios
+*.log
+*.pfx
+*.p12
+*.pem
+*.key
+*.bacpac
+*.bak
+artifacts

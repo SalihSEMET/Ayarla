@@ -2,10 +2,11 @@
 
 ## Durum — 2026-10-11
 
-**Foundation deployment başlatıldı; API/frontend deployment veya public yayın yok.** Çalışma branch'i
+**Bulut DB aktarımı ve ziyaretçi kontrol şeması kuruldu; API/frontend deployment veya public yayın yok.** Çalışma branch'i
 `codex/portfolio-cloud-release`; başlangıç main `3b54e9c`.
-Yerel `localhost\SQLEXPRESS/Ayarla` DB'sine bağlantı açılmadı; bütün yerel
-veriler ve özel BACPAC aynen korunuyor. Yerel API/frontend kapalıdır.
+Yerel `localhost\SQLEXPRESS/Ayarla` DB'sine yalnız ayrıca onaylanan SELECT
+karşılaştırması yapıldı; bütün yerel veriler ve özel BACPAC aynen korunuyor.
+Yerel DDL/DML/migration/seed/reset veya sunucu başlatma yok. Yerel API/frontend kapalıdır.
 
 Kullanıcının bu pakette verdiği ek onaylar:
 
@@ -15,6 +16,10 @@ Kullanıcının bu pakette verdiği ek onaylar:
   herkese açık yayımlama. DB/export/özel ayarlar image'a veya GitHub'a yüklenmez.
 - West Europe yerine **Sweden Central** kullanma. Öğrenci bölge politikası
   değiştirilmez, spending limit kaldırılmaz.
+- Yalnız SQL'in doğruladığı tek public yönetici IPv4 adresine geçici firewall
+  izni; kurulum bitince aynı kural kaldırılacak.
+- Rowversion yeniden üretildiği için yerel başlangıç verisine bir defalık
+  salt-okunur SELECT karşılaştırması. Kayıt değerleri gösterilmedi.
 
 ## Doğrulanan hesaplar / altyapı önkoşulları
 
@@ -36,8 +41,12 @@ Kullanıcının bu pakette verdiği ek onaylar:
   `Microsoft.OperationalInsights` provider kayıtları başlatıldı. Provider
   kaydı Log Analytics kaynağı oluşturmaz; log storage kapalı tutulur.
 - GitHub: **SalihSEMET/Ayarla private**, kullanıcının ADMIN erişimi, Actions açık.
-- Vercel CLI: **salihsemet**, kişisel **Salih's projects / Hobby** scope doğrulandı;
-  proje listesi boş. Default tarayıcıda device onayı başarılı; aynı kodu ikinci
+- Vercel CLI: **salihsemet**, kişisel **Salih's projects / Hobby** scope doğrulandı.
+  Başlangıç proje listesi boştu; ayrı **ayarla-portfolio-demo** projesi oluşturuldu
+  (`prj_aBfln2AirFuYCq4o5WqwpCXGAtCO`, team `team_efFEkeiiIGJ5x6QEQk3VWGnC`).
+  Other / Node 24.x; `apps/ayarla-client` dizinine link edildi. Protection
+  `all_except_custom_domains`; deployment veya public alias henüz yok.
+  Default tarayıcıda device onayı başarılı; aynı kodu ikinci
   kez girince verilen hata girişin başarısız olduğunu göstermez.
 
 ## Linux image derleme hazırlığı
@@ -78,11 +87,71 @@ recovery dosyaları normal commit/build context'e girmez. Devam ederken aynı
 `artifacts/portfolio-release/20261011T182446Z-e864704c` dosyalarını kullan;
 restart/redeploy için yeni certificate/signing keys üretme.
 
+İlk create, SQL server/Basic DB ve Storage/Files share'i kurdu; environment storage
+bağlama `ExpressEnvironmentResourceNotSupported` ile başarısız oldu. Eski API
+yanıtında environmentMode görünmedi; güncel `2026-07-01` GET gerçek değeri
+**Express** olarak doğruladı. Aynı isimli boş ortamı körlemesine değiştirmek
+yerine yeni `ayarla-env-standard-20261011`, explicit **WorkloadProfiles** mode ve
+yalnız **Consumption** profile ile hazırlanır. Dedicated node, NAT veya Log
+Analytics eklenmez; SQL/Storage yeniden oluşturulmaz ve sırlar değiştirilmez.
+Artık template `2026-07-01` kullanır. Yeni what-if **Succeeded** (iki Create,
+mevcut SQL/Storage Deploy, Delete yok); `ayarla-standard-20261011` deployment
+**Succeeded**. Güncel ARM GET: environmentMode **WorkloadProfiles**, yalnız
+**Consumption**, log destination **null**. `ayarla-keys` environment storage
+bağlantısı **ReadWrite** ve mevcut share'e bağlıdır. Container içindeki gerçek
+mount/UID/restart kabulü henüz yapılmadı. Boş eski Express ortamı korunur.
+Default domain: `jollypebble-6ce2dbf6.swedencentral.azurecontainerapps.io`.
+
+Manuel [Linux build](https://github.com/SalihSEMET/Ayarla/actions/runs/38164238351)
+**success**, kaynak SHA `fcf448977b5fb77dd296494efa0aceaf3f139c00`.
+Build, non-root/timezone/native dependency ve GHCR push geçti. CLI paket scope'u
+genişletilmedi. Tarayıcıda private görünürlük görüldü; kullanıcının **aksiyon
+anındaki ek onayıyla yalnız API paketi Public yapıldı**, repo private kaldı.
+Anonymous registry manifest GET **200**, schema v2, 9 layer doğrulandı.
+Deployment image'ı:
+`ghcr.io/salihsemet/ayarla-api@sha256:f2af34d778f1dfde75a1a92c7c0e0c53284caa6b9a444e1007775fa032fc06f0`.
+Bu manifest erişim kontrolüdür; gerçek ACA image pull/start kabulü değildir.
+
+`tools/import-portfolio-cloud.ps1` yalnız bu release'in exact Azure host/DB'sini
+kabul eder; sealed BACPAC hash/size, TLS, Basic tier ve boş hedef kontrolleri
+vardır. DacFx 170.5.96 in-process import kullanır; parola CLI argümanına gitmez.
+Import re-run non-empty hedefte reddedilir; DROP/migration/seed/local SQL yok.
+DNS/firewall engellerinden sonra açık tek-IP onayıyla `portfolio-administrator`
+geçici kuralı kuruldu. Windows için DacFX runtime SqlClient/SNI resolver'ı
+düzeltildi; **BACPAC import tamamlandı**. Import sonrası tüm fiziksel sütun
+hash'ini kaynakla eşitlemek rowversion yeniden üretildiği için doğru değildir;
+bu kontrolün başarısız olması importun başarısız olduğu anlamına gelmez.
+**Importu yeniden çalıştırma veya hedefi silme.**
+
+`verify-portfolio-copy.ps1` ayrıca onaylanan SELECT karşılaştırmasıyla 55 tablonun
+metadata'sını, kayıt sayılarını ve bütün iş verilerini doğruladı. Yalnız
+timestamp/rowversion sütunları anlamsal karşılaştırmadan ayrıldı; bu tablolardaki
+diğer bütün sütunlar kontrol edildi. 7 tablonun teknik sürüm hash'i farklı;
+kaynak tam hash'leri karşılaştırma öncesi/sonrası ilk manifestle aynı.
+Source/cloud write operations **0**. Azure'ın yeni teknik değerleri dahil tam
+hash'leri `cloud-baseline.private.json` olarak mühürlendi. Sonraki kabul kontrolleri
+yalnız bu bulut mühürle karşılaştırılır; yeni yerel bağlantı gerekmez.
+
+`setup-portfolio-demo.ps1` exact hedef/hash/SQL syntax/mühür önkoşullarını geçti;
+217 dış/iç SQL fragment derlendi. Kontrol şemaları ve contained SQL kullanıcısı
+yalnız bulutta tek transaction ile kuruldu. User **ayarla_demo_api**, role
+**ayarla_demo_runtime** ayrı isimlidir; administrator API'de kullanılmaz.
+Gerçek runtime bağlantısında `demo.CheckRuntime` geçti; kurulum sonrası 55
+başlangıç tablosunun **tam bulut hash'leri değişmedi**. Ziyaretçi henüz oluşturulmadı.
+Özel IP/diagnostic aynı ignored ACL-korumalı recovery klasöründedir.
+
+Gerçek gateway peer adresini tahmin etmeden doğrulamak için credential-free
+`PortfolioIngressProbe` / `ingress-probe.bicep` hazırlandı; .NET build ve Bicep
+compile başarılı. Bu geçici revision normal API, SQL, auth veya worker açmaz;
+IP kısıtlı ingress ile direct socket peer ve Files mount durumunu gösterir.
+Henüz deploy edilmedi; yeni image build/digest gerekir. Recovery environment adı
+standard ortam olarak düzeltildi; mevcut parola/signing key/PFX değiştirilmedi.
+
 1. Provider registration tamamlanması, yeni isimler, ARM validation/what-if ve
    student limit/region/SKU doğrulaması; yalnız yeni kaynaklar.
 2. Onaylı manuel image build/push; digest ve public anonymous pull doğrulaması.
-3. Yeni `AyarlaPortfolio` hedefe özel BACPAC import ve visitor schema/runtime
-   principal kurulumu; local DB'ye hiçbir komut yok.
+3. BACPAC import, iş verisi karşılaştırması ve visitor schema/runtime principal
+   kurulumu tamamlandı; yerel DB'de yalnız onaylı SELECT yapıldı.
 4. Gerçek ACA gateway peer/trusted proxy CIDR, outbound SQL IP'leri, private
    kalıcı Files key ring ve secret ayarları. Restricted ingress korunur.
 5. Ayrı Hobby proje, protected staged production build, exact CORS origin;

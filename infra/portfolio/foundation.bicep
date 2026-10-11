@@ -78,10 +78,13 @@ resource keyShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2025-01
   properties: { enabledProtocols: 'SMB', shareQuota: 1, accessTier: 'TransactionOptimized' }
 }
 
-resource environment 'Microsoft.App/managedEnvironments@2025-01-01' = {
+resource environment 'Microsoft.App/managedEnvironments@2026-07-01' = {
   name: environmentName
   location: location
   properties: {
+    // Explicit standard workload-profiles mode: Express cannot mount Azure Files.
+    // Only the Consumption profile is requested; no dedicated nodes are created.
+    environmentMode: 'WorkloadProfiles'
     // Azure CLI maps --logs-destination none to JSON null, not the string "none".
     // ARM preflight rejects that string; null disables saved logs without a workspace.
     appLogsConfiguration: { destination: null }

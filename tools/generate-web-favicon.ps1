@@ -52,3 +52,28 @@ try {
     $faviconWhite.Dispose(); $faviconAmber.Dispose(); $faviconForest.Dispose()
     $faviconGraphics.Dispose(); $faviconCanvas.Dispose()
 }
+
+# A public ICO keeps development and static export on the same explicit asset.
+# Expo skips its extra automatic icon link when public/favicon.ico exists.
+$faviconClient = Join-Path $faviconRoot 'apps\ayarla-client'
+$faviconNode = Get-Command node -ErrorAction Stop
+$faviconConversion = @'
+const fs = require('node:fs');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+const clientRoot = process.argv[1];
+process.chdir(clientRoot);
+const clientRequire = createRequire(path.join(clientRoot, 'package.json'));
+const expoRequire = createRequire(clientRequire.resolve('expo/package.json'));
+const cliRoot = path.dirname(expoRequire.resolve('@expo/cli/package.json'));
+const { getFaviconFromExpoConfigAsync } = require(path.join(cliRoot, 'build/src/export/favicon.js'));
+getFaviconFromExpoConfigAsync(clientRoot, { force: true }).then((icon) => {
+  if (!icon) throw new Error('Expo did not generate the configured Ayarla favicon.');
+  const publicRoot = path.join(clientRoot, 'public');
+  fs.mkdirSync(publicRoot, { recursive: true });
+  fs.writeFileSync(path.join(publicRoot, 'favicon.ico'), icon.source);
+  console.log('Generated public/favicon.ico with Expo (16/32/48 pixels).');
+}).catch((error) => { console.error(error.message); process.exitCode = 1; });
+'@
+& $faviconNode.Source -e $faviconConversion $faviconClient
+if ($LASTEXITCODE -ne 0) { throw 'Expo favicon conversion failed.' }

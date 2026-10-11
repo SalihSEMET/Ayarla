@@ -33,6 +33,14 @@ artifacts/
 *.dacpac
 *.bak
 
+# Hosting credentials, private parameter files and deployment key material.
+*.private.*
+*.bicepparam
+*.pfx
+*.pem
+*.key
+.vercel/
+
 # ASP.NET Scaffolding
 ScaffoldingReadMe.txt
 

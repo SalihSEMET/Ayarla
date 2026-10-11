@@ -1,4 +1,27 @@
-# Adım 10 — Güncel devam notu (2026-10-10)
+# Adım 10 — Güncel devam notu (2026-10-11)
+
+## Güncel ek paket — ayrıntılı yerel demo veritabanı
+
+Kullanıcının açık reset/demo/manuel kontrol talimatıyla
+`codex/development-showcase-dataset` branch'inde yerel Ayarla DB'si checksum
+yedeği sonrası sıfırlandı; 24 migration yeniden uygulandı. 5 Giresun ve
+Ankara/İstanbul/İzmir'de birer işletme olmak üzere 8 kurgusal işletme, 32 çalışan,
+96 onaylı hizmet ilişkisi, 16 fotoğraf, 8 logo, 160 randevu, 64 yorum ve 4.704
+tarihli çalışma aralığı eklendi. [Paket kaydı](development-showcase-dataset.md)
+yedek yolunu, kapsamı ve giriş dosyasını açıklar. Eski hesaplar silindi; bu
+işleme özel yetki gelecekte tekrar reset yapma yetkisi değildir.
+
+Demo parola ve hesaplar Git dışında `artifacts/runtime/demo-accounts.md` içinde;
+genel müşteri `musteri@ayarla.test`. Gmail sırrı değişmedi, gerçek e-posta/push
+gönderilmedi. Geniş davranış testleri yapılmadı; build ve DB metadata/tutarlılık
+kontrolleri yapıldı. Seeder build'inde NU1900 audit-ağı erişim uyarısı var.
+
+Kullanıcının isteğiyle **API ve frontend manuel kontrol için açık bırakıldı**;
+5165 API PID 11080 (launcher 41260), 8081 frontend PID 42504. PID'leri gelecekte
+yeniden doğrula. Frontend CI modunda reload kapalı; UI değişikliği olursa kullanıcı
+talimatı kapsamında güncel kaynaklarla temiz cache başlangıcı yap.
+Main'e normal merge/push sonrası dur, yeni talimatı bekle. Aşağıdaki önceki
+paketlerin kapalı/açık veya gerçek DB korunmuş ifadeleri tarihçedir.
 
 ## Güncel ek paket — Keşfet, Ayarla ve Geri
 

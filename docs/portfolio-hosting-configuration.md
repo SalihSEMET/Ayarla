@@ -1,5 +1,8 @@
 # Portföy yayın yapılandırması — paket 3 (2026-10-11)
 
+Güncel public site adresi ve 2026-10-12 yayın durumu:
+[herkese açık yayın kaydı](portfolio-public-release.md).
+
 Bu belge paket 3'ün tarihsel geliştirme kaydıdır. Gerçek Sweden Central kurulumu,
 kısıtlı API/korumalı Vercel dağıtımı ve 2026-10-12 kabul sonuçları için
 [paket 4 kaydını](portfolio-cloud-release.md) esas al; aşağıdaki “henüz” ifadeleri

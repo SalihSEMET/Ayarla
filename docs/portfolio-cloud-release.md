@@ -2,6 +2,11 @@
 
 ## Durum — 2026-10-12
 
+**Daha yeni durum:** Kullanıcının manuel kontrolü ve ayrı public onayı sonrası
+site herkese açıldı. Sabit adres, public erişim kanıtı ve güncel revision için
+[public yayın kaydını](portfolio-public-release.md) esas al. Aşağıdaki korumalı
+erişim ve henüz public değil ifadeleri paket 4'ün tarihsel kapanış kaydıdır.
+
 **Bulut DB, kısıtlı gerçek API ve korumalı Vercel frontend dağıtıldı; public yayın henüz açılmadı.** Çalışma branch'i
 `codex/portfolio-cloud-release`; başlangıç main `3b54e9c`.
 Yerel `localhost\SQLEXPRESS/Ayarla` DB'sine yalnız ayrıca onaylanan SELECT

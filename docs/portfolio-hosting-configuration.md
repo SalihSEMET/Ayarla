@@ -1,5 +1,10 @@
 # Portföy yayın yapılandırması — paket 3 (2026-10-11)
 
+Bu belge paket 3'ün tarihsel geliştirme kaydıdır. Gerçek Sweden Central kurulumu,
+kısıtlı API/korumalı Vercel dağıtımı ve 2026-10-12 kabul sonuçları için
+[paket 4 kaydını](portfolio-cloud-release.md) esas al; aşağıdaki “henüz” ifadeleri
+güncel bulut durumunu değil paket 3 kapanışını anlatır.
+
 **Yapılandırma geliştirmesi tamamlandı; site henüz yayımlanmadı.**
 Branch `codex/portfolio-hosting-configuration`, başlangıç main `94989bf`.
 Kilometre taşları: API/container `fbadc5c`, Vercel build `9cccac7`, Azure şablonları

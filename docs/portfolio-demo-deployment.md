@@ -1,6 +1,6 @@
 # Portfolio demo — yayın planı ve devam notu
 
-## Güncel durum — 2026-10-11
+## Güncel durum — 2026-10-12
 
 Kullanıcı, mevcut eğitim verisini koruyan herkese açık bir portföy demosunu
 onayladı. Önerilen mimari: **Vercel Hobby önyüz + Azure Container Apps Consumption
@@ -13,8 +13,12 @@ Vercel SPA ve Azure şablon yapılandırması tamamlandı;
 [güncel hosting kaydı](portfolio-hosting-configuration.md) kalan yayın kapılarını içerir.
 
 Bu belge önceki “halka açılmayacak” ve runtime açık ifadelerinden daha yenidir.
-**API ve frontend kapalı tutuldu**; ilk pakette 5165/8081 listener kontrolü yapıldı. Eski belgelerdeki
-PID'ler tarihçedir; gelecekte yeniden doğrulamadan süreç durdurma/başlatma yapma.
+**Yerel API ve frontend kapalıdır** (5165/8081). Ayrı bulut API'si dar test IP
+kısıtıyla, Vercel önyüzü erişim korumasıyla çalışıyor; herkese açık yayın değildir.
+Ana iki ziyaretçi/restart kabulü (46) ve ek sınır kabulü (41) geçti; geçici yönetici
+SQL IP kuralı kaldırıldı. İnsan kontrolü/public onayı ayrı kapılardır; sonuçları
+paket 4 kaydından oku. Eski belgelerdeki PID'ler tarihçedir;
+gelecekte yeniden doğrulamadan süreç durdurma/başlatma yapma.
 
 ## Kullanıcı sınırları
 

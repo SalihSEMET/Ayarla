@@ -1,8 +1,10 @@
 targetScope = 'resourceGroup'
 
 // Configuration only. Deploy ONLY with separate approval, to a NEW resource group.
-@allowed(['westeurope'])
-param location string = 'westeurope'
+// The student subscription's region policy excludes West Europe. Sweden Central
+// was explicitly approved after checking SQL Basic and Container Apps support.
+@allowed(['swedencentral'])
+param location string = 'swedencentral'
 @minLength(3)
 @maxLength(40)
 param environmentName string
@@ -80,7 +82,9 @@ resource environment 'Microsoft.App/managedEnvironments@2025-01-01' = {
   name: environmentName
   location: location
   properties: {
-    appLogsConfiguration: { destination: 'none' } // No paid Log Analytics ingestion by default.
+    // Azure CLI maps --logs-destination none to JSON null, not the string "none".
+    // ARM preflight rejects that string; null disables saved logs without a workspace.
+    appLogsConfiguration: { destination: null }
     workloadProfiles: [{ name: 'Consumption', workloadProfileType: 'Consumption' }]
   }
 }

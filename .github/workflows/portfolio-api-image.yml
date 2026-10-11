@@ -1,0 +1,76 @@
+name: Portfolio API image
+
+# Only the approved, reviewed main commit can be built by explicit dispatch.
+# This does not deploy Azure, upload a database, or release the public demo.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-api-image
+  cancel-in-progress: false
+
+jobs:
+  build-image:
+    if: github.ref == 'refs/heads/main' && github.repository == 'SalihSEMET/Ayarla'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/salihsemet/ayarla-api
+    steps:
+      - name: Check out reviewed API sources only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Ayarla.Domain
+            Ayarla.Application
+            Ayarla.Infrastructure
+            Ayarla.WebAPI
+            Dockerfile
+            .dockerignore
+            global.json
+            Directory.Build.props
+          sparse-checkout-cone-mode: false
+
+      - name: Build Linux API without application tests or database access
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 --pull \
+            --label "org.opencontainers.image.source=https://github.com/SalihSEMET/Ayarla" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "${IMAGE}:sha-${GITHUB_SHA}" .
+
+      - name: Verify runtime user and native dependencies without starting the API
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(docker image inspect "${IMAGE}:sha-${GITHUB_SHA}" --format '{{.Config.User}}')" = '1654'
+          docker run --rm --entrypoint /bin/sh "${IMAGE}:sha-${GITHUB_SHA}" -ec '
+            test -f /usr/share/zoneinfo/Europe/Istanbul
+            test ! -f /app/appsettings.Development.json
+            native=$(find /app -type f -name libSkiaSharp.so -path "*/linux-x64/*" -print -quit)
+            test -n "$native"
+            dependencies=$(ldd "$native")
+            printf "%s\n" "$dependencies"
+            if printf "%s\n" "$dependencies" | grep -q "not found"; then exit 1; fi
+          '
+
+      - name: Push API image using the short-lived repository token
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "${IMAGE}:sha-${GITHUB_SHA}"
+          pinned=$(docker image inspect "${IMAGE}:sha-${GITHUB_SHA}" --format '{{index .RepoDigests 0}}')
+          [[ "$pinned" =~ ^ghcr\.io/salihsemet/ayarla-api@sha256:[0-9a-f]{64}$ ]]
+          printf 'API image: `%s`\nCommit: `%s`\n' "$pinned" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

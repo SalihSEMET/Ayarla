@@ -102,6 +102,21 @@ public sealed class MarketplaceManager(AppDbContext db, TimeProvider clock, IApp
     }
     public async Task<MediaContentDto> ReadMediaAsync(Guid id, CancellationToken ct)
     {
+        if (db.DemoWorkspace?.Enabled == true)
+        {
+            // Authorize the visitor's metadata before reading immutable shared bytes.
+            var media = await (from m in db.MarketplaceMedia.AsNoTracking()
+                join b in Published.AsNoTracking() on m.BusinessId equals b.Id
+                where m.Id == id && m.IsActive && m.TenantId == b.TenantId &&
+                    (m.EmployeeId == null || db.Employees.IgnoreQueryFilters().Any(e =>
+                        e.Id == m.EmployeeId && e.TenantId == m.TenantId && e.IsActive && e.User.IsActive && !e.User.IsTrustSuspended))
+                select new { m.Content, m.ContentType, Baseline = EF.Property<Guid?>(m, "BaselineContentId") }).SingleOrDefaultAsync(ct)
+                ?? throw new ResourceNotFoundException("Image not found.");
+            var content = media.Baseline.HasValue
+                ? await db.DemoMediaBlobs.AsNoTracking().Where(x => x.Id == media.Baseline.Value).Select(x => x.Content).SingleAsync(ct)
+                : media.Content;
+            return new(content, media.ContentType);
+        }
         // Public byte endpoint only serves verified live businesses and live employee profiles.
         var row = await (from m in db.MarketplaceMedia.AsNoTracking()
             join b in Published.AsNoTracking() on m.BusinessId equals b.Id

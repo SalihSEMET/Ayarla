@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 
 namespace Ayarla.WebAPI.Realtime;
 
-public sealed record AttendanceQrSubscription(Guid TenantId, Guid BusinessId);
+public sealed record AttendanceQrSubscription(Guid TenantId, Guid BusinessId, Guid? WorkspaceId = null);
 
 public sealed class AttendanceQrSubscriptionRegistry
 {

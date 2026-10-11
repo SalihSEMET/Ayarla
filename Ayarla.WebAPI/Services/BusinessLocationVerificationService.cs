@@ -4,6 +4,7 @@ using System.Text.Json;
 using Ayarla.Application.DTOs.BusinessLocation;
 using Ayarla.Application.Exceptions;
 using Ayarla.Application.Interfaces.Services;
+using Ayarla.Application.Interfaces;
 using Ayarla.Application.Models.BusinessLocation;
 using Microsoft.AspNetCore.DataProtection;
 
@@ -23,12 +24,15 @@ public sealed class BusinessLocationVerificationService : IBusinessLocationVerif
         IAddressGeocoder geocoder,
         IDataProtectionProvider dataProtectionProvider,
         TimeProvider timeProvider,
-        BusinessLocationVerificationOptions options)
+        BusinessLocationVerificationOptions options,
+        IDemoWorkspace? workspace = null)
     {
         _addressCatalog = addressCatalog;
         _geocoder = geocoder;
         _protector = dataProtectionProvider.CreateProtector(
             "Ayarla.BusinessLocationVerification.v1");
+        if (workspace?.Enabled == true)
+            _protector = _protector.CreateProtector((workspace.Id ?? throw new InvalidOperationException("Demo workspace required.")).ToString("N"));
         _timeProvider = timeProvider;
         _options = options;
     }

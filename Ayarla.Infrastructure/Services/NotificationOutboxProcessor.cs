@@ -49,6 +49,11 @@ public sealed class NotificationOutboxProcessor(AppDbContext context, HttpClient
             try
             {
                 var notification = item.Notification;
+                if (context.DemoWorkspace?.Enabled == true && item.Channel == NotificationChannel.Expo)
+                {
+                    await FinishAsync(item, lease, NotificationDeliveryStatus.Skipped, null, cancellationToken);
+                    continue; // Public sandbox never sends notifications to real devices.
+                }
                 var activeUser = await context.Users.AnyAsync(x => x.Id == notification.RecipientUserId, cancellationToken);
                 var enabled = !await context.NotificationPreferences.AnyAsync(x => x.UserId == notification.RecipientUserId &&
                     x.Category == notification.Category && !x.PushEnabled, cancellationToken);

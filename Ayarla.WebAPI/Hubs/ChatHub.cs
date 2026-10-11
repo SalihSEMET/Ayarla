@@ -30,14 +30,14 @@ public sealed class ChatHub : Hub
         await _chatManager.EnsureConversationAccessAsync(actor, conversationId);
         await Groups.AddToGroupAsync(
             Context.ConnectionId,
-            ChatGroups.ForConversation(conversationId),
+            ChatGroups.ForConversation(conversationId, Context.User?.FindFirst(Ayarla.Infrastructure.Demo.DemoSchema.Claim)?.Value),
             Context.ConnectionAborted);
     }
 
     public Task LeaveConversation(Guid conversationId) =>
         Groups.RemoveFromGroupAsync(
             Context.ConnectionId,
-            ChatGroups.ForConversation(conversationId),
+            ChatGroups.ForConversation(conversationId, Context.User?.FindFirst(Ayarla.Infrastructure.Demo.DemoSchema.Claim)?.Value),
             Context.ConnectionAborted);
 
     public async Task SendMessage(Guid conversationId, SendChatMessageDto request)
@@ -58,7 +58,7 @@ public sealed class ChatHub : Hub
             return;
         }
 
-        await Clients.Group(ChatGroups.ForConversation(conversationId)).SendAsync(
+        await Clients.Group(ChatGroups.ForConversation(conversationId, Context.User?.FindFirst(Ayarla.Infrastructure.Demo.DemoSchema.Claim)?.Value)).SendAsync(
             "ConversationChanged",
             new { conversationId },
             Context.ConnectionAborted);

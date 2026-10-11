@@ -455,8 +455,8 @@ public class AuthService : IAuthService
             EmailVerified = user.EmailVerifiedAtUtc is not null,
             MfaEnabled = user.ProtectedMfaSecret is not null,
             MfaVerified = mfaVerified,
-            BusinessOwnerAssuranceRequired = _businessOwnerAccessOptions.RequireVerifiedAccount ||
-                effectiveRoles.Contains(nameof(UserRole.SuperAdmin)),
+            BusinessOwnerAssuranceRequired = _businessOwnerAccessOptions.RequiresAssurance(true,
+                effectiveRoles.Contains(nameof(UserRole.SuperAdmin))),
             IsTrustSuspended = user.IsTrustSuspended,
             TenantId = tenantId,
             Roles = effectiveRoles,

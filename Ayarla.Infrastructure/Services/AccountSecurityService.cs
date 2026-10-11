@@ -101,9 +101,10 @@ public sealed partial class AccountSecurityService(AppDbContext context, TimePro
     public async Task<AccountSecurityDto> GetAccountAsync(Guid userId, CancellationToken ct)
     {
         var user = await context.Users.AsNoTracking().SingleAsync(x => x.Id == userId, ct);
-        var requireOwnerAssurance = businessOwnerAccessOptions?.RequireVerifiedAccount ?? true;
+        var requireOwnerAssurance = businessOwnerAccessOptions?.RequiresAssurance(true, false) ?? true;
+        var requireAdminAssurance = businessOwnerAccessOptions?.RequiresAssurance(false, true) ?? true;
         var privileged = await context.UserRoleAssignments.AnyAsync(x => x.UserId == userId &&
-            (x.Role == UserRole.SuperAdmin || (requireOwnerAssurance && x.Role == UserRole.BusinessOwner)), ct);
+            ((requireAdminAssurance && x.Role == UserRole.SuperAdmin) || (requireOwnerAssurance && x.Role == UserRole.BusinessOwner)), ct);
         return new(user.Email, user.EmailVerifiedAtUtc is not null, user.ProtectedMfaSecret is not null, privileged);
     }
 

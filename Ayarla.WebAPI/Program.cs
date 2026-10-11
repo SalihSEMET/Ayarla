@@ -30,6 +30,9 @@ using Hangfire;
 using Hangfire.SqlServer;
 using Microsoft.AspNetCore.DataProtection;
 using Ayarla.WebAPI.Versioning;
+using Ayarla.WebAPI.Demo;
+using Ayarla.Infrastructure.Demo;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 const string clientCorsPolicy = "ClientApplications";
 
@@ -45,9 +48,13 @@ if (string.IsNullOrWhiteSpace(connectionString))
 var jwtOptions = builder.Configuration
     .GetSection(JwtOptions.SectionName)
     .Get<JwtOptions>() ?? new JwtOptions();
+var demoOptions = builder.Configuration.GetSection(DemoOptions.SectionName).Get<DemoOptions>() ?? new();
+demoOptions.Validate(connectionString);
 var businessOwnerAccessOptions = builder.Configuration
     .GetSection(BusinessOwnerAccessOptions.SectionName)
     .Get<BusinessOwnerAccessOptions>() ?? new BusinessOwnerAccessOptions();
+// Configuration cannot grant this bypass on a normal installation.
+businessOwnerAccessOptions.IsIsolatedPortfolioDemo = demoOptions.Enabled;
 businessOwnerAccessOptions.Validate(builder.Environment.IsDevelopment());
 if (string.IsNullOrWhiteSpace(jwtOptions.SecretKey) || Encoding.UTF8.GetByteCount(jwtOptions.SecretKey) < 32)
 {
@@ -107,6 +114,12 @@ if (queueLifecycleOptions.CalledTimeoutMinutes is < 1 or > 120 ||
 }
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton(demoOptions);
+builder.Services.AddSingleton<DemoWorkspaceCatalog>();
+builder.Services.AddScoped<DemoWorkspaceContext>();
+builder.Services.AddScoped<IDemoWorkspace>(sp => sp.GetRequiredService<DemoWorkspaceContext>());
+builder.Services.AddScoped<DemoCommandGuard>();
+builder.Services.AddScoped<DemoConnectionInterceptor>();
 builder.Services.AddMemoryCache();
 builder.Services.AddDataProtection().SetApplicationName("Ayarla");
 builder.Services.AddSingleton(jwtOptions);
@@ -117,10 +130,12 @@ builder.Services.AddSingleton(appointmentLifecycleOptions);
 builder.Services.AddSingleton(queueLifecycleOptions);
 builder.Services.AddSingleton(businessLocationOptions);
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<IAttendanceQrTokenProvider, HmacAttendanceQrTokenProvider>();
+if (demoOptions.Enabled) builder.Services.AddScoped<IAttendanceQrTokenProvider, DemoQrTokenProvider>();
+else builder.Services.AddSingleton<IAttendanceQrTokenProvider, HmacAttendanceQrTokenProvider>();
 builder.Services.AddSingleton<AttendanceQrSubscriptionRegistry>();
 builder.Services.AddSingleton<IUserIdProvider, SubjectUserIdProvider>();
-builder.Services.AddHostedService<AttendanceQrBroadcastService>();
+if (!demoOptions.Enabled) builder.Services.AddHostedService<AttendanceQrBroadcastService>();
+else builder.Services.AddHostedService<DemoBackgroundService>();
 builder.Services.AddScoped<ITenantService, CurrentTenantService>();
 builder.Services.AddScoped<IJwtProvider, JwtProvider>();
 builder.Services.AddScoped<IRefreshTokenProvider, RefreshTokenProvider>();
@@ -130,16 +145,23 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<AccountSecurityService>();
 builder.Services.AddScoped<IAccountSecurityService>(sp => sp.GetRequiredService<AccountSecurityService>());
-builder.Services.AddSingleton<ISecuritySecretProtector, SecuritySecretProtector>();
+if (demoOptions.Enabled) builder.Services.AddScoped<ISecuritySecretProtector, DemoSecuritySecretProtector>();
+else builder.Services.AddSingleton<ISecuritySecretProtector, SecuritySecretProtector>();
 builder.Services.AddScoped<IAccountEmailQueue, AccountEmailQueue>();
 builder.Services.AddScoped<AccountEmailDispatcher>();
 builder.Services.AddScoped<AccountEmailRetentionJob>();
 builder.Services.AddScoped<AccountEmailDispatchCoordinator>();
 var accountEmailOptions = builder.Configuration.GetSection(AccountEmailOptions.SectionName)
     .Get<AccountEmailOptions>() ?? new AccountEmailOptions();
+if (demoOptions.Enabled)
+{
+    // Do not load a real provider or require an SMTP credential on public demo.
+    accountEmailOptions.Provider = AccountEmailOptions.DevelopmentProvider;
+    accountEmailOptions.DeliveryEnabled = false;
+}
 if (string.IsNullOrWhiteSpace(accountEmailOptions.ClientBaseUrl) && builder.Environment.IsDevelopment())
     accountEmailOptions.ClientBaseUrl = "http://localhost:8081";
-accountEmailOptions.Validate(builder.Environment.IsDevelopment());
+accountEmailOptions.Validate(builder.Environment.IsDevelopment(), demoOptions.Enabled);
 builder.Services.AddSingleton(accountEmailOptions);
 if (accountEmailOptions.Provider == AccountEmailOptions.DevelopmentProvider)
     builder.Services.AddSingleton<IAccountEmailTransport, DevelopmentEmailSink>();
@@ -178,14 +200,17 @@ builder.Services.AddScoped<IAppointmentNoShowService, AppointmentNoShowService>(
 builder.Services.AddScoped<IAppointmentPendingExpiryService, AppointmentPendingExpiryService>();
 builder.Services.AddScoped<IPushDeviceService, PushDeviceService>();
 builder.Services.AddScoped<IBusinessLocationVerificationService, BusinessLocationVerificationService>();
-builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
-builder.Services.AddSingleton<SignalRReminderNotificationGateway>();
+if (demoOptions.Enabled) builder.Services.AddSingleton<IAppointmentReminderJobScheduler, DemoReminderScheduler>();
+else builder.Services.AddSingleton<IAppointmentReminderJobScheduler, HangfireAppointmentReminderJobScheduler>();
+builder.Services.AddScoped<SignalRReminderNotificationGateway>();
 builder.Services.AddScoped<DurableNotificationGateway>();
 builder.Services.AddScoped<IReminderNotificationGateway>(services => services.GetRequiredService<DurableNotificationGateway>());
 builder.Services.AddScoped<IUserPushNotificationGateway>(services => services.GetRequiredService<DurableNotificationGateway>());
 builder.Services.AddScoped<INotificationInboxService, NotificationInboxService>();
-builder.Services.AddSingleton<INotificationPresence, NotificationPresence>();
-builder.Services.AddSingleton<INotificationRealtimeGateway, NotificationInboxRealtimeGateway>();
+builder.Services.AddSingleton<NotificationPresence>();
+if (demoOptions.Enabled) builder.Services.AddScoped<INotificationPresence, DemoNotificationPresence>();
+else builder.Services.AddSingleton<INotificationPresence>(sp => sp.GetRequiredService<NotificationPresence>());
+builder.Services.AddScoped<INotificationRealtimeGateway, NotificationInboxRealtimeGateway>();
 builder.Services.AddHttpClient<NotificationOutboxProcessor>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(10);
@@ -209,6 +234,8 @@ builder.Services.AddHttpClient<IAddressGeocoder, NominatimAddressGeocoder>(clien
     client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("tr-TR");
 });
 
+if (!demoOptions.Enabled)
+{
 builder.Services.AddHangfire(configuration => configuration
     .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
     .UseSimpleAssemblyNameTypeSerializer()
@@ -227,10 +254,14 @@ builder.Services.AddHangfireServer(options =>
 {
     options.WorkerCount = Math.Clamp(Environment.ProcessorCount, 1, 4);
 });
+}
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
     options.UseSqlServer(connectionString, sqlServer => sqlServer.UseNetTopologySuite());
+    options.ReplaceService<IModelCacheKeyFactory, DemoModelCacheKeyFactory>();
+    if (demoOptions.Enabled)
+        options.AddInterceptors(sp.GetRequiredService<DemoCommandGuard>(), sp.GetRequiredService<DemoConnectionInterceptor>());
 });
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -256,6 +287,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             OnTokenValidated = async tokenContext =>
             {
                 var principal = tokenContext.Principal!;
+                if (demoOptions.Enabled)
+                {
+                    if (!Guid.TryParse(principal.FindFirstValue(DemoSchema.Claim), out var workspaceId))
+                    { tokenContext.Fail("Demo workspace claim required."); return; }
+                    var http = tokenContext.HttpContext;
+                    var lease = http.Items[DemoWorkspaceContext.ItemKey] as DemoWorkspaceLease;
+                    // Browser WebSocket handshakes cannot attach custom headers. The
+                    // JWT has already been cryptographically validated at this point.
+                    if (lease is null && http.Request.Path.StartsWithSegments("/hubs"))
+                        lease = await http.RequestServices.GetRequiredService<DemoWorkspaceCatalog>()
+                            .FindTrustedAsync(workspaceId, http.RequestAborted);
+                    if (lease is null || lease.Id != workspaceId)
+                    { tokenContext.Fail("Demo visit expired or differs from session."); return; }
+                    http.Items[DemoWorkspaceContext.ItemKey] = lease;
+                }
                 if (!Guid.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var userId) ||
                     !Guid.TryParse(principal.FindFirstValue("session_family"), out var familyId) || familyId == Guid.Empty ||
                     !long.TryParse(principal.FindFirstValue("security_revision"), out var revision))
@@ -419,6 +465,14 @@ builder.Services.AddOpenApi(options =>
 
 var app = builder.Build();
 
+if (demoOptions.Enabled)
+{
+    // Fail closed before accepting traffic/starting workers. This is NOT executed
+    // by builds or the SQL generator; it only runs on a future demo API start.
+    await app.Services.GetRequiredService<DemoWorkspaceCatalog>().ValidateRuntimeAsync(CancellationToken.None);
+    _ = new HmacAttendanceQrTokenProvider(attendanceQrOptions, TimeProvider.System);
+}
+
 if (!accountEmailOptions.DeliveryEnabled)
     app.Logger.LogWarning("Account email delivery is paused. Queued messages will not be sent until delivery is enabled and the API is restarted.");
 else
@@ -440,8 +494,9 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseCors(clientCorsPolicy);
-app.UseRateLimiter();
+app.UseMiddleware<DemoWorkspaceMiddleware>();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseMiddleware<TrustSuspensionMiddleware>();
 app.UseAuthorization();
 
@@ -458,7 +513,7 @@ app.MapHub<NotificationHub>(
 app.MapHub<NotificationInboxHub>(
     "/hubs/inbox",
     options => options.CloseOnAuthenticationExpiration = true);
-app.MapHangfireDashboard(
+if (!demoOptions.Enabled) app.MapHangfireDashboard(
         "/ops/jobs",
         new DashboardOptions
         {
@@ -466,6 +521,7 @@ app.MapHangfireDashboard(
         })
     .RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
 
+if (!demoOptions.Enabled)
 using (var scope = app.Services.CreateScope())
 {
     var recurringJobs = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();

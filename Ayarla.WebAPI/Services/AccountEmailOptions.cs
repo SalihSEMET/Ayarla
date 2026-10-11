@@ -16,11 +16,11 @@ public sealed class AccountEmailOptions
     public int AttemptsPer24Hours { get; set; } = 400;
     public GmailAccountEmailOptions Gmail { get; set; } = new();
 
-    public void Validate(bool isDevelopment)
+    public void Validate(bool isDevelopment, bool isIsolatedDemo = false)
     {
         if (Provider != DevelopmentProvider && Provider != GmailProvider)
             throw new InvalidOperationException("AccountEmail:Provider must be DevelopmentSink or Gmail.");
-        if (Provider == DevelopmentProvider && !isDevelopment)
+        if (Provider == DevelopmentProvider && !isDevelopment && !isIsolatedDemo)
             throw new InvalidOperationException("The local email sink is forbidden outside Development. Configure Gmail explicitly.");
         if (AttemptsPerMinute is < 1 or > 30 || AttemptsPer24Hours is < 1 or > 450)
             throw new InvalidOperationException("Account email attempt limits must be 1-30 per minute and 1-450 per 24 hours.");
@@ -29,6 +29,8 @@ public sealed class AccountEmailOptions
             !string.IsNullOrEmpty(url.Query) || !string.IsNullOrEmpty(url.Fragment) || !string.IsNullOrEmpty(url.UserInfo))
             throw new InvalidOperationException("AccountEmail:ClientBaseUrl requires HTTPS (loopback HTTP in Development only) and no query, fragment or credentials.");
 
+        if (isIsolatedDemo && DeliveryEnabled)
+            throw new InvalidOperationException("Real email is forbidden in the isolated public demo.");
         if (Provider != GmailProvider) return;
         if (Gmail.SmtpPort is not (465 or 587))
             throw new InvalidOperationException("AccountEmail:Gmail:SmtpPort must be 465 (implicit TLS) or 587 (required STARTTLS).");

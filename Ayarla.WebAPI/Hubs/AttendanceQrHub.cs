@@ -54,9 +54,9 @@ public sealed class AttendanceQrHub : Hub
             .Where(business => business.TenantId == tenantId)
             .Select(business => business.Id)
             .SingleAsync();
-        var subscription = new AttendanceQrSubscription(tenantId, businessId);
+        var subscription = new AttendanceQrSubscription(tenantId, businessId, _context.DemoWorkspace?.Id);
         _registry.Add(Context.ConnectionId, subscription);
-        await Groups.AddToGroupAsync(Context.ConnectionId, AttendanceQrGroups.ForTenant(tenantId));
+        await Groups.AddToGroupAsync(Context.ConnectionId, AttendanceQrGroups.ForTenant(tenantId, subscription.WorkspaceId));
         await Clients.Caller.SendAsync(
             QrCodeRefreshedEvent,
             CreateDto(_tokenProvider.Issue(businessId)),

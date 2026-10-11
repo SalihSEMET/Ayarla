@@ -63,7 +63,10 @@ public sealed class NotificationInboxService(AppDbContext context, TimeProvider 
         if (!Categories.Contains(request.Category)) throw new ArgumentException("Unknown notification category.");
         // Serialize first creation too: two simultaneous requests cannot race the unique key.
         await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
-        var preference = await context.NotificationPreferences.FromSqlInterpolated($"SELECT * FROM [dbo].[NotificationPreferences] WITH (UPDLOCK, HOLDLOCK) WHERE [UserId] = {userId} AND [Category] = {request.Category}")
+        // Schema comes only from a validated server slot; values remain parameters.
+        var table = context.QualifiedTable("dbo", "NotificationPreferences");
+        var sql = "SELECT * FROM " + table + " WITH (UPDLOCK, HOLDLOCK) WHERE [UserId] = {0} AND [Category] = {1}";
+        var preference = await context.NotificationPreferences.FromSqlRaw(sql, userId, request.Category)
             .SingleOrDefaultAsync(cancellationToken);
         if (preference is null)
         {

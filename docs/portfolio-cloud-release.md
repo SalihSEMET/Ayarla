@@ -2,7 +2,7 @@
 
 ## Durum — 2026-10-11
 
-**Foundation deployment başlatıldı; API/frontend deployment veya public yayın yok.** Çalışma branch'i
+**Sweden Central foundation kuruldu; API/frontend deployment veya public yayın yok.** Çalışma branch'i
 `codex/portfolio-cloud-release`; başlangıç main `3b54e9c`.
 Yerel `localhost\SQLEXPRESS/Ayarla` DB'sine bağlantı açılmadı; bütün yerel
 veriler ve özel BACPAC aynen korunuyor. Yerel API/frontend kapalıdır.
@@ -77,6 +77,40 @@ yalnız bu yeni grup içinde yedi **Create**, Modify/Delete yok. Dört provider
 recovery dosyaları normal commit/build context'e girmez. Devam ederken aynı
 `artifacts/portfolio-release/20261011T182446Z-e864704c` dosyalarını kullan;
 restart/redeploy için yeni certificate/signing keys üretme.
+
+İlk create, SQL server/Basic DB ve Storage/Files share'i kurdu; environment storage
+bağlama `ExpressEnvironmentResourceNotSupported` ile başarısız oldu. Eski API
+yanıtında environmentMode görünmedi; güncel `2026-07-01` GET gerçek değeri
+**Express** olarak doğruladı. Aynı isimli boş ortamı körlemesine değiştirmek
+yerine yeni `ayarla-env-standard-20261011`, explicit **WorkloadProfiles** mode ve
+yalnız **Consumption** profile ile hazırlanır. Dedicated node, NAT veya Log
+Analytics eklenmez; SQL/Storage yeniden oluşturulmaz ve sırlar değiştirilmez.
+Artık template `2026-07-01` kullanır. Yeni what-if **Succeeded** (iki Create,
+mevcut SQL/Storage Deploy, Delete yok); `ayarla-standard-20261011` deployment
+**Succeeded**. Güncel ARM GET: environmentMode **WorkloadProfiles**, yalnız
+**Consumption**, log destination **null**. `ayarla-keys` environment storage
+bağlantısı **ReadWrite** ve mevcut share'e bağlıdır. Container içindeki gerçek
+mount/UID/restart kabulü henüz yapılmadı. Boş eski Express ortamı korunur.
+Default domain: `jollypebble-6ce2dbf6.swedencentral.azurecontainerapps.io`.
+
+Manuel [Linux build](https://github.com/SalihSEMET/Ayarla/actions/runs/38164238351)
+**success**, kaynak SHA `fcf448977b5fb77dd296494efa0aceaf3f139c00`.
+Build, non-root/timezone/native dependency ve GHCR push geçti. CLI paket scope'u
+genişletilmedi. Tarayıcıda private görünürlük görüldü; kullanıcının **aksiyon
+anındaki ek onayıyla yalnız API paketi Public yapıldı**, repo private kaldı.
+Anonymous registry manifest GET **200**, schema v2, 9 layer doğrulandı.
+Deployment image'ı:
+`ghcr.io/salihsemet/ayarla-api@sha256:f2af34d778f1dfde75a1a92c7c0e0c53284caa6b9a444e1007775fa032fc06f0`.
+Bu manifest erişim kontrolüdür; gerçek ACA image pull/start kabulü değildir.
+
+`tools/import-portfolio-cloud.ps1` yalnız bu release'in exact Azure host/DB'sini
+kabul eder; sealed BACPAC hash/size, TLS, Basic tier ve boş hedef kontrolleri
+vardır. DacFx 170.5.96 in-process import kullanır; parola CLI argümanına gitmez.
+Import re-run non-empty hedefte reddedilir; DROP/migration/seed/local SQL yok.
+Bağlantıda önce geçici DNS kesintisi, sonra SQL **40615** görüldü. BACPAC henüz
+import edilmedi. Tek yönetici IP firewall kuralı isteği güvenlik denetimince
+reddedildi; geçici erişim ve sonrasında kaldırma için açık kullanıcı onayı istendi.
+Özel IP/diagnostic aynı ignored ACL-korumalı recovery klasöründedir.
 
 1. Provider registration tamamlanması, yeni isimler, ARM validation/what-if ve
    student limit/region/SKU doğrulaması; yalnız yeni kaynaklar.

@@ -1,6 +1,30 @@
 # Adım 10 — Güncel devam notu (2026-10-11)
 
-## En yeni paket — ziyaretçi izolasyonu (2026-10-11)
+## En yeni paket — yayın yapılandırması (2026-10-11)
+
+Kullanıcı paket 3'ü onayladı. `codex/portfolio-hosting-configuration` branch'i,
+başlangıç main `94989bf`. API .NET 10 non-root Linux Dockerfile; opt-in Production
+hosting, proxy allow list, exact HTTPS CORS, Azure SQL pool/TLS, persistent ve
+PFX-protected DP key ring, live/ready probe ve API no-store ayarları hazır.
+Önyüz yalnız portfolio build'de SPA; Vercel fallback/favicon/security header'ları
+ve kapalı automatic Git deployment. Yeni West Europe SQL Basic/Files/Consumption
+Bicep şablonları derlendi, **uygulanmadı**.
+Kilometre taşı commit'leri: `fbadc5c` API/container, `9cccac7` Vercel client,
+`53cccb0` Azure şablonları.
+
+[Hosting paket kaydı](portfolio-hosting-configuration.md) güncel devam sırasıdır.
+Yerel Ayarla DB'sine bağlantı/DML/import/migration/reset yok. API/frontend kapalı;
+bulut kaynağı, image upload, Vercel deployment, gerçek e-posta/push ve uygulama
+testleri yok. Statik build/type/lint/Expo export/ARM compile tamamlandı; Docker
+makinede yok, Linux image ve runtime davranış doğrulanmadı.
+
+Paket sonunda İngilizce commit, branch push, normal main merge/push ve uzak SHA
+kontrolü yapılır. **Sıradaki paket 4 için yeni onay bekle.** Kaynak oluşturma,
+import, secrets aktarımı ve erişim kontrollü izolasyon kabulü bu onayın kapsamı
+değildir. Maliyet/credit/spending limit, private key-ring recovery, outbound SQL
+IP ve gerçek ingress proxy CIDR kabul kapılarını atlama. Yerel DB asla hedef değil.
+
+## Önceki paket — ziyaretçi izolasyonu (2026-10-11)
 
 Kullanıcının “Onaylıyorum” talimatıyla paket 2 geliştirmesi
 `codex/visitor-demo-isolation` branch'inde tamamlandı (başlangıç main `a2cc16e`).
@@ -25,10 +49,10 @@ kontrolleri, eksik canlı kabulü ve kurulum önkoşullarını içerir.
   Runtime uygulama testleri
   çalıştırılmadı; public yayın için ayrı ortamda onaylı kabul şarttır.
 
-**API/frontend kapalı; Azure/Vercel kaynak veya yayın yok.** Bu paketin teslimi
-İngilizce Conventional Commits, branch push, normal main merge/push ve uzak SHA
-doğrulamasıyla yapılır; paket sınırında dur. Sıradaki paket 3 yayın
-yapılandırmasıdır; kullanıcının yeni onayı olmadan başlama. Test onayı veya
+**API/frontend kapalı; Azure/Vercel kaynak veya yayın yok.** Paket 2 teslimi
+İngilizce Conventional Commits, branch push, normal main merge/push ile tamamlandı.
+Sonrasında paket 3 yukarıda kaydedilen yeni kullanıcı onayıyla geliştirildi.
+Güncel sıradaki iş paket 4'tür; yeni onay olmadan başlama. Test onayı veya
 bulut kaynak/import onayını kendiliğinden varsayma. Yerel `Ayarla` DB'sine hiçbir
 şekilde reset/migration/seed uygulama. Aşağıdaki açık runtime/PID ifadeleri tarihçedir.
 

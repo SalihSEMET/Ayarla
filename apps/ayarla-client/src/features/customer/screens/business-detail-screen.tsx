@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Image } from 'expo-image';
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -12,12 +11,12 @@ import { ErrorState, LoadingState } from '@/components/ui/async-state';
 import { CursorPageControls } from '@/components/ui/cursor-page-controls';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { spacing } from '@/constants/theme';
+import { MarketplaceAvatar } from '@/features/marketplace/components/marketplace-avatar';
 import { ProfileExtras } from '@/features/marketplace/components/profile-extras';
 import { reservationPath } from '@/features/marketplace/navigation';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ApiError } from '@/services/api/api-client';
 import { customerApi } from '@/services/api/customer-api';
-import { mediaUrl } from '@/services/api/marketplace-api';
 import { queryKeys } from '@/services/query/query-keys';
 import { useCursorList } from '@/services/query/use-cursor-list';
 import { useOptionalSessionQueryScope } from '@/services/query/use-session-query-scope';
@@ -96,7 +95,7 @@ export function BusinessDetailScreen() {
       />
 
       <View style={styles.hero}>
-        {mediaUrl(detail.logoUrl) ? <Image source={mediaUrl(detail.logoUrl)} contentFit="cover" accessibilityLabel={`${detail.businessName} logosu`} style={{ width: 88, height: 88, borderRadius: 20 }} /> : null}
+        <MarketplaceAvatar label={`${detail.businessName} logosu`} name={detail.businessName} path={detail.logoUrl} size={88} />
         <SectionHeading
           description={`${detail.neighborhood}, ${detail.district}, ${detail.city}`}
           title={detail.businessName}
@@ -138,7 +137,13 @@ export function BusinessDetailScreen() {
         {detail.employees.map((employee) => (
           <AppCard key={employee.id} style={styles.employeeCard}>
             <View style={styles.employeeHeading}>
-              {mediaUrl(employee.photoUrl) ? <Image source={mediaUrl(employee.photoUrl)} contentFit="cover" accessibilityLabel={`${employee.firstName} profil fotoğrafı`} style={{ width: 64, height: 64, borderRadius: 32 }} /> : null}
+              <MarketplaceAvatar
+                label={`${employee.firstName} ${employee.lastName} profil fotoğrafı`}
+                name={`${employee.firstName} ${employee.lastName}`}
+                path={employee.photoUrl}
+                portrait
+                size={80}
+              />
               <View style={styles.grow}>
                 <AppText variant="heading">
                   {employee.firstName} {employee.lastName}

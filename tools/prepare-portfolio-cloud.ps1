@@ -81,7 +81,9 @@ try {
         storageAccountName = $StorageAccountName
         administratorLogin = 'ayarla_portfolio_admin'
         administratorPassword = $administratorPassword
-        runtimeLogin = 'ayarla_demo_runtime'
+        # Database users and roles share a namespace. Keep the user distinct
+        # from the reviewed ayarla_demo_runtime role.
+        runtimeLogin = 'ayarla_demo_api'
         runtimePassword = $runtimePassword
         jwtSigningKey = New-RandomValue 64
         qrSigningKey = New-RandomValue 64

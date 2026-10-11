@@ -35,6 +35,10 @@ using Ayarla.Infrastructure.Demo;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Ayarla.WebAPI.Hosting;
 
+// Deployment bootstrap has no application services, database or credentials.
+// Discover the actual gateway hop before trusting any forwarded headers.
+if (await PortfolioIngressProbe.TryRunAsync(args)) return;
+
 const string clientCorsPolicy = "ClientApplications";
 
 var builder = WebApplication.CreateBuilder(args);

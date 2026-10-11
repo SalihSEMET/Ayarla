@@ -80,37 +80,19 @@ SELECT DB_NAME() AS DatabaseName,CONVERT(int,SERVERPROPERTY('EngineEdition')) AS
     }
 }
 function Q([string]$Name) { return '[' + $Name.Replace(']', ']]') + ']' }
-function Verify-CloudFingerprints {
+function Verify-ImportedRowCounts {
     $verified = 0
     foreach ($entry in $manifest.Tables) {
-        $digestParts = @()
-        foreach ($column in $entry.Columns) {
-            $identifier = Q $column.Name
-            $digestParts += "CASE WHEN $identifier IS NULL THEN N'N|' ELSE N'V'+CONVERT(nvarchar(64),HASHBYTES('SHA2_256',CONVERT(varbinary(max),$identifier)),2)+N'|' END"
-        }
         $qualified = (Q $entry.Schema) + '.' + (Q $entry.Table)
         $command = $connection.CreateCommand()
         $command.CommandTimeout = 180
-        $command.CommandText = "SELECT HASHBYTES('SHA2_256',CONCAT(CAST(N'baseline-v1|' AS nvarchar(max))," +
-            ($digestParts -join ',') + ")) AS RowDigest FROM $qualified ORDER BY RowDigest;"
-        $sha = [Security.Cryptography.SHA256]::Create()
-        $rows = [long]0
+        $command.CommandText = "SELECT COUNT_BIG(*) FROM $qualified;"
         try {
-            $reader = $command.ExecuteReader()
-            try {
-                while ($reader.Read()) {
-                    $bytes = [byte[]]$reader.GetValue(0)
-                    $null = $sha.TransformBlock($bytes, 0, $bytes.Length, $null, 0)
-                    $rows++
-                }
-            } finally { $reader.Dispose() }
-            $null = $sha.TransformFinalBlock([byte[]]@(), 0, 0)
-            $hash = [Convert]::ToHexString($sha.Hash).ToLowerInvariant()
-            if ($rows -ne $entry.Rows -or $hash -cne $entry.ContentSha256) {
-                throw "Cloud fingerprint mismatch: $qualified. Do not release this copy."
+            if ($command.ExecuteScalar() -ne $entry.Rows) {
+                throw "Imported row count mismatch: $qualified. Do not release this copy."
             }
             $verified++
-        } finally { $sha.Dispose(); $command.Dispose() }
+        } finally { $command.Dispose() }
     }
     return $verified
 }
@@ -118,8 +100,10 @@ try {
     $connection.Open()
     Assert-CloudIdentity
     if ($VerifyImportedOnly) {
-        $count = Verify-CloudFingerprints
-        [pscustomobject]@{Target='Azure SQL / AyarlaPortfolio';VerifiedTables=$count;BaselineUnchanged=$true;WriteOperations=0}
+        # A separately approved SELECT-only source comparison seals the copy,
+        # accounting for SQL-regenerated rowversion fields. Subsequent checks
+        # compare ALL imported columns to that CLOUD seal, with no local access.
+        & (Join-Path $PSScriptRoot 'verify-portfolio-copy.ps1') -PrivateDirectory $privateRoot -BaselineDirectory $baselineRoot -VerifyCloudSealOnly
         return
     }
     $objects = Read-CloudTable 'SELECT COUNT(*) AS Count FROM sys.objects WHERE is_ms_shipped=0;'
@@ -137,16 +121,25 @@ try {
 using System;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 namespace Ayarla.CloudImport {
     public static class LibraryResolver {
         public static void Register(string directory) {
             AssemblyLoadContext.Default.Resolving += (context, name) => {
-                foreach (var sub in new[] { "", "runtimes/win/lib/net9.0" }) {
+                // SqlClient's root assembly is a platform-neutral placeholder.
+                // This Windows release helper needs its actual runtime assembly.
+                foreach (var sub in new[] { "runtimes/win/lib/net9.0", "" }) {
                     var path = Path.Combine(directory, sub, name.Name + ".dll");
                     if (File.Exists(path)) return context.LoadFromAssemblyPath(path);
                 }
                 return null;
+            };
+            AssemblyLoadContext.Default.ResolvingUnmanagedDll += (assembly, name) => {
+                var architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+                var file = name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? name : name + ".dll";
+                var path = Path.Combine(directory, "runtimes", "win-" + architecture, "native", file);
+                return File.Exists(path) ? NativeLibrary.Load(path) : IntPtr.Zero;
             };
         }
     }
@@ -169,8 +162,11 @@ namespace Ayarla.CloudImport {
     } finally { $package.Dispose(); $cancellation.Dispose() }
     $connection.Open()
     Assert-CloudIdentity
-    $count = Verify-CloudFingerprints
-    $result = [ordered]@{Target='Azure SQL / AyarlaPortfolio';VerifiedTables=$count;BaselineUnchanged=$true;ImportedAtUtc=[DateTimeOffset]::UtcNow.ToString('O');LocalDatabaseConnected=$false}
+    $count = Verify-ImportedRowCounts
+    # Row counts are NOT proof of identical business data. Never release until
+    # verify-portfolio-copy.ps1 produces a verified cloud seal; it needs separate
+    # explicit permission for its one-off read-only local comparison.
+    $result = [ordered]@{Target='Azure SQL / AyarlaPortfolio';ImportedTables=$count;RowCountsMatch=$true;BusinessVerificationRequired=$true;ImportedAtUtc=[DateTimeOffset]::UtcNow.ToString('O');LocalDatabaseConnected=$false}
     [IO.File]::WriteAllText((Join-Path $privateRoot 'cloud-import.private.json'), ($result | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
     [pscustomobject]$result
 } catch {

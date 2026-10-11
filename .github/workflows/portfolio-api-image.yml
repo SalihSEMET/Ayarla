@@ -74,4 +74,3 @@ jobs:
           pinned=$(docker image inspect "${IMAGE}:sha-${GITHUB_SHA}" --format '{{index .RepoDigests 0}}')
           [[ "$pinned" =~ ^ghcr\.io/salihsemet/ayarla-api@sha256:[0-9a-f]{64}$ ]]
           printf 'API image: `%s`\nCommit: `%s`\n' "$pinned" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-

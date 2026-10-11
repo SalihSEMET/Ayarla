@@ -2,7 +2,7 @@
 
 ## Durum — 2026-10-11
 
-**Henüz deployment veya public yayın yok.** Çalışma branch'i
+**Foundation deployment başlatıldı; API/frontend deployment veya public yayın yok.** Çalışma branch'i
 `codex/portfolio-cloud-release`; başlangıç main `3b54e9c`.
 Yerel `localhost\SQLEXPRESS/Ayarla` DB'sine bağlantı açılmadı; bütün yerel
 veriler ve özel BACPAC aynen korunuyor. Yerel API/frontend kapalıdır.
@@ -89,4 +89,3 @@ restart/redeploy için yeni certificate/signing keys üretme.
    private/export dosyaları Vercel'e gönderilmez.
 6. Onaylı bulut kabulü ve baseline korunması. Sonra kullanıcı kontrolü ve
    **ayrı public release onayı**. Şu an public API yazma erişimi açılmaz.
-

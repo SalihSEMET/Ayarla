@@ -5,6 +5,7 @@ import {
 } from '@microsoft/signalr';
 
 import { getHubUrl } from '@/services/api/api-config';
+import { demoHeaders } from '@/services/demo/demo-visit';
 
 import { CappedExponentialRetryPolicy } from './capped-exponential-retry-policy';
 import { getRealtimeAccessToken } from './realtime-auth';
@@ -20,6 +21,7 @@ export function createHubConnection(path: string) {
   return new HubConnectionBuilder()
     .withUrl(getHubUrl(path), {
       accessTokenFactory: getRealtimeAccessToken,
+      headers: demoHeaders(),
       transport:
         HttpTransportType.WebSockets |
         HttpTransportType.ServerSentEvents |

@@ -1,5 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 
+import { isolatedDemoEnabled } from '@/services/demo/demo-visit';
+
 import { sessionStorage } from './session-storage';
 
 const credentialEnvelopeVersion = 1;
@@ -81,6 +83,7 @@ function serializeCredential(credential: RefreshCredentialEnvelope) {
 }
 
 async function erasePersistedCredential() {
+  if (isolatedDemoEnabled) return true; // Demo auth dies with this process/page.
   try {
     await sessionStorage.clearCredential();
     return true;
@@ -97,13 +100,15 @@ async function erasePersistedCredential() {
 }
 
 async function persistCredential(credential: RefreshCredentialEnvelope) {
-  await sessionStorage.writeCredential(serializeCredential(credential));
+  if (!isolatedDemoEnabled) await sessionStorage.writeCredential(serializeCredential(credential));
   credentialInMemory = credential;
   credentialLoaded = true;
 }
 
 async function loadCredentialUnderLock() {
   if (credentialLoaded) return credentialInMemory;
+
+  if (isolatedDemoEnabled) { credentialLoaded = true; return null; }
 
   const storedCredential = await sessionStorage.readCredential();
   if (!storedCredential) {

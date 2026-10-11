@@ -6,6 +6,7 @@ import { AppText } from '@/components/ui/app-text';
 import { radii, spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { mediaUrl, type MediaItem } from '@/services/api/marketplace-api';
+import { demoHeaders } from '@/services/demo/demo-visit';
 
 type ProfileGalleryProps = {
   businessName: string;
@@ -70,7 +71,7 @@ function GalleryPhoto({ item, label, width }: { item: MediaItem; label: string; 
                 }
                 setStatus('ready');
               }}
-              source={source}
+              source={{ uri: source, headers: demoHeaders() }}
               style={StyleSheet.absoluteFill}
             />
             {status === 'loading' ? <ActivityIndicator accessibilityLabel="Fotoğraf yükleniyor" color={theme.primary} /> : null}

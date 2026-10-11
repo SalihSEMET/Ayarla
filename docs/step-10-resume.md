@@ -1,5 +1,19 @@
 # Adım 10 — Güncel devam notu (2026-10-11)
 
+## En yeni talimat — portföy demosu ve baseline koruma
+
+Kullanıcı mevcut verilerin korunarak internette demo yayınını istedi ve
+Vercel + Azure Container Apps + Azure SQL planını onayladı. İlk küçük paket
+`codex/cloud-baseline-preservation` branch'inde yerel DB'yi değiştirmeden özel
+BACPAC export/manifest hazırladı. 55 tablonun kayıt sayıları ve içerik hash'leri
+export öncesi/sonrası aynı; tüm medya ve demo giriş dosyaları korundu.
+
+**API/frontend kapalı, bulut kaynağı veya yayın yok.** Güncel kurallar, ölçülen
+boyut/sayılar, özel paketin yeri ve sıradaki ziyaretçi izolasyonu işi
+[portföy yayın devam notunda](portfolio-demo-deployment.md) bulunur. Buradaki
+açık runtime/PID ve halka açılmama ifadeleri daha eski tarihçedir. Bu ilk paketi
+normal main merge/push ile teslim et ve dur; ikinci pakete yeni onay olmadan geçme.
+
 ## Güncel takip paketi — açık favicon bağlantısı ve yeniden başlatma
 
 Kullanıcı yenilemeye rağmen Expo ikonunu gördü ve API/frontend yeniden başlatma

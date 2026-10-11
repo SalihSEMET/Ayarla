@@ -2,6 +2,10 @@
 
 ## Güncel durum — 2026-10-12
 
+**Public yayın tamamlandı:** Kullanıcı manuel kontrollerini bitirip herkese
+açma onayı verdi. [Sabit demo adresi ve güncel yayın/işletim kaydı](portfolio-public-release.md)
+esas alınır. Aşağıdaki kısıtlı erişim ifadeleri önceki paketlerin tarihçesidir.
+
 Kullanıcı, mevcut eğitim verisini koruyan herkese açık bir portföy demosunu
 onayladı. Önerilen mimari: **Vercel Hobby önyüz + Azure Container Apps Consumption
 API + Sweden Central Azure SQL Basic**. West Europe öğrenci aboneliğinin bölge

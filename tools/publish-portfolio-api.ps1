@@ -41,6 +41,19 @@ function Azure-Write([string[]]$Arguments) {
     $null=& $azure -IBm azure.cli @Arguments -o none --only-show-errors
     if ($LASTEXITCODE -ne 0) {throw 'Azure release operation failed. Do not open the public gate.'}
 }
+function Environment-Shape($Items) {
+    foreach($item in ($Items|Sort-Object name)) {
+        $reference=$item.PSObject.Properties['secretRef']
+        $literal=$item.PSObject.Properties['value']
+        $ref=if ($null -ne $reference) {[string]$reference.Value} else {''}
+        $value=if ($null -ne $literal) {$literal.Value} else {$null}
+        if ($ref) {
+            if (-not [string]::IsNullOrEmpty([string]$value)) {throw 'Unexpected literal value alongside a secret reference.'}
+            $value=$null
+        }
+        [pscustomobject][ordered]@{name=$item.name;secretRef=$ref;value=$value}
+    }
+}
 function Assert-Configuration($Resource,[string]$Origin) {
     $p=$Resource.properties; $c=$p.template.containers
     if ($Resource.name -cne $app -or $Resource.location -cnotin @('swedencentral','Sweden Central') -or
@@ -61,10 +74,10 @@ function Assert-Configuration($Resource,[string]$Origin) {
     }
     if (Test-Path -LiteralPath $snapshotPath) {
         $before=Get-Content -LiteralPath $snapshotPath -Raw|ConvertFrom-Json
-        # CLI adds value:null to unchanged secretRef entries. Compare explicit
+        # CLI adds value:"" to unchanged secretRef entries. Compare explicit
         # semantic fields, not optional-null JSON representation differences.
-        $expected=@($before.Template.containers[0].env|Where-Object {$_.name -cnotin $originNames}|Sort-Object name|Select-Object name,secretRef,value)|ConvertTo-Json -Depth 8 -Compress
-        $actual=@($c[0].env|Where-Object {$_.name -cnotin $originNames}|Sort-Object name|Select-Object name,secretRef,value)|ConvertTo-Json -Depth 8 -Compress
+        $expected=@(Environment-Shape @($before.Template.containers[0].env|Where-Object {$_.name -cnotin $originNames}))|ConvertTo-Json -Depth 8 -Compress
+        $actual=@(Environment-Shape @($c[0].env|Where-Object {$_.name -cnotin $originNames}))|ConvertTo-Json -Depth 8 -Compress
         if ($expected -cne $actual -or
             ($before.Template.volumes|ConvertTo-Json -Depth 8 -Compress) -cne ($p.template.volumes|ConvertTo-Json -Depth 8 -Compress) -or
             ($before.Template.containers[0].volumeMounts|ConvertTo-Json -Depth 8 -Compress) -cne ($c[0].volumeMounts|ConvertTo-Json -Depth 8 -Compress) -or

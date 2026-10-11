@@ -2,6 +2,9 @@
 
 ## Daha yeni bulut kabul kaydı — 2026-10-12
 
+Kullanıcının ayrıca verdiği public onayıyla site artık herkese açık;
+[public yayın kaydı](portfolio-public-release.md) sabit adresi ve son durumu içerir.
+
 Bu belgenin paket 2 altındaki “uygulanmadı/test edilmedi” ifadeleri o paketin
 tarihsel durumudur. [Paket 4 devam kaydı](portfolio-cloud-release.md) daha yenidir:
 ayrı Azure SQL kopyasında v5 template kuruldu ve ana iki ziyaretçi kabulü 46
@@ -9,7 +12,7 @@ kontrolle geçti. Profil/medya/kayıtlı arama/parola/mailbox ayrımı ve gerçe
 restart'ı doğrulandı; 55 başlangıç tablosu değişmedi. Ek 41 kontrolde 43 tablo RLS
 okuma/policy metadata'sı, QR/refresh rolleri, iki ziyaretin canlı sohbet ayrımı,
 sekiz logo ve diğer HTTP sınırları geçti. Geçici SQL yönetici kuralı kaldırıldı.
-Public onayı ve kapsam dışında kalan kontroller için paket 4'ün güncel kapılarını esas al.
+Kabulün kapsamı dışında kalan kontroller ve kullanım sınırları public yayın kaydında korunur.
 
 v4 template Azure'da policy binding hatası verdiğinden artık canlı kurulum için
 onu kullanma. v5, 43 RLS policy ve aynı grant'in compile zamanını nested EXEC

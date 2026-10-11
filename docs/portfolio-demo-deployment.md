@@ -5,10 +5,10 @@
 Kullanıcı, mevcut eğitim verisini koruyan herkese açık bir portföy demosunu
 onayladı. Önerilen mimari: **Vercel Hobby önyüz + Azure Container Apps Consumption
 API + West Europe Azure SQL Basic**. Ücretli kaynak oluşturma, buluta veri yükleme
-veya gerçek yayın bu ilk pakette yapılmadı.
+veya gerçek yayın ilk iki geliştirme paketinde yapılmadı.
 
 Bu belge önceki “halka açılmayacak” ve runtime açık ifadelerinden daha yenidir.
-**API ve frontend kapalıdır**; 5165/8081 listener kontrolü yapıldı. Eski belgelerdeki
+**API ve frontend kapalı tutuldu**; ilk pakette 5165/8081 listener kontrolü yapıldı. Eski belgelerdeki
 PID'ler tarihçedir; gelecekte yeniden doğrulamadan süreç durdurma/başlatma yapma.
 
 ## Kullanıcı sınırları
@@ -21,7 +21,8 @@ PID'ler tarihçedir; gelecekte yeniden doğrulamadan süreç durdurma/başlatma 
   etkilemeyecek. Ziyaretçi rol değiştirdiğinde kendi çalışma alanını kullanacak.
 - Yeni ziyaret başlangıç verisini görür; aynı ziyaret içindeki normal sayfa
   yenilemesi çalışma alanını kaybetmez. Ziyaretin ne zaman bittiği ve TTL/reset
-  düğmesinin davranışı ikinci pakette açıkça tanımlanmalıdır.
+  düğmesinin davranışı [ziyaretçi izolasyonu kaydında](visitor-demo-isolation.md)
+  tanımlıdır. Sekme restore/çoğaltma istisnası ve iki saat TTL açıkça belirtilmiştir.
 - Demo hesabı e-posta/parolası sonradan yayımlanabilir; SQL, SMTP, JWT, QR,
   şifreleme ve bulut sırlarını asla yayımlama. BACPAC bir kamu demo dosyası değildir.
 - Her paket ayrı `codex/*` branch, önemli işlerde İngilizce Conventional Commits,
@@ -99,13 +100,20 @@ ve performans garantisi değildir. Yeni çalışma alanlarının kapasitesi, med
   kapısıdır. Rowversion değerleri import sırasında yeniden üretilebileceğinden
   kaynak fiziksel fingerprint'ini körlemesine target'a eşit sayma.
 
-## Sonraki paketler — yeni onay olmadan başlama
-
-### Paket 2 — ziyaretçiye özel demo çalışma alanı
+## Paket 2 — ziyaretçiye özel demo çalışma alanı (geliştirme tamamlandı)
 
 Mevcut tenant izolasyonu ve istemci session/cache sınırı bu özelliği sağlamaz.
-`SandboxId` / ziyaretçi çalışma alanı henüz uygulanmadı. Ortak demo hesaplarıyla
-public yazma/silme erişimini **bu özellik tamamlanmadan açma**.
+Bu nedenle `codex/visitor-demo-isolation` branch'inde ayrı Portfolio DB içinde
+sekiz şema yuvası, capability/TTL, EF yönlendirmesi, SQL RLS/izin/kota, JWT/hub/QR,
+özel mailbox ve ziyaret sıfırlama kodu eklendi. Normal modda kapalıdır.
+[Paket kaydı](visitor-demo-isolation.md) mimariyi, sınırları ve kurulum araçlarını
+anlatır. Yerel DB değişmedi; yeni SQL kurulum dosyası yalnız üretildi, uygulanmadı.
+Backend/SQL commit'i `5f213d7`, önyüz commit'i `a2d4855`. .NET, TypeScript,
+hedefli lint, SQL syntax ve çevrimdışı web/Android/iOS paket derlemeleri başarılı.
+
+**Canlı SQL/HTTP/UI kabulü yapılmadı.** Derleme/model/SQL syntax başarılı olsa da
+ortak demo hesaplarıyla public yazma/silme erişimini **onaylı izolasyon kabulü
+geçmeden açma**. Aşağıdaki tasarım şartları gelecekteki kabul kapısında doğrulanmalı:
 
 - Kaynak baseline değişmez kalmalı; operasyonlar ziyaretçinin alanına yönlenmeli.
 - Katalog, kullanıcı, kimlik/rol, takvim, medya, mesaj, yorum, randevu ve arka plan
@@ -120,6 +128,8 @@ public yazma/silme erişimini **bu özellik tamamlanmadan açma**.
   yeniden üretme. Zamanla eskiyen demo takviminin davranışını ayrıca çöz.
 - Başka ziyaretçinin alanına geçme ve role-switch/realtime/job sızıntıları için
   onaylı kabul kontrolü olmadan “izolasyon tamamlandı” deme.
+
+## Sonraki paketler — yeni onay olmadan başlama
 
 ### Paket 3 — yayın yapılandırması
 

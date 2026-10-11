@@ -4,7 +4,10 @@
 
 Kullanıcı, mevcut eğitim verisini koruyan herkese açık bir portföy demosunu
 onayladı. Önerilen mimari: **Vercel Hobby önyüz + Azure Container Apps Consumption
-API + West Europe Azure SQL Basic**. Ücretli kaynak oluşturma, buluta veri yükleme
+API + Sweden Central Azure SQL Basic**. West Europe öğrenci aboneliğinin bölge
+politikası nedeniyle kullanılamıyor; Sweden Central değişikliği kullanıcı
+tarafından ayrıca onaylandı. [Paket 4 devam kaydı](portfolio-cloud-release.md)
+gerçek hesap/dağıtım durumunu içerir. Ücretli kaynak oluşturma, buluta veri yükleme
 veya gerçek yayın ilk üç geliştirme paketinde yapılmadı. Paket 3 container,
 Vercel SPA ve Azure şablon yapılandırması tamamlandı;
 [güncel hosting kaydı](portfolio-hosting-configuration.md) kalan yayın kapılarını içerir.

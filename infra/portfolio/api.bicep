@@ -1,7 +1,7 @@
 targetScope = 'resourceGroup'
 
-@allowed(['westeurope'])
-param location string = 'westeurope'
+@allowed(['swedencentral'])
+param location string = 'swedencentral'
 param environmentName string
 @minLength(3)
 @maxLength(32)

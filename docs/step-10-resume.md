@@ -1,6 +1,22 @@
 # Adım 10 — Güncel devam notu (2026-10-11)
 
-## Güncel ek paket — responsive fotoğraflar, logolar ve çalışan portreleri
+## Güncel küçük paket — tarayıcı sekmesinde Ayarla simgesi
+
+Kullanıcının yalnız sekme logosu isteği `codex/ayarla-browser-favicon` branch'inde
+tamamlandı. Varsayılan Expo favicon'u mevcut yeşil/beyaz/amber `BrandMark` ile
+değişti; [paket kaydı](ayarla-browser-favicon.md) renderer ve metadata kanıtını
+içerir. Expo favicon dönüştürmesi 16/32/48 piksel ICO olarak başarılı; canlı
+tarayıcı/HTTP veya uygulama testi yapılmadı. Native uygulama ikonları bu kapsamda
+değişmedi. DB ve sırlar korunmuştur.
+
+**API ve frontend manuel kontrol için açık.** API gerçek PID 35532, launcher
+15172; yalnız frontend temiz cache ile yeniden açıldı, yeni PID 17700. Önceki
+26760 PID'si kapatıldı. Gelecekte PID/port/süreç kimliğini yeniden doğrula.
+Yeni frontend logları `artifacts/runtime/favicon-frontend-20261011-155905.*.log`.
+Main'e normal merge/push sonrası dur; yeni talimat veya son teslim yetkisini
+bekle. Aşağıdaki kapalı/açık ifadeleri önceki teslim anlarının tarihçesidir.
+
+## Önceki ek paket — responsive fotoğraflar, logolar ve çalışan portreleri
 
 Kullanıcının beş maddelik görsel düzenleme talimatı
 `codex/responsive-marketplace-media` branch'inde tamamlandı.

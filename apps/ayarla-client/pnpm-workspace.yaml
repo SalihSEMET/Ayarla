@@ -9,11 +9,16 @@ auditConfig:
     # uuid.v4(), while this advisory affects buffer-based v3/v5/v6 calls.
     # Review by 2026-11-28; remove when xcode accepts uuid >=11.1.1.
     - GHSA-w5hq-g745-h8pq
-minimumReleaseAgeExclude:
-  # Security-patched transitives may bypass the 24-hour quarantine. Remove
-  # these exact-version exceptions after 2026-09-08.
-  - decode-uri-component@0.5.0
-  - '@xmldom/xmldom@0.8.15 || 0.9.12'
 overrides:
   # query-string still permits vulnerable 0.2.x releases.
   decode-uri-component@<=0.4.2: 0.5.0
+  # Portfolio release review, 2026-10-11: compatible patched transitives.
+  # Preserve the Expo 57 / React Native dependency families and the 24-hour
+  # quarantine. Do not silence these advisories through audit ignore rules.
+  'js-yaml@>=3.0.0 <3.15.2': 3.15.2
+  'js-yaml@>=4.0.0 <4.3.2': 4.3.2
+  'brace-expansion@>=1.0.0 <1.1.21': 1.1.21
+  'brace-expansion@>=5.0.0 <5.0.12': 5.0.12
+  'source-map-js@>=1.0.0 <1.2.2': 1.2.2
+  'compression@>=1.0.0 <1.8.2': 1.8.2
+  'shell-quote@>=1.8.4 <1.11.0': 1.11.0

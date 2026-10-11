@@ -44,6 +44,22 @@ $cloudBuilder['Application Name'] = 'Ayarla.CloudCopy.Verification'
 $cloud = [Data.SqlClient.SqlConnection]::new($cloudBuilder.ConnectionString)
 $local = $null
 function Q([string]$Name) { return '[' + $Name.Replace(']', ']]') + ']' }
+function Open-CloudReadConnection {
+    # A transient local DNS lookup is not a fingerprint mismatch. Retry only
+    # DNS 11001, boundedly; authentication/firewall/TLS errors still fail closed.
+    for ($attempt=0;$attempt -lt 3;$attempt++) {
+        try {$cloud.Open();return} catch {
+            $dnsFailure=$false; $cause=$_.Exception
+            while ($null -ne $cause) {
+                if (($cause -is [ComponentModel.Win32Exception] -and $cause.NativeErrorCode -eq 11001) -or
+                    ($cause -is [Data.SqlClient.SqlException] -and $cause.Number -eq 11001)) {$dnsFailure=$true}
+                $cause=$cause.InnerException
+            }
+            if (-not $dnsFailure -or $attempt -eq 2) {throw}
+            Start-Sleep -Seconds 2
+        }
+    }
+}
 function Scalar($Connection, [string]$Query) {
     $command = $Connection.CreateCommand()
     $command.CommandText = $Query
@@ -95,7 +111,7 @@ function Assert-CloudColumns($Entry) {
 }
 $sealPath = Join-Path $privateRoot 'cloud-baseline.private.json'
 try {
-    $cloud.Open()
+    Open-CloudReadConnection
     if ((Scalar $cloud "SELECT CASE WHEN DB_NAME()=N'AyarlaPortfolio' AND CONVERT(int,SERVERPROPERTY('EngineEdition'))=5 THEN 1 ELSE 0 END;") -ne 1) { throw 'Approved Azure SQL copy required.' }
     if ($VerifyCloudSealOnly) {
         $seal = Get-Content -LiteralPath $sealPath -Raw | ConvertFrom-Json

@@ -1,6 +1,29 @@
 # Adım 10 — Güncel devam notu (2026-10-11)
 
-## Güncel küçük paket — tarayıcı sekmesinde Ayarla simgesi
+## Güncel takip paketi — açık favicon bağlantısı ve yeniden başlatma
+
+Kullanıcı yenilemeye rağmen Expo ikonunu gördü ve API/frontend yeniden başlatma
+istedi. Dar kapsamlı favicon kontrolünde ICO zaten yeni Ayarla logosuydu;
+geliştirme HTML'inde açık favicon bağlantısı yoktu. Yalnız yeniden başlatmak bu
+eksikliği değiştirmedi. `codex/explicit-versioned-web-favicon` branch'inde web-only
+`src/app/+html.tsx` ile `/favicon.ico?v=ayarla-brand-v1` bağlantısı eklendi.
+Renderer aynı PNG'den Expo ile `public/favicon.ico` da üretir; static export'un
+ikinci otomatik ikon eklemesini önler. [Paket kaydı](ayarla-browser-favicon.md)
+kanıt ve kapsamı içerir. Kod commit'i `a4ce6d5`.
+
+TypeScript ve hedefli lint başarılı. Yeniden açılan frontend HTML'inde tek
+sürümlü ikon bağlantısı ve bu URL'den sunulan dosyanın doğru SHA-256'sı görüldü.
+Genel uygulama/oturum/SMTP/tarayıcı kabul testleri çalıştırılmadı. Kullanıcı manuel
+sekme kontrolü yapacak. DB ve kayıtlı sırlar değiştirilmedi.
+
+**API ve frontend açık.** API gerçek PID **584**, launcher **34788**; frontend
+**24900**. API logları `artifacts/runtime/media-manual-api-20261011-160946.*.log`,
+frontend `artifacts/runtime/versioned-favicon-frontend-20261011-161455.*.log`.
+Gelecekte kimlik ve portları tekrar doğrula; eski PID'leri körlemesine kullanma.
+Normal merge/push ile main'e aktar, sonra dur; son teslim veya yeni adıma geçme.
+Aşağıdaki açık/kapalı ifadeleri ve PID'ler önceki teslimlerin tarihçesidir.
+
+## Önceki küçük paket — tarayıcı sekmesinde Ayarla simgesi
 
 Kullanıcının yalnız sekme logosu isteği `codex/ayarla-browser-favicon` branch'inde
 tamamlandı. Varsayılan Expo favicon'u mevcut yeşil/beyaz/amber `BrandMark` ile

@@ -33,6 +33,7 @@ using Ayarla.WebAPI.Versioning;
 using Ayarla.WebAPI.Demo;
 using Ayarla.Infrastructure.Demo;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Ayarla.WebAPI.Hosting;
 
 const string clientCorsPolicy = "ClientApplications";
 
@@ -50,6 +51,8 @@ var jwtOptions = builder.Configuration
     .Get<JwtOptions>() ?? new JwtOptions();
 var demoOptions = builder.Configuration.GetSection(DemoOptions.SectionName).Get<DemoOptions>() ?? new();
 demoOptions.Validate(connectionString);
+var hostingOptions = builder.Configuration.GetSection(PortfolioHostingOptions.SectionName).Get<PortfolioHostingOptions>() ?? new();
+hostingOptions.Validate(builder.Environment, demoOptions.Enabled, connectionString, builder.Configuration["AllowedHosts"]);
 var businessOwnerAccessOptions = builder.Configuration
     .GetSection(BusinessOwnerAccessOptions.SectionName)
     .Get<BusinessOwnerAccessOptions>() ?? new BusinessOwnerAccessOptions();
@@ -122,6 +125,7 @@ builder.Services.AddScoped<DemoCommandGuard>();
 builder.Services.AddScoped<DemoConnectionInterceptor>();
 builder.Services.AddMemoryCache();
 builder.Services.AddDataProtection().SetApplicationName("Ayarla");
+builder.Services.AddPortfolioHosting(hostingOptions);
 builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(businessOwnerAccessOptions);
 builder.Services.AddSingleton(attendanceQrOptions);
@@ -393,6 +397,9 @@ var allowedClientOrigins = builder.Configuration
     .Where(origin => Uri.TryCreate(origin, UriKind.Absolute, out _))
     .Distinct(StringComparer.OrdinalIgnoreCase)
     .ToArray() ?? [];
+if (hostingOptions.Enabled && (allowedClientOrigins.Length != 1 ||
+    allowedClientOrigins[0] != hostingOptions.ClientOrigin || accountEmailOptions.ClientBaseUrl != hostingOptions.ClientOrigin))
+    throw new InvalidOperationException("Portfolio CORS and email links must use only the configured exact client origin.");
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(clientCorsPolicy, policy =>
@@ -401,7 +408,7 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod()
             .AllowCredentials()
             .WithExposedHeaders(CorrelationIdMiddleware.HeaderName, "Ayarla-Api-Version",
-                "Ayarla-Supported-Api-Versions", "Ayarla-Legacy-Api");
+                "Ayarla-Supported-Api-Versions", "Ayarla-Legacy-Api", "Retry-After");
 
         if (allowedClientOrigins.Length > 0)
         {
@@ -483,6 +490,7 @@ if (!businessOwnerAccessOptions.RequireVerifiedAccount)
     app.Logger.LogWarning("Development-only business owner account assurance is disabled; platform admin and publication checks remain enabled.");
 
 app.UseAyarlaProblemDetails();
+app.UsePortfolioHosting(hostingOptions);
 app.UseMiddleware<ApiCompatibilityMiddleware>();
 
 if (app.Environment.IsDevelopment())

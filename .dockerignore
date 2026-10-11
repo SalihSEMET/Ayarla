@@ -1,0 +1,26 @@
+# Allow only API source/build metadata into the build context.
+**
+!Dockerfile
+!.dockerignore
+!global.json
+!Directory.Build.props
+!Ayarla.Domain/
+!Ayarla.Domain/**
+!Ayarla.Application/
+!Ayarla.Application/**
+!Ayarla.Infrastructure/
+!Ayarla.Infrastructure/**
+!Ayarla.WebAPI/
+!Ayarla.WebAPI/**
+**/bin/**
+**/obj/**
+**/.env*
+**/secrets*.json
+**/*.private.*
+**/*.pfx
+**/*.pem
+**/*.key
+**/*.bacpac
+**/*.bak
+Ayarla.WebAPI/appsettings.Development.json
+Ayarla.WebAPI/Properties/**

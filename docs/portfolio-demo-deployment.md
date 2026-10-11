@@ -5,7 +5,9 @@
 Kullanıcı, mevcut eğitim verisini koruyan herkese açık bir portföy demosunu
 onayladı. Önerilen mimari: **Vercel Hobby önyüz + Azure Container Apps Consumption
 API + West Europe Azure SQL Basic**. Ücretli kaynak oluşturma, buluta veri yükleme
-veya gerçek yayın ilk iki geliştirme paketinde yapılmadı.
+veya gerçek yayın ilk üç geliştirme paketinde yapılmadı. Paket 3 container,
+Vercel SPA ve Azure şablon yapılandırması tamamlandı;
+[güncel hosting kaydı](portfolio-hosting-configuration.md) kalan yayın kapılarını içerir.
 
 Bu belge önceki “halka açılmayacak” ve runtime açık ifadelerinden daha yenidir.
 **API ve frontend kapalı tutuldu**; ilk pakette 5165/8081 listener kontrolü yapıldı. Eski belgelerdeki
@@ -129,9 +131,17 @@ geçmeden açma**. Aşağıdaki tasarım şartları gelecekteki kabul kapısınd
 - Başka ziyaretçinin alanına geçme ve role-switch/realtime/job sızıntıları için
   onaylı kabul kontrolü olmadan “izolasyon tamamlandı” deme.
 
-## Sonraki paketler — yeni onay olmadan başlama
+## Yayın yapılandırması ve sonraki paket
 
-### Paket 3 — yayın yapılandırması
+### Paket 3 — yayın yapılandırması (geliştirme tamamlandı)
+
+`codex/portfolio-hosting-configuration` branch'inde .NET 10 non-root container,
+opt-in Production hosting/proxy/CORS/DP/health/cache sınırları, portfolio SPA
+build/Vercel config ve Azure SQL/Files/Consumption Bicep şablonları hazırlandı.
+Yerel DB'ye bağlantı açılmadı; kaynak kurulmadı/dağıtım yapılmadı. Statik derleme
+ile runtime kabulü birbirinden ayrıdır. [Paket kaydı](portfolio-hosting-configuration.md)
+parametreleri, maliyet/tek-instance sınırlarını ve sonraki onaylı sırayı açıklar.
+Kilometre taşları: API `fbadc5c`, client `9cccac7`, infra `53cccb0`.
 
 - .NET 10 Linux container, Vercel web export ve URL/CORS/HTTPS/proxy ayarları.
 - Production dışı Development ortamını internete açıp owner assurance kapılarını

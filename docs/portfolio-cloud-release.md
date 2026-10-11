@@ -2,11 +2,66 @@
 
 ## Durum — 2026-10-11
 
-**Bulut DB aktarımı ve ziyaretçi kontrol şeması kuruldu; API/frontend deployment veya public yayın yok.** Çalışma branch'i
+**Bulut DB, kısıtlı gerçek API ve korumalı Vercel frontend dağıtıldı; public yayın henüz açılmadı.** Çalışma branch'i
 `codex/portfolio-cloud-release`; başlangıç main `3b54e9c`.
 Yerel `localhost\SQLEXPRESS/Ayarla` DB'sine yalnız ayrıca onaylanan SELECT
 karşılaştırması yapıldı; bütün yerel veriler ve özel BACPAC aynen korunuyor.
 Yerel DDL/DML/migration/seed/reset veya sunucu başlatma yok. Yerel API/frontend kapalıdır.
+
+### Güncel çalışma noktası (önceki hazırlık kayıtlarından daha yeni)
+
+- API: `https://ayarla-api-20261011.jollypebble-6ce2dbf6.swedencentral.azurecontainerapps.io`,
+  yalnız onaylı test IPv4/32 ingress; real API revision `ayarla-api-20261011--0000001`.
+  Consumption 0,5 CPU / 1 GiB, min 0 / max 1 replica; SQL runtime kullanıcısı
+  `ayarla_demo_api`, pool sınırı 20, TLS certificate doğrulaması açık.
+- Image kaynak main `5b3b88bbc38110ca56efa24334668e5875b07b9b`,
+  [manuel build](https://github.com/SalihSEMET/Ayarla/actions/runs/38168563921) başarılı.
+  Gerçek ACA image pull/start başarılı; kullanılan immutable digest
+  `ghcr.io/salihsemet/ayarla-api@sha256:1daf0dfeb5718cf5e04f29f9181c45b128c4ae0d055b41e5ad290be042a295a2`.
+- Gerçek credential-free probe, Azure Files mount'unu ve doğrudan socket
+  gateway peer'larını doğruladı. Yalnız gözlenen `100.100.0.185/32` ve
+  `100.100.0.42/32` proxy olarak güvenilir; genel private CIDR güveni yok.
+  Kalıcı PFX/JWT/QR sırları değişmedi. Probe normal API deployment'ıyla kapandı.
+- Kullanıcının **161 tekil IP için açık onayı** ile yalnız **AyarlaPortfolio**
+  DB-level firewall `portfolio-api-egress-000..160` kuruldu ve tek tek doğrulandı.
+  start=end; master/server-level API kuralı, geniş aralık veya All Azure yok.
+  IP'ler paylaşımlı platform egress adresleridir; liste değişirse ayrıca gözden
+  geçirilmeli. NAT/dedicated node/Log Analytics eklenmedi.
+- Geçici server-level `portfolio-administrator` tek-IP kuralı teşhis/kurulum
+  süresince hâlâ mevcut; teslimden önce kaldırılacak. Bunu 161 DB kuralıyla
+  karıştırma veya diğer kuralları topluca silme.
+- Vercel staged production **READY**, deployment `dpl_HoVard8gDLARBXD9CgL5JE2V6Pnv`:
+  `https://ayarla-portfolio-demo-e1v9ayquk-salihs-projects-9f34cfc7.vercel.app`.
+  Exact CORS bu unique origin'e bağlı. CLI `--skip-domain` verilmesine rağmen
+  `https://ayarla-portfolio-demo-salihs-projects-9f34cfc7.vercel.app` alias'ı da
+  oluştu; her iki URL anonim istekte Vercel SSO'ya 302 verir, public değildir.
+  Existing `all_except_custom_domains` protection korundu, custom domain yok.
+  Yetkili istekle root/customer HTML ve favicon 200, no-store/nosniff doğrulandı;
+  bu gerçek tarayıcı UI kabulü sayılmaz. Vercel'e yalnız public build değişkenleri
+  ve izinli kaynaklar gönderildi; SQL/SMTP/PFX/export yok.
+- İstemci `0b51b45` commit'inde yayımlanmış uyumlu dependency patch'leriyle
+  düzeltildi. Audit 10 high / 1 critical / 4 moderate'dan 2 high / 0 critical /
+  2 moderate'a indi (mevcut UUID istisnası dahil). node-forge, braces, sprintf-js
+  dev/build yollarında kalan advisories temiz kabul edilmedi; önerilen sonraki
+  sürümler registry'de 404 verdi, uydurma override veya yeni ignore eklenmedi.
+- Cloud readiness 200, demo mode true, capability eksikken 409 ve exact CORS
+  kontrolü geçti. İlk ziyaret POST'u 500 verdi; kabul ilk kırık sınırda durdu.
+  Runtime SQL teşhisi **2760**, template satır 1296: `CREATE SECURITY POLICY`
+  şema yaratılmadan batch compile'da bağlanıyordu. Başarısız transaction sonrası
+  0 visit / 0 slot schema doğrulandı.
+- Generator politikaları ve aynı yetki satırını nested EXEC ile sonraya bıraktı.
+  v5 generated SQL hash `088658e10b646be43a9aafa0fbd1ba7a97223da08f86fc14e09789e271582171`,
+  260 nested fragment syntax başarılı. `repair-portfolio-template.ps1` v4/v5
+  decoded template'lerini karşılaştırıp **yalnız 43 policy + aynı grant'in
+  derleme zamanının** değiştiğini doğruladı. Allocation lock altında tek
+  `demo.Templates.CreateSql` kaydı güncellendi; bütün 55 baseline tablo hash'i
+  işlem öncesi/sonrası aynı. Setup/import/reset yeniden çalıştırılmadı.
+- Düzeltme sonrası onaylı cloud acceptance yeniden devam ediyor. Tam izolasyon,
+  mailbox/restart/rol/UI kabulü henüz başarılı ilan edilmez. Geçmeden korumaları
+  kaldırma veya public release açma; ayrıca insan onayı gerekiyor.
+
+Aşağıdaki eski hazırlık/anlık durum paragrafları tarihçedir; deployment ve
+acceptance için yukarıdaki güncel çalışma noktası esas alınır.
 
 Kullanıcının bu pakette verdiği ek onaylar:
 

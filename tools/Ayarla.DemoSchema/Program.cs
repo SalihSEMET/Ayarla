@@ -84,7 +84,10 @@ creation.AppendLine("DECLARE @fn nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'ops
 creation.AppendLine("SET @fn=REPLACE(REPLACE(REPLACE(REPLACE(@fn,N'[dbo]',N'[__SLOT___dbo]'),N'[ops]',N'[__SLOT___ops]'),N'dbo.',N'__SLOT___dbo.'),N'ops.',N'__SLOT___ops.'); EXEC sys.sp_executesql @fn;");
 foreach (var entity in ordered)
 {
-    creation.AppendLine($"CREATE SECURITY POLICY [__SLOT___{entity.GetSchema()}].[RLS_{entity.GetTableName()}] ADD FILTER PREDICATE [demo].[AllowSlot]([VisitSlot]) ON {Destination(entity)}, ADD BLOCK PREDICATE [demo].[AllowSlot]([VisitSlot]) ON {Destination(entity)} AFTER INSERT, ADD BLOCK PREDICATE [demo].[AllowSlot]([VisitSlot]) ON {Destination(entity)} AFTER UPDATE WITH (STATE=ON, SCHEMABINDING=ON);");
+    // Bind policies only after the nested schema/table DDL has executed. SQL
+    // binds the policy's schema during batch compilation, before those EXECs.
+    var policy = $"CREATE SECURITY POLICY [__SLOT___{entity.GetSchema()}].[RLS_{entity.GetTableName()}] ADD FILTER PREDICATE [demo].[AllowSlot]([VisitSlot]) ON {Destination(entity)}, ADD BLOCK PREDICATE [demo].[AllowSlot]([VisitSlot]) ON {Destination(entity)} AFTER INSERT, ADD BLOCK PREDICATE [demo].[AllowSlot]([VisitSlot]) ON {Destination(entity)} AFTER UPDATE WITH (STATE=ON, SCHEMABINDING=ON);";
+    creation.AppendLine("EXEC(N'" + policy.Replace("'", "''") + "');");
     var name = entity.GetTableName()!;
     var quota = $"CREATE TRIGGER [__SLOT___{entity.GetSchema()}].[Quota_{name}] ON {Destination(entity)} AFTER INSERT,UPDATE AS BEGIN SET NOCOUNT ON; " +
         $"DECLARE @lock int; EXEC @lock=sys.sp_getapplock @Resource=N'Ayarla.Demo.__SLOT__.Quota',@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=5000; " +
@@ -92,7 +95,7 @@ foreach (var entity in ordered)
         (name == "MarketplaceMedia" ? $"IF (SELECT COALESCE(SUM(CONVERT(bigint,DATALENGTH([Content]))),0) FROM {Destination(entity)} WITH (UPDLOCK,HOLDLOCK))>8388608 THROW 51003,'Demo upload quota is 8 MiB per visit',1; " : "") + "END;";
     creation.AppendLine($"DECLARE @limit_{name} bigint=(SELECT COUNT_BIG(*) FROM {Q(entity.GetSchema()!)}.{Q(name)})+500; DECLARE @trigger_{name} nvarchar(max)=REPLACE(N'{quota.Replace("'", "''")}',N'__ROW_LIMIT__',CONVERT(nvarchar(20),@limit_{name})); EXEC sys.sp_executesql @trigger_{name};");
 }
-creation.AppendLine("GRANT SELECT,INSERT,UPDATE,DELETE,EXECUTE ON SCHEMA::[__SLOT___dbo] TO [ayarla_demo_runtime]; GRANT SELECT,INSERT,UPDATE,DELETE,EXECUTE ON SCHEMA::[__SLOT___ops] TO [ayarla_demo_runtime];");
+creation.AppendLine("EXEC(N'GRANT SELECT,INSERT,UPDATE,DELETE,EXECUTE ON SCHEMA::[__SLOT___dbo] TO [ayarla_demo_runtime]; GRANT SELECT,INSERT,UPDATE,DELETE,EXECUTE ON SCHEMA::[__SLOT___ops] TO [ayarla_demo_runtime];');");
 var cleanup = new StringBuilder("DROP FUNCTION [__SLOT___ops].[DiscoveryOpenAt];\n");
 foreach (var entity in ordered.AsEnumerable().Reverse())
     cleanup.AppendLine($"DROP SECURITY POLICY [__SLOT___{entity.GetSchema()}].[RLS_{entity.GetTableName()}]; DROP TABLE {Destination(entity)};");

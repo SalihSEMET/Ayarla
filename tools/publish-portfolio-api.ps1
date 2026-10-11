@@ -43,7 +43,7 @@ function Azure-Write([string[]]$Arguments) {
 }
 function Assert-Configuration($Resource,[string]$Origin) {
     $p=$Resource.properties; $c=$p.template.containers
-    if ($Resource.name -cne $app -or $Resource.location -cne 'swedencentral' -or
+    if ($Resource.name -cne $app -or $Resource.location -cnotin @('swedencentral','Sweden Central') -or
         $p.environmentId -cne (($arm -replace '^https://management.azure.com','') -replace '/containerApps/[^/]+$','/managedEnvironments/ayarla-env-standard-20261011') -or
         $p.configuration.activeRevisionsMode -cne 'Single' -or $p.workloadProfileName -cne 'Consumption' -or
         $c.Count -ne 1 -or $c[0].name -cne 'api' -or $c[0].image -cne $image -or
@@ -61,8 +61,10 @@ function Assert-Configuration($Resource,[string]$Origin) {
     }
     if (Test-Path -LiteralPath $snapshotPath) {
         $before=Get-Content -LiteralPath $snapshotPath -Raw|ConvertFrom-Json
-        $expected=@($before.Template.containers[0].env|Where-Object {$_.name -cnotin $originNames}|Sort-Object name)|ConvertTo-Json -Depth 8 -Compress
-        $actual=@($c[0].env|Where-Object {$_.name -cnotin $originNames}|Sort-Object name)|ConvertTo-Json -Depth 8 -Compress
+        # CLI adds value:null to unchanged secretRef entries. Compare explicit
+        # semantic fields, not optional-null JSON representation differences.
+        $expected=@($before.Template.containers[0].env|Where-Object {$_.name -cnotin $originNames}|Sort-Object name|Select-Object name,secretRef,value)|ConvertTo-Json -Depth 8 -Compress
+        $actual=@($c[0].env|Where-Object {$_.name -cnotin $originNames}|Sort-Object name|Select-Object name,secretRef,value)|ConvertTo-Json -Depth 8 -Compress
         if ($expected -cne $actual -or
             ($before.Template.volumes|ConvertTo-Json -Depth 8 -Compress) -cne ($p.template.volumes|ConvertTo-Json -Depth 8 -Compress) -or
             ($before.Template.containers[0].volumeMounts|ConvertTo-Json -Depth 8 -Compress) -cne ($c[0].volumeMounts|ConvertTo-Json -Depth 8 -Compress) -or
@@ -90,7 +92,8 @@ if ($Stage -eq 'Prepare') {
 }
 if (-not (Test-Path -LiteralPath $snapshotPath)) {throw 'Prepared release snapshot required.'}
 $before=Get-Content -LiteralPath $snapshotPath -Raw|ConvertFrom-Json
-if ($before.ResourceId -cne ($arm -replace '^https://management.azure.com','') -or $before.PublicOrigin -cne $publicOrigin) {throw 'Exact release snapshot required.'}
+# ARM resource IDs are case-insensitive (GET normalizes containerApps).
+if ($before.ResourceId -ine ($arm -replace '^https://management.azure.com','') -or $before.PublicOrigin -cne $publicOrigin) {throw 'Exact release snapshot required.'}
 if ($Stage -eq 'Drain') {
     Assert-Configuration $resource $oldOrigin; Assert-Restricted $resource
     Azure-Write @('containerapp','revision','deactivate','--subscription',$subscription,'--resource-group',$group,'--name',$app,'--revision',$before.OldRevision)

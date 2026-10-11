@@ -18,7 +18,8 @@ public static class AuthorizationServiceCollectionExtensions
                 .Build();
 
             options.AddPolicy(AuthorizationPolicies.PlatformAdmin, policy =>
-                policy.RequireRole(nameof(UserRole.SuperAdmin)).RequireClaim("email_verified", "true").RequireClaim("amr", "mfa"));
+                policy.RequireRole(nameof(UserRole.SuperAdmin))
+                    .RequireAssertion(context => HasPrivilegedAssurance(context, accessOptions)));
             options.AddPolicy(AuthorizationPolicies.BusinessOwner, policy =>
                 policy.RequireRole(nameof(UserRole.BusinessOwner))
                     .RequireAssertion(context => HasPrivilegedAssurance(context, accessOptions))

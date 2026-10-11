@@ -8,13 +8,18 @@ namespace Ayarla.Infrastructure.Persistence.Contexts;
 
 public partial class AppDbContext : DbContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantService tenantService)
+    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantService tenantService,
+        IDemoWorkspace? demoWorkspace = null)
         : base(options)
     {
-        TenantId = tenantService.GetTenantId();
+        _tenantId = tenantService.GetTenantId();
+        DemoWorkspace = demoWorkspace;
     }
 
-    public Guid? TenantId { get; }
+    private Guid? _tenantId;
+    private bool _demoTenantBound;
+    public Guid? TenantId => _tenantId;
+    public IDemoWorkspace? DemoWorkspace { get; }
 
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<Business> Businesses => Set<Business>();
@@ -54,6 +59,7 @@ public partial class AppDbContext : DbContext
         ConfigureMarketplaceModel(modelBuilder);
         ConfigureScaleModel(modelBuilder);
         ConfigureCommonRules(modelBuilder);
+        ConfigureDemoModel(modelBuilder);
     }
 
     private static void ConfigurePlatformModel(ModelBuilder modelBuilder)

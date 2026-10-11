@@ -65,6 +65,12 @@ public sealed class ApiExceptionHandler(
 
     private static ExceptionMapping MapException(Exception exception) => exception switch
     {
+        DbUpdateException { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 51003 } } => new(
+            StatusCodes.Status409Conflict, ApiErrorCodes.Conflict, "Demo quota",
+            "Demo ziyaretinin veri veya görsel sınırına ulaşıldı. Yeni bir ziyaret başlat."),
+        Microsoft.Data.SqlClient.SqlException { Number: 51003 } => new(
+            StatusCodes.Status409Conflict, ApiErrorCodes.Conflict, "Demo quota",
+            "Demo ziyaretinin veri veya görsel sınırına ulaşıldı. Yeni bir ziyaret başlat."),
         RequestValidationException validationException => new(
             StatusCodes.Status400BadRequest,
             ApiErrorCodes.ValidationError,

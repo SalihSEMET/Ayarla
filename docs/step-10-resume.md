@@ -1,6 +1,38 @@
 # Adım 10 — Güncel devam notu (2026-10-11)
 
-## En yeni talimat — portföy demosu ve baseline koruma
+## En yeni paket — ziyaretçi izolasyonu (2026-10-11)
+
+Kullanıcının “Onaylıyorum” talimatıyla paket 2 geliştirmesi
+`codex/visitor-demo-isolation` branch'inde tamamlandı (başlangıç main `a2cc16e`).
+Kod kilometre taşları: backend/SQL `5f213d7`, önyüz `a2d4855`.
+[Ziyaretçi izolasyonu kaydı](visitor-demo-isolation.md) bütün kapsamı, statik
+kontrolleri, eksik canlı kabulü ve kurulum önkoşullarını içerir.
+
+- Ayrı `*Portfolio` DB'de sekiz şema yuvası; iki saat lease/capability; bütün 43
+  uygulama tablosu, SQL RLS/izin/kota ve immutable medya referansları.
+- Ziyaretçi JWT, hub scope/group/presence, QR ve şifreli token amaçları; demo
+  arka plan işleri, gerçek SMTP/push kapalı, özel demo e-posta kutusu.
+- Sekmeye özel sessionStorage, normal yenilemede aynı ziyaret, Yeni ziyaret
+  reseti; sekme restore/çoğaltma istisnası belgede açıklanmıştır.
+- Normal mod kapalı varsayılandır; yerel Ayarla DB'sine BAĞLANILMADI. DROP,
+  migration, seed, import, DML veya gerçek SMTP/push yok. BACPAC korundu.
+- SQL üreticisi bağlantı açmadan DDL çıkardı; son ignored dosya
+  `artifacts/demo-schema/visitor-isolation-v4.sql`. **Uygulanmadı**; v1/v2/v3
+  taslakları kullanma. Tracked `control-plane.sql` doğrudan yürütme girdisi değildir.
+- API/üretici build, TypeScript, hedefli ESLint, sekiz EF model mapping'i ve
+  217 iç/dış ScriptDom syntax fragment'i başarılı. Çevrimdışı Expo web/Android/iOS
+  export da başarılı (111 web route ve native Hermes bundle; cihaz testi değil).
+  Runtime uygulama testleri
+  çalıştırılmadı; public yayın için ayrı ortamda onaylı kabul şarttır.
+
+**API/frontend kapalı; Azure/Vercel kaynak veya yayın yok.** Bu paketin teslimi
+İngilizce Conventional Commits, branch push, normal main merge/push ve uzak SHA
+doğrulamasıyla yapılır; paket sınırında dur. Sıradaki paket 3 yayın
+yapılandırmasıdır; kullanıcının yeni onayı olmadan başlama. Test onayı veya
+bulut kaynak/import onayını kendiliğinden varsayma. Yerel `Ayarla` DB'sine hiçbir
+şekilde reset/migration/seed uygulama. Aşağıdaki açık runtime/PID ifadeleri tarihçedir.
+
+## Önceki paket — portföy demosu ve baseline koruma
 
 Kullanıcı mevcut verilerin korunarak internette demo yayınını istedi ve
 Vercel + Azure Container Apps + Azure SQL planını onayladı. İlk küçük paket
@@ -12,7 +44,8 @@ export öncesi/sonrası aynı; tüm medya ve demo giriş dosyaları korundu.
 boyut/sayılar, özel paketin yeri ve sıradaki ziyaretçi izolasyonu işi
 [portföy yayın devam notunda](portfolio-demo-deployment.md) bulunur. Buradaki
 açık runtime/PID ve halka açılmama ifadeleri daha eski tarihçedir. Bu ilk paketi
-normal main merge/push ile teslim et ve dur; ikinci pakete yeni onay olmadan geçme.
+normal main merge/push ile `a2cc16e` main'e aktarılmıştır. Bu bölümdeki ikinci
+paket bekleme ifadesi tarihçedir; güncel durum üsttedir.
 
 ## Güncel takip paketi — açık favicon bağlantısı ve yeniden başlatma
 

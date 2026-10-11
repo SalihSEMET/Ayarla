@@ -6,6 +6,7 @@ import { AppText } from '@/components/ui/app-text';
 import { radii } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { mediaUrl } from '@/services/api/marketplace-api';
+import { demoHeaders } from '@/services/demo/demo-visit';
 
 type MarketplaceAvatarProps = {
   label: string;
@@ -41,7 +42,7 @@ function AvatarImage({ label, name, path, portrait = false, size = 64 }: Marketp
           cachePolicy="none"
           contentFit={portrait ? 'cover' : 'contain'}
           onError={() => setFailed(true)}
-          source={source}
+          source={{ uri: source, headers: demoHeaders() }}
           style={StyleSheet.absoluteFill}
         />
       ) : (

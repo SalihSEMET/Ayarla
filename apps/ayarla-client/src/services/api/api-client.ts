@@ -1,3 +1,5 @@
+import { demoHeaders, demoSessionHeader, ensureDemoVisit, expireDemoVisit, isolatedDemoEnabled } from '@/services/demo/demo-visit';
+
 import { apiConfig } from './api-config';
 
 const apiRequestTimeoutMilliseconds = 15000;
@@ -153,6 +155,7 @@ export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
+  if (isolatedDemoEnabled) await ensureDemoVisit();
   const {
     accessToken,
     body,
@@ -162,6 +165,7 @@ export async function apiRequest<T>(
     ...requestInit
   } = options;
   const headers = new Headers(customHeaders);
+  for (const [name, value] of Object.entries(demoHeaders())) headers.set(name, value);
   const controller = new AbortController();
   let rejectAborted: (reason: unknown) => void = () => {};
   const aborted = new Promise<never>((_resolve, reject) => {
@@ -212,6 +216,7 @@ export async function apiRequest<T>(
 
     if (!response.ok) {
       const errorPayload = toErrorPayload(payload);
+      if (errorPayload?.errorCode === 'demo-visit-required') expireDemoVisit(headers.get(demoSessionHeader));
       const message =
         errorPayload?.detail ??
         errorPayload?.message ??

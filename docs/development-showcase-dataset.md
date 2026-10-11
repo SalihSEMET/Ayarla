@@ -84,8 +84,21 @@ gerçek insan portresi olarak sunulmaz.
 
 ## Teslim durumu
 
-İngilizce Conventional Commit, branch push ve normal main merge/push ile teslim.
-Son teslim mesajında uzak main SHA'sı doğrulanır. API hedefi `http://localhost:5165`,
-frontend `http://localhost:8081`; kullanıcının manuel kontrolü için açık bırakılır.
-Açılış sonuçları doğrulanmadan bu belge tek başına sunucuların açık olduğunun
-kanıtı sayılmaz. Sonraki talimat gelene kadar yeni ana adıma/son teslim paketine geçme.
+İngilizce commit'ler: `41fb331` demo araç/katalog/görseller ve `e259eda` reset
+kaydı/devam notu. Branch GitHub'a push edildi; normal main merge/push ve uzak
+SHA doğrulaması son teslimde kaydedilir.
+
+API `http://localhost:5165`, frontend `http://localhost:8081` adreslerinde
+kullanıcının manuel kontrolü için **açık** bırakıldı. Açılış günlüklerinde API
+Development / Ayarla SQL bağlantısı ve Metro dinleyicisi görüldü. Port metadata:
+API PID **11080** (launcher **41260**), frontend node PID **42504**. Durdurma
+talimatında bu PID'leri yeniden doğrula; zamanla başka süreçlerce kullanılabilir.
+Runtime günlükleri `artifacts/runtime/showcase-*-20261011.*.log` dosyalarında.
+JWT ve QR imza anahtarları yalnız API başlatma ortamında üretildi; diske/çıktıya
+yazılmadı. Gmail ayarları olağan .NET User Secrets kaynağından yüklendi.
+
+Frontend bu açılışta CI modunda: manuel kontrol için çalışır ancak dosya değişince
+otomatik reload yapmaz. Gelecekte UI değişikliği varsa kullanıcı talimatına göre
+frontend'i güncel kaynaklardan/temiz cache ile yeniden başlat; eski görünümü
+tamamlanmış değişiklik kanıtı sayma. Eski tarayıcı oturumları için çıkış/gizli
+pencere kullan. Sonraki talimat gelene kadar yeni ana adıma/son teslim paketine geçme.

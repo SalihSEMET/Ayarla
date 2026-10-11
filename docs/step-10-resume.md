@@ -16,8 +16,10 @@ genel müşteri `musteri@ayarla.test`. Gmail sırrı değişmedi, gerçek e-post
 gönderilmedi. Geniş davranış testleri yapılmadı; build ve DB metadata/tutarlılık
 kontrolleri yapıldı. Seeder build'inde NU1900 audit-ağı erişim uyarısı var.
 
-Kullanıcının isteğiyle **API ve frontend manuel kontrol için açılacak ve açık
-bırakılacak**; kesin açılış sonucu runtime kaydı/son teslimden doğrulanır.
+Kullanıcının isteğiyle **API ve frontend manuel kontrol için açık bırakıldı**;
+5165 API PID 11080 (launcher 41260), 8081 frontend PID 42504. PID'leri gelecekte
+yeniden doğrula. Frontend CI modunda reload kapalı; UI değişikliği olursa kullanıcı
+talimatı kapsamında güncel kaynaklarla temiz cache başlangıcı yap.
 Main'e normal merge/push sonrası dur, yeni talimatı bekle. Aşağıdaki önceki
 paketlerin kapalı/açık veya gerçek DB korunmuş ifadeleri tarihçedir.
 

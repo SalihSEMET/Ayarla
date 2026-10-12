@@ -2,6 +2,10 @@
 
 ## Durum — 2026-10-12
 
+**En yeni işletim kaydı:** [Açılış performansı güncellemesi](portfolio-startup-performance.md)
+aynı bulut kopyasında hazır alan havuzunu ve min 1 / max 1 API'yi içerir.
+Bu belgenin eski min 0/revision/image ifadeleri paket 4'ün tarihçesidir.
+
 **Daha yeni durum:** Kullanıcının manuel kontrolü ve ayrı public onayı sonrası
 site herkese açıldı. Sabit adres, public erişim kanıtı ve güncel revision için
 [public yayın kaydını](portfolio-public-release.md) esas al. Aşağıdaki korumalı

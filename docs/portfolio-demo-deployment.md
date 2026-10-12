@@ -2,6 +2,10 @@
 
 ## Güncel durum — 2026-10-12
 
+**Son güncelleme:** [Sürekli açık API ve hazır ziyaret havuzu](portfolio-startup-performance.md)
+ile açılış isteğinden ağır kopyalama/temizlik ayrıldı. Güncel revision, kabul,
+maliyet ve güvenli devam bilgisi bu kayıttadır. Önceki min 0 ifadeleri tarihçedir.
+
 **Public yayın tamamlandı:** Kullanıcı manuel kontrollerini bitirip herkese
 açma onayı verdi. [Sabit demo adresi ve güncel yayın/işletim kaydı](portfolio-public-release.md)
 esas alınır. Aşağıdaki kısıtlı erişim ifadeleri önceki paketlerin tarihçesidir.

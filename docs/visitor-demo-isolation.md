@@ -2,6 +2,11 @@
 
 ## Daha yeni bulut kabul kaydı — 2026-10-12
 
+**Son performans değişikliği:** [Hazır alan havuzu kaydı](portfolio-startup-performance.md)
+yeni `demo.PoolSlots` kontrol düzlemini ve ayrı bakım worker'ını açıklar.
+Canlı `CreateVisit` artık alan kopyalamaz/temizlemez; mevcut v5 slot template'i,
+RLS, GUID/anahtar sınırları ve iki saat ziyaret yaşam süresi korunur.
+
 Kullanıcının ayrıca verdiği public onayıyla site artık herkese açık;
 [public yayın kaydı](portfolio-public-release.md) sabit adresi ve son durumu içerir.
 

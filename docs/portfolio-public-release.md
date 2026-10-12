@@ -2,6 +2,11 @@
 
 ## Güncel durum — 2026-10-12
 
+**Sonraki performans güncellemesi:** [Hazır alan havuzu ve sürekli açık API](portfolio-startup-performance.md)
+min 1 / max 1 `--pool-v6` revision'ını ve yeni Vercel build'ini kaydeder.
+Aşağıdaki min 0, eski image/deployment ve istek içinde alan hazırlama ifadeleri
+ilk public yayının tarihçesidir; güncel işletimde performans kaydı esas alınır.
+
 Kullanıcı korumalı sürümde manuel kontrollerini tamamladı ve siteyi herkese
 açmak için açık onay verdi. Public yayın tamamlandı.
 

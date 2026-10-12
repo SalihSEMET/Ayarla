@@ -3,6 +3,7 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Snapshot','Drain','Deploy','Inspect')][string]$Stage,
     [Parameter(Mandatory)][string]$EvidenceDirectory,
+    [ValidateSet('Pool','Lifecycle')][string]$ReleaseKind='Pool',
     [ValidatePattern('^ghcr\.io/salihsemet/ayarla-api@sha256:[a-f0-9]{64}$')][string]$Image,
     [Parameter(Mandatory)][switch]$ConfirmAlwaysOnRelease
 )
@@ -12,8 +13,14 @@ if (-not $ConfirmAlwaysOnRelease) {throw 'Explicit always-on release approval re
 $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $evidence=(Resolve-Path -LiteralPath $EvidenceDirectory).Path
 if (-not $evidence.StartsWith((Join-Path $root 'artifacts/portfolio-performance')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) {throw 'Private performance evidence required.'}
-$pool=Get-Content -LiteralPath (Join-Path $evidence 'pool-upgrade.private.json') -Raw|ConvertFrom-Json
-if (-not $pool.Completed -or -not $pool.BaselineUnchanged -or $pool.LocalDatabaseConnected) {throw 'Cloud pool upgrade proof required.'}
+$proofFile=if($ReleaseKind -eq 'Pool'){'pool-upgrade.private.json'}elseif($Stage -in @('Snapshot','Drain')){'lifecycle-before.private.json'}else{'lifecycle-upgrade.private.json'}
+$pool=Get-Content -LiteralPath (Join-Path $evidence $proofFile) -Raw|ConvertFrom-Json
+if (-not $pool.BaselineUnchanged -or $pool.LocalDatabaseConnected -or
+    (($ReleaseKind -eq 'Pool' -or $Stage -notin @('Snapshot','Drain')) -and -not $pool.Completed)) {throw 'Cloud control-plane proof required.'}
+$oldRevision=if($ReleaseKind -eq 'Pool'){'ayarla-api-20261011--0000002'}else{'ayarla-api-20261011--pool-v6'}
+$oldImage=if($ReleaseKind -eq 'Pool'){'ghcr.io/salihsemet/ayarla-api@sha256:1daf0dfeb5718cf5e04f29f9181c45b128c4ae0d055b41e5ad290be042a295a2'}else{'ghcr.io/salihsemet/ayarla-api@sha256:e84a50392667e25f761f08b29ba257da6babcba12b54f31b4bb89103475be47a'}
+$oldMin=if($ReleaseKind -eq 'Pool'){0}else{1}
+$suffix=if($ReleaseKind -eq 'Pool'){'pool-v6'}else{'idle-v7'}
 $subscription='9571f29c-2f3a-4530-8641-0fa28a766a10'; $group='rg-ayarla-portfolio-20261011'; $app='ayarla-api-20261011'
 $origin='https://ayarla-portfolio-demo-salihs-projects-9f34cfc7.vercel.app'
 $arm="https://management.azure.com/subscriptions/$subscription/resourceGroups/$group/providers/Microsoft.App/containerApps/$app"
@@ -48,8 +55,8 @@ function Assert-Shape($Resource) {
 $resource=Read ($arm+'?api-version=2025-01-01'); Assert-Shape $resource
 if ($Stage -eq 'Snapshot') {
     if (Test-Path -LiteralPath $snapshot) {throw 'Snapshot already exists; preserve rollback evidence.'}
-    if ($resource.properties.latestReadyRevisionName -cne 'ayarla-api-20261011--0000002' -or $resource.properties.template.scale.minReplicas -ne 0 -or
-        $resource.properties.template.containers[0].image -cne 'ghcr.io/salihsemet/ayarla-api@sha256:1daf0dfeb5718cf5e04f29f9181c45b128c4ae0d055b41e5ad290be042a295a2') {throw 'Reviewed original release required.'}
+    if ($resource.properties.latestReadyRevisionName -cne $oldRevision -or $resource.properties.template.scale.minReplicas -ne $oldMin -or
+        $resource.properties.template.containers[0].image -cne $oldImage) {throw 'Reviewed original release required.'}
     Save $snapshot @{Template=$resource.properties.template;Revision=$resource.properties.latestReadyRevisionName;ResourceId=$resource.id;SecretValuesIncluded=$false}
     [pscustomobject]@{SnapshotSaved=$true;SecretValuesIncluded=$false}; return
 }
@@ -64,8 +71,8 @@ $old=Read ($arm+'/revisions/'+$before.Revision+'?api-version=2025-01-01')
 $replicas=Read ($arm+'/revisions/'+$before.Revision+'/replicas?api-version=2025-01-01')
 if ($old.properties.active -or @($replicas.value).Count -ne 0) {throw 'Old revision must be inactive with zero replicas.'}
 if ($Stage -eq 'Deploy') {
-    if (-not $Image -or $resource.properties.template.containers[0].image -cne $before.Template.containers[0].image -or $resource.properties.template.scale.minReplicas -ne 0) {throw 'Exact original configuration and reviewed digest required.'}
-    Write-Azure @('containerapp','update','--subscription',$subscription,'--resource-group',$group,'--name',$app,'--image',$Image,'--min-replicas','1','--max-replicas','1','--revision-suffix','pool-v6')
+    if (-not $Image -or $resource.properties.template.containers[0].image -cne $before.Template.containers[0].image -or $resource.properties.template.scale.minReplicas -ne $oldMin) {throw 'Exact original configuration and reviewed digest required.'}
+    Write-Azure @('containerapp','update','--subscription',$subscription,'--resource-group',$group,'--name',$app,'--image',$Image,'--min-replicas','1','--max-replicas','1','--revision-suffix',$suffix)
     [pscustomobject]@{UpdateRequested=$true;MinReplicas=1;MaxReplicas=1;OldReplicas=0}; return
 }
 $p=$resource.properties

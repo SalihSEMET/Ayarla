@@ -14,7 +14,8 @@ CREATE TABLE [demo].[Visits] (
     [Id] uniqueidentifier NOT NULL PRIMARY KEY,
     [Slot] int NOT NULL UNIQUE CHECK ([Slot] BETWEEN 1 AND 8),
     [TokenHash] binary(32) NOT NULL UNIQUE,
-    [ExpiresAtUtc] datetime2 NOT NULL
+    [ExpiresAtUtc] datetime2 NOT NULL,
+    [HardExpiresAtUtc] datetime2 NOT NULL
 );
 CREATE TABLE [demo].[Templates] ([Id] int NOT NULL PRIMARY KEY, [CreateSql] nvarchar(max) NOT NULL, [CleanupSql] nvarchar(max) NOT NULL);
 INSERT [demo].[Templates] VALUES (1,N'/*CREATE_TEMPLATE*/',N'/*CLEANUP_TEMPLATE*/');
@@ -45,6 +46,7 @@ CREATE PROCEDURE [demo].[EndVisit] @TokenHash binary(32) WITH EXECUTE AS OWNER A
 UPDATE [demo].[Visits] SET [ExpiresAtUtc]=SYSUTCDATETIME() WHERE [TokenHash]=@TokenHash;
 GO
 /*POOL_CONTROL*/
+/*VISIT_LIFECYCLE*/
 -- Intentionally CALLER, not OWNER: inspect the API's actual SQL permissions.
 CREATE PROCEDURE [demo].[CheckRuntime] AS
 BEGIN
@@ -66,6 +68,7 @@ BEGIN
         OR HAS_PERMS_BY_NAME(N'ops',N'SCHEMA',N'EXECUTE')=1
         THROW 51004,'Dedicated restricted demo SQL user required.',1;
     IF OBJECT_ID(N'demo.CreateVisit',N'P') IS NULL OR OBJECT_ID(N'demo.MaintainPool',N'P') IS NULL
+        OR OBJECT_ID(N'demo.RenewVisit',N'P') IS NULL
         THROW 51004,'Reviewed demo setup required.',1;
 END;
 GO

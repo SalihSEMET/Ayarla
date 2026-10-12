@@ -28,6 +28,10 @@ public sealed class DemoWorkspaceCatalog(IConfiguration configuration)
         await connection.OpenAsync(ct);
         await using var command = new SqlCommand("demo.CheckRuntime", connection) { CommandType = CommandType.StoredProcedure };
         await command.ExecuteNonQueryAsync(ct);
+        // Also fail closed on the separately upgraded v7 cloud control plane.
+        command.CommandType = CommandType.Text;
+        command.CommandText = "IF OBJECT_ID(N'demo.RenewVisit',N'P') IS NULL THROW 51004,'Demo lifecycle upgrade required.',1;";
+        await command.ExecuteNonQueryAsync(ct);
     }
 
     public async Task<(string Capability, DemoWorkspaceLease Lease)> CreateAsync(CancellationToken ct)
@@ -48,6 +52,13 @@ public sealed class DemoWorkspaceCatalog(IConfiguration configuration)
     // Only called with a verified JWT claim or server-owned worker/registry ID.
     public Task<DemoWorkspaceLease?> FindTrustedAsync(Guid id, CancellationToken ct) =>
         CallAsync("demo.FindTrustedVisit", "@Id", id, ct);
+
+    public Task<DemoWorkspaceLease?> RenewAsync(string? capability, CancellationToken ct)
+    {
+        var hash = HashCapability(capability);
+        return hash is null ? Task.FromResult<DemoWorkspaceLease?>(null)
+            : CallAsync("demo.RenewVisit", "@TokenHash", hash, ct);
+    }
 
     public async Task EndAsync(string? capability, CancellationToken ct)
     {

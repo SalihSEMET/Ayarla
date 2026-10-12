@@ -3,6 +3,8 @@ import { create } from 'zustand';
 
 import { apiConfig } from '@/services/api/api-config';
 
+import { demoStartupFailureMessage } from './demo-errors';
+
 // Build-time switch, OFF unless the separately deployed API also enables demo.
 export const isolatedDemoEnabled = process.env.EXPO_PUBLIC_DEMO_MODE === 'true';
 export const demoSessionHeader = 'X-Ayarla-Demo-Session';
@@ -73,10 +75,11 @@ async function createVisit() {
       useDemoVisitStore.setState({ progress: 'Hazır demo alanları yenileniyor. 15 saniye içinde yeniden kontrol edilecek.' });
       await new Promise(resolve => setTimeout(resolve, 15_000));
     }
-    if (!response.ok) throw new Error(response.status === 503
-      ? 'Demo şu an dolu (en fazla 8 ziyaret). Biraz sonra tekrar dene.'
-      : response.status === 429 ? 'Çok fazla ziyaret isteği. Bir dakika sonra tekrar dene.'
-        : 'Demo başlatılamadı. Sunucu ile demo yapılandırmasının eşleştiğini kontrol et.');
+    if (!response.ok) {
+      const failure: unknown = await response.json().catch(() => null);
+      const code = failure && typeof failure === 'object' && 'code' in failure ? failure.code : null;
+      throw new Error(demoStartupFailureMessage(response.status, code));
+    }
     const payload: unknown = await response.json();
     if (!validVisit(payload)) throw new Error('Sunucu geçerli bir demo ziyareti döndürmedi.');
     allocated = payload;
@@ -129,6 +132,28 @@ async function endRemoteVisit(visit: Visit) {
     });
     if (!response.ok && response.status !== 409) throw new Error('Demo ziyaretin sunucuda kapatılamadı.');
   } finally { clearTimeout(timeout); }
+}
+
+export async function heartbeatDemoVisit(capability: string, signal: AbortSignal) {
+  const current = useDemoVisitStore.getState();
+  if (current.status !== 'ready' || current.visit?.capability !== capability) return;
+  const response = await fetch(`${apiConfig.baseUrl}/api/demo/visits/current/heartbeat`, {
+    method: 'POST', credentials: 'omit', cache: 'no-store', signal,
+    headers: { [demoSessionHeader]: capability, Accept: 'application/json' },
+  });
+  if (signal.aborted) return;
+  if (response.status === 409) { expireDemoVisit(capability); return; }
+  // A transient outage/429, or the old API during staged rollout, must not
+  // silently start another visit or overwrite this visit's current deadline.
+  if (!response.ok) return;
+  const data: unknown = await response.json();
+  const state = useDemoVisitStore.getState();
+  if (signal.aborted || state.status !== 'ready' || state.visit?.capability !== capability ||
+      !data || typeof data !== 'object' || !('expiresAtUtc' in data) || typeof data.expiresAtUtc !== 'string' ||
+      !Number.isFinite(Date.parse(data.expiresAtUtc))) return;
+  const visit = { ...state.visit, expiresAtUtc: data.expiresAtUtc };
+  if (Platform.OS === 'web' && typeof window !== 'undefined') window.sessionStorage.setItem(storageKey, JSON.stringify(visit));
+  useDemoVisitStore.setState({ visit });
 }
 
 export async function discardDemoVisit() {

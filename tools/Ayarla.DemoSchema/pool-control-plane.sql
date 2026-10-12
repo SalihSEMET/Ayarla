@@ -32,9 +32,11 @@ BEGIN
                 THROW 51001,'Demo capacity reached',1;
             THROW 51005,'Demo pool preparing',1;
         END;
-        DECLARE @id uniqueidentifier=NEWID(),@expires datetime2=DATEADD(hour,2,SYSUTCDATETIME());
+        DECLARE @id uniqueidentifier=NEWID(),@now datetime2=SYSUTCDATETIME();
+        DECLARE @expires datetime2=DATEADD(minute,10,@now),@hardExpires datetime2=DATEADD(hour,2,@now);
         UPDATE [demo].[PoolSlots] SET [Ready]=0 WHERE [Slot]=@slot;
-        INSERT [demo].[Visits] VALUES(@id,@slot,@TokenHash,@expires);
+        INSERT [demo].[Visits]([Id],[Slot],[TokenHash],[ExpiresAtUtc],[HardExpiresAtUtc])
+            VALUES(@id,@slot,@TokenHash,@expires,@hardExpires);
         COMMIT;
         SELECT @id,@slot,@expires;
     END TRY

@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Snapshot','RetireEightOwned','Upgrade','Inspect')][string]$Stage,
+    [Parameter(Mandatory)][ValidateSet('Snapshot','RetireEightOwned','Upgrade','Inspect','InspectNetwork')][string]$Stage,
     [Parameter(Mandatory)][string]$EvidenceDirectory,
     [Parameter(Mandatory)][switch]$ConfirmCloudLifecycleUpgrade,
     [switch]$ConfirmCloseEightOwnedVisits
@@ -39,6 +39,21 @@ try {
     if($Stage -eq 'Inspect') {
         $hard=(Scalar "SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'demo.Visits') AND name=N'HardExpiresAtUtc';") -eq 1
         [pscustomobject]@{ReadySlots=(Scalar 'SELECT COUNT(*) FROM demo.PoolSlots WHERE Ready=1;');ActiveVisits=(Scalar 'SELECT COUNT(*) FROM demo.Visits WHERE ExpiresAtUtc>SYSUTCDATETIME();');ExpiredVisits=(Scalar 'SELECT COUNT(*) FROM demo.Visits WHERE ExpiresAtUtc<=SYSUTCDATETIME();');LifecycleInstalled=$hard;LocalDatabaseConnected=$false};return
+    }
+    if($Stage -eq 'InspectNetwork') {
+        $env:AZURE_CONFIG_DIR=Join-Path $root 'artifacts/cloud-auth/azure';$env:AZURE_CORE_COLLECT_TELEMETRY='no';$env:AZ_INSTALLER='ZIP'
+        $azure=Join-Path $root 'artifacts/tools/azure-cli-2.91.0/package/python.exe'
+        $url='https://management.azure.com/subscriptions/9571f29c-2f3a-4530-8641-0fa28a766a10/resourceGroups/rg-ayarla-portfolio-20261011/providers/Microsoft.Sql/servers/ayarla-sql-9571-20261011/firewallRules?api-version=2023-08-01'
+        $raw=& $azure -IBm azure.cli rest --method get --url $url -o json --only-show-errors
+        if($LASTEXITCODE -ne 0){throw 'Read-only firewall evidence unavailable.'}
+        $rules=$raw -join "`n"|ConvertFrom-Json
+        $proof=@{ServerFirewallRules=@($rules.value).Count;DatabaseExactApiEgressRules=(Scalar "SELECT COUNT(*) FROM sys.database_firewall_rules WHERE name LIKE N'portfolio-api-egress-%' AND start_ip_address=end_ip_address;");DatabaseRangeRules=(Scalar 'SELECT COUNT(*) FROM sys.database_firewall_rules WHERE start_ip_address<>end_ip_address;');NewAccessProofCreated=(Test-Path -LiteralPath (Join-Path $evidence 'access.private.json'));LocalDatabaseConnected=$false;AtUtc=[DateTimeOffset]::UtcNow}
+        $closedPath=Join-Path $evidence 'access-closed.private.json'
+        $proof.TemporaryAccessRemoved=if(Test-Path -LiteralPath $closedPath){(Get-Content -LiteralPath $closedPath -Raw|ConvertFrom-Json).Removed}else{$false}
+        Save 'lifecycle-network.private.json' $proof
+        if($proof.ServerFirewallRules -ne 0 -or $proof.DatabaseExactApiEgressRules -ne 161 -or $proof.DatabaseRangeRules -ne 0 -or
+            ($proof.NewAccessProofCreated -and -not $proof.TemporaryAccessRemoved)){throw 'Approved temporary access must be closed and the narrow SQL boundary restored.'}
+        [pscustomobject]$proof;return
     }
     if($Stage -eq 'Snapshot') {
         if(Test-Path -LiteralPath $snapshotPath){throw 'Existing lifecycle snapshot must be preserved.'}

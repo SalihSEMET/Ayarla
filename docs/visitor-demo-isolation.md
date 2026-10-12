@@ -2,6 +2,11 @@
 
 ## Daha yeni bulut kabul kaydı — 2026-10-12
 
+**En yeni ziyaret kuralı:** [Kısa hareketsizlik süresi](portfolio-idle-visit-recovery.md)
+foreground heartbeat ile yenilenen 10 dakika idle / 2 saat mutlak sınır uygular.
+Bu belgenin eski “sabit iki saat boyunca ayrılmış alan” açıklaması tarihçedir;
+GUID/capability/RLS sınırları ve immutable baseline korunur.
+
 **Son performans değişikliği:** [Hazır alan havuzu kaydı](portfolio-startup-performance.md)
 yeni `demo.PoolSlots` kontrol düzlemini ve ayrı bakım worker'ını açıklar.
 Canlı `CreateVisit` artık alan kopyalamaz/temizlemez; mevcut v5 slot template'i,

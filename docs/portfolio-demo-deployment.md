@@ -2,6 +2,10 @@
 
 ## Güncel durum — 2026-10-12
 
+**En yeni kayıt:** [Demo hareketsiz ziyaret düzeltmesi](portfolio-idle-visit-recovery.md)
+v7 revision'ını, kullanıcının sahipli sekiz ziyareti kapatma onayını ve güncel
+ziyaret süresi/kabul davranışını içerir.
+
 **Son güncelleme:** [Sürekli açık API ve hazır ziyaret havuzu](portfolio-startup-performance.md)
 ile açılış isteğinden ağır kopyalama/temizlik ayrıldı. Güncel revision, kabul,
 maliyet ve güvenli devam bilgisi bu kayıttadır. Önceki min 0 ifadeleri tarihçedir.

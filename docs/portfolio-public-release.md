@@ -2,6 +2,11 @@
 
 ## Güncel durum — 2026-10-12
 
+**Son yaşam döngüsü güncellemesi:** [Ziyaret doluluk düzeltmesi](portfolio-idle-visit-recovery.md)
+`--idle-v7` API/frontend yayını, kısa hareketsizlik süresi ve doğru hata ayrımını
+içerir. Kullanıcıya ait olduğu açıkça onaylanan sekiz eski ziyaret kapatıldı;
+başlangıç demo verileri korundu.
+
 **Sonraki performans güncellemesi:** [Hazır alan havuzu ve sürekli açık API](portfolio-startup-performance.md)
 min 1 / max 1 `--pool-v6` revision'ını ve yeni Vercel build'ini kaydeder.
 Aşağıdaki min 0, eski image/deployment ve istek içinde alan hazırlama ifadeleri

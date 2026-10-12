@@ -143,7 +143,11 @@ else builder.Services.AddSingleton<IAttendanceQrTokenProvider, HmacAttendanceQrT
 builder.Services.AddSingleton<AttendanceQrSubscriptionRegistry>();
 builder.Services.AddSingleton<IUserIdProvider, SubjectUserIdProvider>();
 if (!demoOptions.Enabled) builder.Services.AddHostedService<AttendanceQrBroadcastService>();
-else builder.Services.AddHostedService<DemoBackgroundService>();
+else
+{
+    builder.Services.AddHostedService<DemoBackgroundService>();
+    builder.Services.AddHostedService<DemoPoolBackgroundService>();
+}
 builder.Services.AddScoped<ITenantService, CurrentTenantService>();
 builder.Services.AddScoped<IJwtProvider, JwtProvider>();
 builder.Services.AddScoped<IRefreshTokenProvider, RefreshTokenProvider>();

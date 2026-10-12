@@ -2,6 +2,10 @@
 
 ## Durum — 2026-10-12
 
+**Daha yeni ziyaret yaşam döngüsü:** [Doluluk/hareketsizlik düzeltmesi](portfolio-idle-visit-recovery.md)
+10 dakikalık yenilenebilir idle süreyi ve değişmeyen 2 saatlik mutlak üst sınırı
+getirir. Aşağıdaki ilk yayının salt iki saatlik lease açıklaması tarihçedir.
+
 Kullanıcı, yaklaşık bir aylık portföy gösterimi için API'nin sürekli açık
 kalmasını ve ziyaret alanlarının önceden hazırlanmasını onayladı. Bu kayıt,
 önceki yayın belgelerindeki **min 0 / istek içinde kopyalama** durumunu günceller.

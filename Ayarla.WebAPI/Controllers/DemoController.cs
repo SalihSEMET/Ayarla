@@ -63,4 +63,13 @@ public sealed class DemoController(DemoOptions options, DemoWorkspaceCatalog cat
         await catalog.EndAsync(Request.Headers[DemoSchema.Header].SingleOrDefault(), ct);
         return NoContent();
     }
+
+    [HttpPost("visits/current/heartbeat"), EnableRateLimiting(RateLimitPolicies.Discovery)]
+    public async Task<IActionResult> Heartbeat(CancellationToken ct)
+    {
+        if (!options.Enabled) return NotFound();
+        var lease = await catalog.RenewAsync(Request.Headers[DemoSchema.Header].SingleOrDefault(), ct);
+        if (lease is null) return Conflict(new { errorCode = "demo-visit-required", detail = "Demo ziyaretin sona erdi. Yeni ziyaret başlat." });
+        return Ok(new { expiresAtUtc = lease.ExpiresAtUtc });
+    }
 }

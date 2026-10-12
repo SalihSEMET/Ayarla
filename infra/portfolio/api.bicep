@@ -135,7 +135,7 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
         mountOptions: 'dir_mode=0700,file_mode=0600,uid=1654,gid=1654'
       }]
       scale: {
-        minReplicas: 0
+        minReplicas: 1
         maxReplicas: 1
         rules: [{ name: 'http', http: { metadata: { concurrentRequests: '10' } } }]
       }

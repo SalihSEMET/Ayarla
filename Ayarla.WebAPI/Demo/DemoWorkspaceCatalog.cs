@@ -71,11 +71,23 @@ public sealed class DemoWorkspaceCatalog(IConfiguration configuration)
         return result;
     }
 
+    public async Task<bool> MaintainPoolAsync(CancellationToken ct)
+    {
+        // Session-owned SQL maintenance lock must never survive cancellation in
+        // a pooled physical connection. The normal request pool is unchanged.
+        var builder = new SqlConnectionStringBuilder(Connection) { Pooling = false };
+        await using var connection = new SqlConnection(builder.ConnectionString);
+        await connection.OpenAsync(ct);
+        await using var command = new SqlCommand("demo.MaintainPool", connection)
+        { CommandType = CommandType.StoredProcedure, CommandTimeout = 600 };
+        return (bool)(await command.ExecuteScalarAsync(ct) ?? false);
+    }
+
     private async Task<DemoWorkspaceLease?> CallAsync(string procedure, string parameter, object value, CancellationToken ct)
     {
         await using var connection = new SqlConnection(Connection);
         await connection.OpenAsync(ct);
-        await using var command = new SqlCommand(procedure, connection) { CommandType = CommandType.StoredProcedure, CommandTimeout = 120 };
+        await using var command = new SqlCommand(procedure, connection) { CommandType = CommandType.StoredProcedure, CommandTimeout = 10 };
         command.Parameters.Add(parameter, value is Guid ? SqlDbType.UniqueIdentifier : SqlDbType.Binary, value is Guid ? 0 : 32).Value = value;
         await using var reader = await command.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct) ? Read(reader) : null;

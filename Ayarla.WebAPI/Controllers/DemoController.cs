@@ -47,7 +47,12 @@ public sealed class DemoController(DemoOptions options, DemoWorkspaceCatalog cat
         catch (Microsoft.Data.SqlClient.SqlException e) when (e.Number == 51001)
         {
             Response.Headers.RetryAfter = "60";
-            return StatusCode(503, new { detail = "Demo şu an dolu. Biraz sonra tekrar dene." });
+            return StatusCode(503, new { code = "demo-capacity", detail = "Demo şu an dolu. Biraz sonra tekrar dene." });
+        }
+        catch (Microsoft.Data.SqlClient.SqlException e) when (e.Number == 51005)
+        {
+            Response.Headers.RetryAfter = "15";
+            return StatusCode(503, new { code = "demo-pool-preparing", detail = "Hazır demo alanları arka planda yenileniyor. Kısa süre sonra tekrar dene." });
         }
     }
 

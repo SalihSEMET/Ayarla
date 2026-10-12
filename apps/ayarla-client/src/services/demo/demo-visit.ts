@@ -12,8 +12,9 @@ type VisitState = {
   status: 'idle' | 'creating' | 'ready' | 'expired' | 'error' | 'resetting';
   visit: Visit | null;
   error: string | null;
+  progress: string | null;
 };
-export const useDemoVisitStore = create<VisitState>(() => ({ status: 'idle', visit: null, error: null }));
+export const useDemoVisitStore = create<VisitState>(() => ({ status: 'idle', visit: null, error: null, progress: null }));
 let creation: Promise<void> | null = null;
 
 function validVisit(value: unknown): value is Visit {
@@ -49,16 +50,29 @@ export function demoHeaders(): Record<string, string> {
 }
 
 async function createVisit() {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 130_000);
   let allocated: Visit | null = null;
   try {
     // Direct fetch: normal apiRequest waits for this single-flight bootstrap,
     // so recursively calling it here would deadlock.
-    const response = await fetch(`${apiConfig.baseUrl}/api/demo/visits`, {
-      method: 'POST', headers: { Accept: 'application/json' },
-      credentials: 'omit', cache: 'no-store', signal: controller.signal,
-    });
+    let response: Response;
+    for (let attempt = 0; ; attempt++) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15_000);
+      try {
+        response = await fetch(`${apiConfig.baseUrl}/api/demo/visits`, {
+          method: 'POST', headers: { Accept: 'application/json' },
+          credentials: 'omit', cache: 'no-store', signal: controller.signal,
+        });
+      } finally { clearTimeout(timeout); }
+      if (response.status !== 503) break;
+      const failure: unknown = await response.clone().json().catch(() => null);
+      if (!failure || typeof failure !== 'object' || !('code' in failure) || failure.code !== 'demo-pool-preparing') break;
+      // Only this explicit non-allocation response is safe to retry. Never
+      // repeat a network timeout, ambiguous failure, full pool or user write.
+      if (attempt >= 5) throw new Error('Hazır demo alanları henüz yenilenemedi. Biraz sonra tekrar deneyebilirsin.');
+      useDemoVisitStore.setState({ progress: 'Hazır demo alanları yenileniyor. 15 saniye içinde yeniden kontrol edilecek.' });
+      await new Promise(resolve => setTimeout(resolve, 15_000));
+    }
     if (!response.ok) throw new Error(response.status === 503
       ? 'Demo şu an dolu (en fazla 8 ziyaret). Biraz sonra tekrar dene.'
       : response.status === 429 ? 'Çok fazla ziyaret isteği. Bir dakika sonra tekrar dene.'
@@ -68,14 +82,15 @@ async function createVisit() {
     allocated = payload;
     if (Platform.OS === 'web' && typeof window !== 'undefined')
       window.sessionStorage.setItem(storageKey, JSON.stringify(allocated));
-    useDemoVisitStore.setState({ status: 'ready', visit: allocated, error: null });
+    useDemoVisitStore.setState({ status: 'ready', visit: allocated, error: null, progress: null });
   } catch (error) {
     // A storage failure must not leave an allocated slot intentionally occupied.
     if (allocated) void endRemoteVisit(allocated).catch(() => undefined);
-    useDemoVisitStore.setState({ status: 'error', visit: null,
-      error: error instanceof Error ? error.message : 'Demo başlatılamadı.' });
+    useDemoVisitStore.setState({ status: 'error', visit: null, progress: null,
+      error: error instanceof Error && error.name === 'AbortError' ? 'Sunucu zamanında yanıt vermedi. Tekrar deneyebilirsin.'
+        : error instanceof Error ? error.message : 'Demo başlatılamadı.' });
     throw error;
-  } finally { clearTimeout(timeout); }
+  }
 }
 
 export async function ensureDemoVisit() {
@@ -99,7 +114,7 @@ export async function ensureDemoVisit() {
       useDemoVisitStore.setState({ status: 'error', error: 'Bu demo için tarayıcının sekme depolamasına izin vermelisin.' });
     throw error;
   }
-  useDemoVisitStore.setState({ status: 'creating', error: null });
+  useDemoVisitStore.setState({ status: 'creating', error: null, progress: null });
   creation = createVisit().finally(() => { creation = null; });
   return creation;
 }
@@ -118,7 +133,7 @@ async function endRemoteVisit(visit: Visit) {
 
 export async function discardDemoVisit() {
   const visit = useDemoVisitStore.getState().visit;
-  // Expired/closed slots are reclaimed on allocation. A network failure cannot
+  // Expired/closed slots are reclaimed in the background. A network failure cannot
   // reconnect this browser to the old workspace after its capability is erased.
   if (visit) await endRemoteVisit(visit).catch(() => undefined);
   if (Platform.OS === 'web' && typeof window !== 'undefined') window.sessionStorage.removeItem(storageKey);

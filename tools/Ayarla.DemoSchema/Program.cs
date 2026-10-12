@@ -101,6 +101,8 @@ foreach (var entity in ordered.AsEnumerable().Reverse())
     cleanup.AppendLine($"DROP SECURITY POLICY [__SLOT___{entity.GetSchema()}].[RLS_{entity.GetTableName()}]; DROP TABLE {Destination(entity)};");
 cleanup.AppendLine("DROP SCHEMA [__SLOT___ops]; DROP SCHEMA [__SLOT___dbo];");
 var template = File.ReadAllText(Path.Combine(root, "tools", "Ayarla.DemoSchema", "control-plane.sql"));
+template = template.Replace("/*POOL_CONTROL*/", File.ReadAllText(Path.Combine(root, "tools", "Ayarla.DemoSchema", "pool-control-plane.sql"))
+    .Replace("/*BASELINE_DATE*/", baselineDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), StringComparison.Ordinal);
 var result = template.Replace("/*CREATE_TEMPLATE*/", creation.ToString().Replace("'", "''"), StringComparison.Ordinal)
     .Replace("/*CLEANUP_TEMPLATE*/", cleanup.ToString().Replace("'", "''"), StringComparison.Ordinal);
 // Repeat the database guard for EVERY batch. Clients such as SSMS may continue

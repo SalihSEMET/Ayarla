@@ -18,6 +18,7 @@ function IsolatedDemoBootstrap({ children }: { children: ReactNode }) {
   const theme = useAppTheme();
   const status = useDemoVisitStore(state => state.status);
   const error = useDemoVisitStore(state => state.error);
+  const progress = useDemoVisitStore(state => state.progress);
   const expires = useDemoVisitStore(state => state.visit?.expiresAtUtc);
   useEffect(() => { void ensureDemoVisit().catch(() => undefined); }, []);
   useEffect(() => {
@@ -29,7 +30,7 @@ function IsolatedDemoBootstrap({ children }: { children: ReactNode }) {
   if (status !== 'ready') return (
     <View style={[styles.loading, { backgroundColor: theme.background }]}>
       <AppText variant="heading">Ayarla portföy demosu</AppText>
-      <AppText muted>Bu ziyaret için özel çalışma alanı hazırlanır. İlk açılış biraz sürebilir.</AppText>
+      <AppText muted>{progress ?? 'Bu ziyaret için hazır havuzdan özel çalışma alanı alınıyor.'}</AppText>
       {status === 'idle' || status === 'creating' || status === 'resetting' ? <ActivityIndicator color={theme.primary} /> : (
         <>
           <AppText accessibilityRole="alert">{error ?? 'Demo başlatılamadı.'}</AppText>
